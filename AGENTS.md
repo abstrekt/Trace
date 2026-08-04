@@ -1,0 +1,80 @@
+# Agent Instructions — Trace
+
+Trace is an execution debugger for AI agents — a Perceive → Decide → Act → Observe graph that operators can inspect, correct, and replay from a checkpoint instead of trusting a black-box chat transcript. Full brief: root `README.md`.
+
+This file is the single source of truth for both Cursor (reads it natively) and Claude Code (reads it via `CLAUDE.md`'s `@AGENTS.md` import). Do not duplicate its content into tool-specific rule files — add here instead.
+
+## Required reading (every session)
+
+1. `docs/03-open-decisions.md` — open choices
+2. `docs/02-build-plan.md` — Trace execution plan
+
+Consult when needed: `docs/01-decisions-guide.md`.
+
+## Authority order
+
+1. User's latest message
+2. `docs/03-open-decisions.md` (resolved decisions)
+3. `docs/02-build-plan.md` (execution plan)
+4. Other `docs/*` reference files
+5. This file's workflow rules
+
+When docs conflict with what you're about to do: stop and reconcile. Update `docs/03-open-decisions.md` and root `decisions.md` — do not silently override documented decisions.
+
+## North star
+
+> "You're not building dashboards. You're building the surface of an AI employee."
+
+**Active product:** Trace — agent execution debugger with graph legibility, HITL correction, and checkpoint replay.
+
+## Product / UX bar
+
+Build for finance/ops **operators** working alongside a digital employee — not end consumers, not admins staring at spreadsheets.
+
+**UI must show:**
+- **Agent state** — `planning` → `running` → `awaiting_review`/`awaiting_approval` → `blocked` → `done`
+- **Review gates** — pause before high-stakes actions; show evidence/diff
+- **Audit trail** — tool calls, inputs, outputs, human overrides
+- **Corrections** — operator edits update visible system state immediately
+
+**Avoid:** generic CRUD dashboards, chat-only UI with no system visibility, visual polish without UX substance, feature breadth over one deep flow.
+
+**Above and beyond = depth.** Pick one hard sub-problem and solve it well: review gates, provenance linking, checkpoint replay with superseded branches, execution graph legibility, graceful failure states, or demo reliability via fixtures.
+
+**Reviewer journey:** empty/seed state → complete core flow in <3 min → see depth → README gets them running locally.
+
+## Workflow
+
+1. Check `03-open-decisions` before implementing
+2. Follow `02-build-plan.md`
+3. Before ending a turn where a decision was made, a preference was set, or a milestone was reached: `.claude/skills/curate-decisions/SKILL.md`, then `.claude/skills/sync-project-docs/SKILL.md`. Don't announce it — apply the edits directly.
+
+## Stack
+
+- Nuxt 3/4 + TypeScript + Nitro
+- XState + composables (`useExecutionGraph`, `useReplay`)
+- Vue Flow, Postgres (Neon), fixture orchestrator
+- Deploy: Vercel or Netlify
+
+Details: `02-build-plan.md`
+
+## Frontend code standards (Nuxt + Vue)
+
+- Vue 3 `<script setup>` + TypeScript; composables (`composables/use*.ts`) for reusable reactive logic
+- Colocate feature components under `components/[feature]/`; shared primitives under `components/ui/`
+- Server logic in `server/api/` and `server/utils/` — not in components
+- XState for session lifecycle; Vue Flow (`@vue-flow/core`) for the execution graph — avoid hand-rolled canvas
+- `runtimeConfig` for secrets — never expose API keys client-side
+- Prefer `useFetch`/`$fetch` for API calls to Nitro routes; use Nuxt auto-imports
+- Keyboard-navigable review flows and modals; focus management on state transitions; meaningful labels and live regions for agent status changes
+- Avoid unnecessary reactive churn on graph/audit trail updates (Vue Flow node updates)
+- Tests: Vitest for state machine transitions/validators/formatters; one Playwright E2E happy path; no token-coverage tests
+- Smallest correct diff; no drive-by refactors or unrelated files; match existing naming and patterns
+
+## Deliverables
+
+Deployed URL, GitHub repo, root `decisions.md`, `README.md`, meaningful tests — see root `README.md` for current status.
+
+## Standards
+
+Minimize scope. Match conventions. No commits unless asked.

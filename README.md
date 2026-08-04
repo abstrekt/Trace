@@ -1,0 +1,51 @@
+# Trace
+
+AI agents that take real actions — revoking access, approving payments, escalating a case — are only trustworthy if the person supervising them can see *why* the agent did what it did, and correct it without starting over. A chat transcript doesn't give you that: it's a stream of text, not a structure you can inspect or fork from.
+
+Trace makes an agent's execution structural instead of conversational. Each unit of work runs through a **Perceive → Decide → Act → Observe** loop, rendered as a live graph rather than a chat log. When the agent gets a step wrong, the operator opens that node, corrects its reasoning, and replays execution from that exact checkpoint — the original run stays visible as a superseded branch, so nothing about what actually happened gets erased.
+
+**Who it's for:** IT / governance operators running compliance-sensitive workflows. The concrete scenario here is a vendor access audit: the agent decides, vendor by vendor, whether compliance documentation is sufficient to keep access — and gets one case wrong on purpose, so there's something real to correct.
+
+## How it works
+
+**Execution model.** Each vendor case moves through four phases — **Perceive** (gather the vendor's compliance record), **Decide** (reason about whether documentation is sufficient), **Act** (revoke or retain access), **Observe** (record the outcome). Every phase transition is a discrete, persisted event, not an ephemeral log line.
+
+**Event-sourced state, not mutation.** Every step — including human corrections — is written to a Postgres event log rather than overwritten in place. Replaying from a corrected Decide node forks a new branch of events from that point forward; the original branch stays in the log, marked superseded. The audit trail shows both what the agent originally did and what was corrected, not just the final state.
+
+**Three-panel UI.** Chat (task framing) + execution graph (a Vue Flow rendering of the PDAO phases per vendor) + audit trail (flat chronological view of every event, including overrides) — kept in sync via composables (`useExecutionGraph`, `useReplay`, `useAuditTrail`) backed by an XState session machine (`planning → running → awaiting_review → blocked → done`).
+
+**Fixture-driven, not live-LLM-driven.** The graph structure and the vendor-#3 failure are scripted via fixtures rather than left to a live model. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. Full reasoning: [`decisions.md`](./decisions.md).
+
+## Status
+
+Not yet deployed — in active development. See [`decisions.md`](./decisions.md) for the engineering judgment log.
+
+## Live demo
+
+_(pending deploy)_
+
+## Local setup
+
+_(pending — commands land here once the Nuxt app and `docker-compose.yml` are scaffolded)_
+
+## Environment variables
+
+_(pending — `.env.example` will list required vars here once server routes exist)_
+
+## Stack
+
+- **App:** Nuxt 3/4 + TypeScript, Nitro server routes (`server/api/`)
+- **Agent graph UI:** Vue Flow
+- **Session state:** XState + composables
+- **Data:** Postgres (Neon) — append-only event log, replay via superseded branches
+- **Deploy:** Vercel or Netlify
+
+Full build plan: [`docs/02-build-plan.md`](./docs/02-build-plan.md).
+
+## Tests
+
+_(pending — Vitest for state machine/unit tests, one Playwright E2E happy path)_
+
+## Decisions
+
+See [`decisions.md`](./decisions.md) for what was chosen, what was rejected, and why.
