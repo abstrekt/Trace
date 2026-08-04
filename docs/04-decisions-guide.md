@@ -36,7 +36,7 @@ Do **not** log: changelog items, bug fixes, pure Q&A.
 
 > **Decision:** Nuxt 3/4 + TypeScript + Nitro.
 > **Alternatives considered:** Next.js 15 App Router.
-> **Reasoning:** Execution speed for 5-day scope; less boilerplate for reactive multi-panel UI; Nitro single deploy. Tradeoff: fewer Vue LLM chat examples — acceptable with fixtures.
+> **Reasoning:** Execution speed for a bounded scope; less boilerplate for reactive multi-panel UI; Nitro single deploy. Tradeoff: fewer Vue LLM chat examples — acceptable with fixtures.
 > **Deliberately cut:** Next.js + shadcn/ui.
 
 More examples: `.claude/skills/curate-decisions/examples.md`

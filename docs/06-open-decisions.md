@@ -31,6 +31,7 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | State | XState statechart over plain ref / reducer / Pinia | 2026-08-04 |
 | LLM provider | Deferred — no live call in MVP, fixture-authored reasoning | 2026-08-04 |
 | Deploy | Confirmed Vercel/Netlify + Neon, not Railway/Render | 2026-08-04 |
+| Build sequencing | Walking skeleton, phase-based — not top-down or bottom-up | 2026-08-05 |
 | Agent backend | Fixtures for graph structure | 2026-08-04 |
 | Doc sync + curate skills | Skills + always-on rules | 2026-08-03 |
 | Agent instructions, dual-tool | AGENTS.md single source; skills symlinked `.claude/` ↔ `.cursor/` | 2026-08-04 |

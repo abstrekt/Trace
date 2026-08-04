@@ -10,7 +10,7 @@ Running log of real calls made while building. Not a changelog.
 
 **Alternatives considered:** Next.js 15 App Router with server actions.
 
-**Reasoning:** Five-day build — execution speed matters more than ecosystem breadth. Vue's less verbose syntax and built-in reactivity mean less boilerplate for the live agent canvas, audit trail, and review gates than equivalent React/JSX. Composables keep multi-panel state straightforward without heavy hook ceremony. Nitro server routes (`server/api/`) cover agent orchestration and hide API keys in a single deploy to Vercel or Netlify. React's larger community and shadcn-style copy-paste libraries help long-lived products, but this is a bounded five-day build — we don't need that depth. Tradeoff: fewer off-the-shelf LLM chat UI examples in Vue; acceptable for a focused, fixture-backed demo.
+**Reasoning:** Bounded scope — execution speed matters more than ecosystem breadth. Vue's less verbose syntax and built-in reactivity mean less boilerplate for the live agent canvas, audit trail, and review gates than equivalent React/JSX. Composables keep multi-panel state straightforward without heavy hook ceremony. Nitro server routes (`server/api/`) cover agent orchestration and hide API keys in a single deploy to Vercel or Netlify. React's larger community and shadcn-style copy-paste libraries help long-lived products, but this is a bounded, focused build — we don't need that depth. Tradeoff: fewer off-the-shelf LLM chat UI examples in Vue; acceptable for a focused, fixture-backed demo.
 
 **Deliberately cut:** Next.js + shadcn/ui stack; React ecosystem advantages we won't leverage in five days. Nuxt UI or hand-rolled Tailwind primitives instead.
 
@@ -108,7 +108,7 @@ Running log of real calls made while building. Not a changelog.
 
 **Reasoning:** `docs/02-requirements.md` requires the demo path to be deterministic, and the architecture's `/correct` endpoint (`docs/03-architecture.md`) is synchronous request/response, not streaming — a live model call would add latency and failure variance to the one flow that most needs to be reliable during review. Deferring the provider choice entirely, rather than picking one and stubbing it, also avoids adding env vars, API keys, and a timeout/rate-limit failure mode for a call that isn't in the MVP's critical path at all.
 
-**Deliberately cut:** Live LLM reasoning generation for MVP — a real candidate for Day 5 polish or a post-MVP pass if time allows, but the provider decision itself isn't worth making until that's actually being built.
+**Deliberately cut:** Live LLM reasoning generation for MVP — a real candidate for a later polish pass or post-MVP work, but the provider decision itself isn't worth making until that's actually being built.
 
 ---
 
@@ -121,3 +121,15 @@ Running log of real calls made while building. Not a changelog.
 **Reasoning:** Railway/Render was only worth considering because of an SSE/long-lived-connection concern — Vercel edge functions handle long-lived streaming connections poorly. But nothing in the actual architecture streams: the `/correct` endpoint is a plain synchronous POST. With that concern removed, there's no reason to move off the original assumption — Vercel's Node.js serverless functions (not edge) handle a synchronous API fine, and Neon already matches a serverless deploy (connection pooling, scale-to-zero) without us operating a database server.
 
 **Deliberately cut:** Railway/Render — would have meant operating a bundled Postgres+runtime service for a capability (long-lived streaming) the product doesn't actually use.
+
+---
+
+## Build sequencing — walking skeleton over top-down or bottom-up — 2026-08-05
+
+**Decision:** Phase-based build plan sequenced as a walking skeleton: a thin vertical slice through every layer first — one vendor, one correction, one replay, unstyled — proving fork-and-supersede against real Postgres before anything is broadened or polished. Phases are ordered by dependency and risk retirement, replacing the previous schedule-based plan.
+
+**Alternatives considered:** Top-down — UI shell and three-panel layout first against mocked data, working inward toward the database and replay logic. Bottom-up — schema → API → state machine → UI in strict layer order, which is what the original plan implicitly did (replay landed late, after the graph UI was already built).
+
+**Reasoning:** The fork-and-supersede replay mechanic is simultaneously the thing that differentiates this build and the least-proven part of the design. Top-down produces something clickable fast, which matters for the "complete a meaningful task in under 3 minutes" bar — but it risks discovering a flaw in the replay model late, with a finished UI already sitting on top of it and no runway to react. Bottom-up retires that risk first but risks having nothing demoable until very late, which fails the "did you think about the person using this" bar just as badly as a pretty UI with broken replay. The walking skeleton takes bottom-up's risk-retirement benefit without deferring visible progress: Phase 1 is deliberately ugly but real, end-to-end, and falsifiable. Tradeoff: Phase 1's output looks like slow progress and is partly throwaway, which takes discipline not to prematurely polish — the payoff is that a wrong assumption surfaces in Phase 1 instead of Phase 4.
+
+**Deliberately cut:** Schedule-based planning entirely — progress is measured by phase exit criteria met. Also cut: building the Vue Flow graph before the replay mechanic is proven, which is what the original layer-by-layer ordering would have done.

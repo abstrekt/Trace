@@ -59,7 +59,7 @@ Agent proposed Next.js; user said "use Nuxt instead."
 
 **Alternatives considered:** Magic link auth; GitHub OAuth.
 
-**Reasoning:** Anyone testing the demo URL needs zero friction. Auth adds scope and doesn't demonstrate the core HITL agent surface. Tradeoff: not production-ready; acceptable for a bounded five-day build.
+**Reasoning:** Anyone testing the demo URL needs zero friction. Auth adds scope and doesn't demonstrate the core HITL agent surface. Tradeoff: not production-ready; acceptable for a bounded demo build.
 
 **Deliberately cut:** Multi-tenant workspaces, session persistence across devices.
 ```
