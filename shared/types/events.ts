@@ -1,0 +1,70 @@
+/**
+ * Plain event types, shared between the Vue app and Nitro.
+ *
+ * Deliberately hand-written rather than re-exporting Drizzle's inferred types:
+ * importing `drizzle-orm` here would pull it into the client bundle. A
+ * compile-time assertion in `server/db/schema.ts` keeps the two in step — if
+ * the table and this interface diverge, the build breaks.
+ */
+
+export type EventPhase = 'perceive' | 'decide' | 'act' | 'observe'
+export type EventStatus = 'pending' | 'running' | 'done' | 'blocked'
+export type EventActor = 'agent' | 'human'
+
+export interface TraceEvent {
+  id: string
+  sessionId: string
+  vendorId: string
+  phase: EventPhase
+  /** Order within the vendor's chain. Not unique — a correction reuses it. */
+  sequence: number
+  status: EventStatus
+  input: unknown
+  output: unknown
+  actor: EventActor
+  branchId: string
+  /** For a corrected event, the original it replaces. */
+  forkedFrom: string | null
+  /** Set on the original once a correction supersedes it. */
+  supersededBy: string | null
+  createdAt: Date | string
+}
+
+/** An event the planner wants created. No `id` — the database assigns it. */
+export interface PlannedEvent {
+  sessionId: string
+  vendorId: string
+  phase: EventPhase
+  sequence: number
+  status: EventStatus
+  input: unknown
+  output: unknown
+  actor: EventActor
+  branchId: string
+  forkedFrom: string | null
+}
+
+/**
+ * One step of a correction: insert `event`, then point `supersedes` at it.
+ *
+ * This shape is the product's core guarantee made structural. There is no
+ * field here for "change an existing event's content" — so a correction
+ * cannot mutate history, for any input, not just the ones tests cover.
+ */
+export interface PlanStep {
+  event: PlannedEvent
+  /** Id of the event this replaces, or null if it's genuinely new. */
+  supersedes: string | null
+}
+
+export interface CorrectionPlan {
+  steps: PlanStep[]
+}
+
+/** Content for the phases that follow a corrected decision. */
+export interface ContinuationTemplate {
+  phase: EventPhase
+  status: EventStatus
+  input: unknown
+  output: unknown
+}

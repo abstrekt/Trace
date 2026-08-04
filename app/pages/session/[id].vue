@@ -11,11 +11,14 @@ const sessionId = route.params.id as string
 
 const { data, refresh } = await useFetch(`/api/sessions/${sessionId}`)
 
-const events = computed(() => data.value?.events ?? [])
-const activePath = computed(() => events.value.filter((e) => !e.supersededBy))
+// `activePath` / `auditTrail` are auto-imported from shared/utils — the same
+// implementation the server uses, so both derive the same view of history.
+const events = computed(() => (data.value?.events ?? []) as unknown as TraceEvent[])
+const active = computed(() => activePath(events.value))
+const trail = computed(() => auditTrail(events.value))
 
 const blockedDecide = computed(() =>
-  activePath.value.find((e) => e.phase === 'decide' && e.status === 'blocked'),
+  active.value.find((e) => e.phase === 'decide' && e.status === 'blocked'),
 )
 
 const reasoning = ref('')
@@ -78,9 +81,9 @@ function shortId(id: string | null) {
 
     <div class="grid md:grid-cols-2 gap-8">
       <section>
-        <h2 class="font-semibold mb-2">Active path ({{ activePath.length }})</h2>
+        <h2 class="font-semibold mb-2">Active path ({{ active.length }})</h2>
         <ul class="space-y-2">
-          <li v-for="e in activePath" :key="e.id" class="border rounded p-3 text-sm">
+          <li v-for="e in active" :key="e.id" class="border rounded p-3 text-sm">
             <div class="font-mono text-xs text-muted">
               seq {{ e.sequence }} · {{ e.actor }} · branch {{ shortId(e.branchId) }}
             </div>
@@ -91,10 +94,10 @@ function shortId(id: string | null) {
       </section>
 
       <section>
-        <h2 class="font-semibold mb-2">Audit trail ({{ events.length }})</h2>
+        <h2 class="font-semibold mb-2">Audit trail ({{ trail.length }})</h2>
         <ul class="space-y-2">
           <li
-            v-for="e in events"
+            v-for="e in trail"
             :key="e.id"
             class="border rounded p-3 text-sm"
             :class="e.supersededBy ? 'opacity-60 border-dashed' : ''"

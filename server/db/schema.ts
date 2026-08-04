@@ -9,6 +9,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
+import type { TraceEvent } from '../../shared/types/events'
 
 /**
  * Event-sourced schema for Trace.
@@ -96,3 +97,12 @@ export type Session = typeof sessions.$inferSelect
 export type NewSession = typeof sessions.$inferInsert
 export type AgentEvent = typeof agentEvents.$inferSelect
 export type NewAgentEvent = typeof agentEvents.$inferInsert
+
+/**
+ * Drift guard. `shared/types/events.ts` hand-writes `TraceEvent` so that
+ * shared code never imports drizzle-orm (which would leak it into the client
+ * bundle). This assertion fails the build if the table and that interface
+ * stop agreeing, instead of letting them rot apart silently.
+ */
+type AssertAssignable<T extends U, U> = T
+export type _AgentEventMatchesTraceEvent = AssertAssignable<AgentEvent, TraceEvent>

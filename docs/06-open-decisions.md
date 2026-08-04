@@ -33,7 +33,7 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | LLM provider | Deferred — no live call in MVP, fixture-authored reasoning | 2026-08-04 |
 | Deploy | Confirmed Vercel/Netlify + Neon, not Railway/Render | 2026-08-04 |
 | Build sequencing | Walking skeleton, phase-based — not top-down or bottom-up | 2026-08-05 |
-| Event lineage | Active path = `superseded_by IS NULL`; upstream events shared, not copied | 2026-08-05 |
+| Event lineage | Active path = `superseded_by IS NULL`; upstream shared, not copied; downstream cascades on correction | 2026-08-05 |
 | ORM | Drizzle + drizzle-kit over Prisma / Kysely / raw SQL | 2026-08-05 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

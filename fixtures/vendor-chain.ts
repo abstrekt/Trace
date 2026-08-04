@@ -1,7 +1,8 @@
+import type { ContinuationTemplate } from '../shared/types/events'
+
 /**
- * Phase 1 fixture: a single vendor case, deliberately the one the agent gets
- * wrong — so the walking skeleton exercises the correction path rather than a
- * happy case.
+ * A single vendor case, deliberately the one the agent gets wrong — so the
+ * correction path is exercised rather than a happy case.
  *
  * The ambiguity is the point. Meridian's SOC 2 has lapsed, which is what the
  * agent latches onto. But they hold a signed DPA and a current W-9, and the
@@ -53,6 +54,53 @@ export const vendorRecord = {
  * blocked vendor `act` and `observe` genuinely have not run yet. They are not
  * pending rows — they do not exist.
  */
+/**
+ * What runs after a decision clears the review gate.
+ *
+ * Content lives here rather than in the planner so Phase 3 can vary it per
+ * vendor — the planner stays purely about lineage.
+ */
+export function continuationFor(
+  recommendation: string,
+): ContinuationTemplate[] {
+  const retaining = recommendation === 'retain'
+
+  return [
+    {
+      phase: 'act',
+      status: 'done',
+      input: { vendorId: VENDOR_ID, recommendation },
+      output: retaining
+        ? {
+            action: 'access-retained',
+            scopes: vendorRecord.accessScope,
+            summary: 'Access unchanged. No scopes revoked.',
+          }
+        : {
+            action: 'access-revoked',
+            scopes: vendorRecord.accessScope,
+            summary: 'Revoked customer-pii and billing-exports scopes.',
+          },
+    },
+    {
+      phase: 'observe',
+      status: 'done',
+      input: { vendorId: VENDOR_ID },
+      output: retaining
+        ? {
+            summary:
+              'Access retained on operator override. Re-review scheduled for 2026-09-30, pending SOC 2 renewal.',
+            followUp: { type: 're-review', due: '2026-09-30' },
+          }
+        : {
+            summary:
+              'Vendor notified of revocation. Escalation ticket opened with procurement.',
+            followUp: { type: 'escalation', owner: 'procurement' },
+          },
+    },
+  ]
+}
+
 export const vendorChain = [
   {
     phase: 'perceive' as const,
