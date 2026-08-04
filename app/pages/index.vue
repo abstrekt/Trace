@@ -1,5 +1,17 @@
 <script setup lang="ts">
 const { data: health } = await useFetch('/api/health')
+
+const creating = ref(false)
+
+async function createSession() {
+  creating.value = true
+  try {
+    const session = await $fetch('/api/sessions', { method: 'POST' })
+    await navigateTo(`/session/${session.id}`)
+  } finally {
+    creating.value = false
+  }
+}
 </script>
 
 <template>
@@ -15,6 +27,14 @@ const { data: health } = await useFetch('/api/health')
         :title="`Database: ${health?.database ?? 'unknown'}`"
         variant="subtle"
       />
+
+      <UButton :loading="creating" @click="createSession">
+        Create session
+      </UButton>
+
+      <p class="text-sm text-muted">
+        Phase 1 walking skeleton — seeds one blocked vendor case.
+      </p>
     </div>
   </UContainer>
 </template>
