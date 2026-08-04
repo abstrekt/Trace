@@ -1,5 +1,5 @@
 import { and, eq, isNull } from 'drizzle-orm'
-import { continuationFor } from '../../fixtures/vendor-chain'
+import { continuationFor } from '../../fixtures/vendors'
 import type { TraceEvent } from '../../shared/types/events'
 import { planCorrection, type CorrectionRefusal } from '../../shared/utils/replay'
 import { agentEvents } from '../db/schema'
@@ -43,9 +43,15 @@ export async function applyCorrection(
       .from(agentEvents)
       .where(eq(agentEvents.sessionId, sessionId))) as TraceEvent[]
 
+    // Continuation is scoped to the target's own vendor. If the target doesn't
+    // exist, planCorrection refuses below — the empty array is never used.
+    const target = existing.find((e) => e.id === eventId)
+
     const result = planCorrection(existing, eventId, correction, {
       branchId,
-      continuation: continuationFor(correction.recommendation),
+      continuation: target
+        ? continuationFor(target.vendorId, correction.recommendation)
+        : [],
     })
 
     if (!result.ok) {

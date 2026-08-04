@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
+    "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
@@ -32,6 +33,7 @@
     "@vue/test-utils": "^2.4.6",
     "drizzle-kit": "^0.31.10",
     "happy-dom": "^20.0.0",
+    "tsx": "^4.23.5",
     "typescript": "^5.9.0",
     "vitest": "^4.1.10",
     "vue-tsc": "^3.2.0"

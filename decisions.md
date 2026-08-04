@@ -44,6 +44,22 @@ Tradeoff accepted: the agent looks less autonomous, stopping to wait rather than
 
 ---
 
+## Gate engagement — pause on low confidence, not on action type — 2026-08-05
+
+**Decision:** The gate exists between Decide and Act for every vendor, but it only *pauses* when the agent's own stated confidence falls below threshold. Direction of the decision is irrelevant: a low-confidence retain would stop just as a low-confidence revoke does.
+
+**Alternatives considered:** Pause on every decision — the operator confirms all five. Pause on irreversible actions only — every revoke stops, retains proceed. Pause on nothing and rely on after-the-fact correction.
+
+**Reasoning:** Pausing everything is the naive reading of "human in the loop", and it is how review gates become theatre: four of five decisions in the demo dataset are unambiguous, and asking someone to approve four obvious calls to reach one real one trains them to click through the real one too. Pausing on irreversibility is more defensible and was the near-miss — but it fails the dataset honestly: Orillion's revoke is *correct* and unambiguous (no DPA, everything expired), and stopping it would again be interrupting a human for no reason. What actually separates Meridian from Orillion is not that one revokes and the other doesn't; it's that the agent had conflicting evidence in one case and none in the other. Confidence is the variable that tracks "should a person look at this", so that is what the gate reads.
+
+Tradeoff accepted, and it is a real one: **a confident-but-wrong decision passes straight through.** Thresholding on self-reported confidence trusts the agent's own calibration, which is exactly the thing you can't fully trust. This is why completed vendors stay correctable rather than being closed — the gate reduces how often a human is interrupted, it does not make the audit trail optional.
+
+Worth stating plainly: this rule is embodied in fixture data, not implemented as an engine. No threshold is evaluated anywhere in the code. The chains in `fixtures/vendors.ts` are hand-authored to reflect it, and a unit test pins the invariant so the fixture can't drift into contradicting itself.
+
+**Deliberately cut:** A configurable threshold, and any per-tier or per-scope escalation policy — both are real product surface, and neither is needed to demonstrate the correction loop.
+
+---
+
 ## Styling — Tailwind + Nuxt UI — 2026-08-04
 
 **Decision:** Tailwind CSS with Nuxt UI components, not fully custom Tailwind primitives.

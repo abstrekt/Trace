@@ -2,7 +2,8 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import { eq } from 'drizzle-orm'
 import postgres from 'postgres'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { VENDOR_ID, vendorChain } from '../../fixtures/vendor-chain'
+import { buildSessionEvents } from '../../fixtures/orchestrator'
+import { BLOCKED_VENDOR_ID } from '../../fixtures/vendors'
 import * as schema from '../../server/db/schema'
 import { agentEvents, sessions } from '../../server/db/schema'
 import { applyCorrection } from '../../server/utils/corrections'
@@ -30,15 +31,7 @@ describe.skipIf(!DATABASE_URL)('correction against real Postgres', () => {
     const [session] = await db.insert(sessions).values({ status: 'blocked' }).returning()
     sessionId = session!.id
 
-    await db.insert(agentEvents).values(
-      vendorChain.map((e) => ({
-        ...e,
-        sessionId,
-        vendorId: VENDOR_ID,
-        actor: 'agent' as const,
-        branchId: crypto.randomUUID(),
-      })),
-    )
+    await db.insert(agentEvents).values(buildSessionEvents(sessionId))
   })
 
   afterAll(async () => {
@@ -52,7 +45,10 @@ describe.skipIf(!DATABASE_URL)('correction against real Postgres', () => {
       .from(agentEvents)
       .where(eq(agentEvents.sessionId, sessionId))
 
-    const target = before.find((e) => e.phase === 'decide')!
+    const target = before.find(
+      (e) => e.phase === 'decide' && e.status === 'blocked',
+    )!
+    expect(target.vendorId).toBe(BLOCKED_VENDOR_ID)
     const originalOutput = structuredClone(target.output)
 
     const result = await applyCorrection(db, sessionId, target.id, {
@@ -87,9 +83,28 @@ describe.skipIf(!DATABASE_URL)('correction against real Postgres', () => {
     expect((originalDecide.output as any).recommendation).toBe('revoke')
     expect(originalDecide.supersededBy).not.toBeNull()
 
-    // And the corrected chain is live on one new branch.
-    const live = after.filter((e) => e.supersededBy === null)
-    expect(live.map((e) => e.phase).sort()).toEqual(['act', 'decide', 'observe', 'perceive'])
+    // The corrected vendor's live chain now runs the full loop.
+    const liveForVendor = after
+      .filter((e) => e.supersededBy === null && e.vendorId === BLOCKED_VENDOR_ID)
+      .sort((a, b) => a.sequence - b.sequence)
+    expect(liveForVendor.map((e) => e.phase)).toEqual([
+      'perceive',
+      'decide',
+      'act',
+      'observe',
+    ])
+
+    // FR8 at the database level: correcting one vendor writes nothing for any
+    // other. Every row belonging to another vendor is untouched, including its
+    // supersededBy pointer.
+    const others = before.filter((e) => e.vendorId !== BLOCKED_VENDOR_ID)
+    expect(others.length).toBeGreaterThan(0)
+    for (const original of others) {
+      expect(after.find((e) => e.id === original.id)).toEqual(original)
+    }
+    expect(after.filter((e) => e.vendorId !== BLOCKED_VENDOR_ID)).toHaveLength(
+      others.length,
+    )
   })
 
   it('refuses a second correction of the same event', async () => {

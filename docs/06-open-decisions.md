@@ -27,6 +27,7 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Framework | Nuxt 3/4 + TypeScript + Nitro | 2026-08-03 |
 | Product direction | **Trace** — agent execution debugger | 2026-08-04 |
 | Review gate | Between Decide and Act — before the irreversible step, not after | 2026-08-04 |
+| Gate engagement | Pauses on low agent confidence, not on action type | 2026-08-05 |
 | Styling | Tailwind + Nuxt UI | 2026-08-04 |
 | Database | Postgres (Neon) over in-memory/SQLite/document/streaming alternatives | 2026-08-04 |
 | State | XState statechart over plain ref / reducer / Pinia | 2026-08-04 |
