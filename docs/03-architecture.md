@@ -110,7 +110,28 @@ Reasoning and the alternatives rejected: [`../decisions.md`](../decisions.md).
 4. `act` and `observe` proceed normally from the corrected decision, under the new `branch_id`
 5. The graph renders the new branch as the active path; the superseded `decide` event stays visible in the audit trail, clearly marked, not hidden
 
-If a correction ever targets a decision whose `act`/`observe` already ran (not the MVP demo path, but the mechanism supports it), those downstream events get superseded and re-created the same way — the fork point just moves further down the chain.
+### Downstream cascade
+
+Correcting a decision whose `act`/`observe` **have** already run supersedes the entire live downstream chain, not just the decision. Each replacement carries `forked_from` pointing at the event it supersedes, so a second correction produces a third generation without flattening the first two.
+
+Leaving stale downstream events live was rejected: they would descend from a decision that no longer stands, so the active path would contradict itself.
+
+If a continuation template doesn't cover every live downstream phase, the planner **refuses** rather than proceeding — silently dropping one would leave it active and orphaned.
+
+### Where the rules live
+
+Lineage logic is a pure function, not handler code:
+
+| Module | Responsibility |
+| --- | --- |
+| `shared/utils/replay.ts` | `planCorrection()` → `{ event, supersedes }[]`. All lineage rules. Pure. |
+| `shared/utils/events.ts` | `activePath()`, `auditTrail()`, `branchesFor()`. Used by API *and* UI. |
+| `server/utils/corrections.ts` | `applyCorrection()` — executes a plan in one transaction. |
+| `server/api/.../correct.post.ts` | Validates input, maps failures to status codes. Nothing else. |
+
+The plan type is the append-only guarantee made structural: it can insert an event and point an old one at it, but has **no field capable of expressing a content change**. Corrections cannot rewrite history for any input, not only the tested ones.
+
+`shared/` is auto-imported into both the Vue app and Nitro and may not import Vue or Nitro code — which is what keeps these functions pure. `TraceEvent` is hand-written there rather than re-exported from Drizzle (that would leak the ORM into the client bundle); a compile-time assertion in `server/db/schema.ts` fails the build if the two drift.
 
 ## API contract
 
@@ -120,8 +141,10 @@ Nitro server routes, `server/api/sessions/`:
 | --- | --- | --- |
 | `/api/sessions` | `POST` | Create a session (used by the fixture orchestrator to seed the demo) |
 | `/api/sessions/:id` | `GET` | Session status + full event list (drives both the graph and the audit trail on load) |
-| `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` |
-| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning }`. Runs the fork-and-supersede sequence above, returns the new event chain |
+| `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
+| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation? }` (`recommendation` defaults to `retain`). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+
+Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase or empty reasoning, **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back.
 
 ```mermaid
 sequenceDiagram

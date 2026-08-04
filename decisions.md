@@ -128,6 +128,14 @@ Tradeoff accepted: `sequence` is no longer unique per vendor, so it can't carry 
 
 **Deliberately cut:** Storing a denormalised `is_active` flag on each event. It would make the query marginally simpler but introduces a second source of truth that can disagree with `superseded_by` — precisely the drift this model exists to prevent.
 
+**Extended 2026-08-05 — downstream cascade, and where the rule is enforced.**
+
+Building the continuation surfaced the case the original entry didn't cover: correcting a decision whose `act` and `observe` have *already run*. Three options — leave the stale downstream events live (they'd descend from a decision that no longer stands, so the active path would contradict itself), refuse the correction once downstream has executed (safe, but it makes the product's central promise conditional on timing), or supersede the whole downstream chain and re-create it on the new branch. Took the third: **superseding an event supersedes every still-live event after it in that vendor's chain**, each new event carrying `forked_from` to the one it replaces. Cost: one correction can now write five rows instead of two, and a vendor's history grows a generation per correction — acceptable, since that growth *is* the audit trail.
+
+The planner refuses rather than guesses if a continuation template doesn't cover every live downstream phase. Silently dropping an event would leave it active and orphaned, which is the one outcome this model exists to make impossible.
+
+Where the rule lives also changed. Lineage logic moved out of the route handler into a pure `planCorrection()` returning `{ event, supersedes }[]`, executed by a thin transaction. Alternative was leaving it inline and testing through HTTP against a live database. The split makes the guarantee **structural instead of observed**: that return type has no field capable of expressing "change an existing event's content", so corrections cannot rewrite history for *any* input — not just the ones tests happen to cover. Tests then split accordingly: pure unit tests for the rules, and one integration test asserting row-level immutability against real Postgres, which skips rather than fails when no database is present so `pnpm test` stays green on a fresh clone.
+
 ---
 
 ## ORM — Drizzle over Prisma — 2026-08-05
