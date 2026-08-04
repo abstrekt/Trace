@@ -1,0 +1,162 @@
+# Architecture
+
+Implementation-level detail behind the high-level description in root [`README.md`](../README.md#how-it-works). Stack rationale and repo layout live in [`05-build-plan.md`](./05-build-plan.md); this doc covers the event schema, API contract, and replay mechanics that the build follows.
+
+## Data model
+
+Two tables, event-sourced: state is derived by replaying events, never mutated in place.
+
+```mermaid
+erDiagram
+    SESSIONS ||--o{ AGENT_EVENTS : contains
+    AGENT_EVENTS ||--o| AGENT_EVENTS : "forked_from / superseded_by"
+
+    SESSIONS {
+        uuid id PK
+        enum status "planning|running|awaiting_review|blocked|done"
+        timestamptz created_at
+    }
+    AGENT_EVENTS {
+        uuid id PK
+        uuid session_id FK
+        text vendor_id
+        enum phase "perceive|decide|act|observe"
+        int sequence
+        enum status "pending|running|done|blocked"
+        jsonb input
+        jsonb output
+        enum actor "agent|human"
+        uuid branch_id
+        uuid forked_from FK "nullable"
+        uuid superseded_by FK "nullable"
+        timestamptz created_at
+    }
+```
+
+### `sessions`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid, pk | |
+| `status` | enum | `planning`, `running`, `awaiting_review`, `blocked`, `done` — mirrors the XState session machine |
+| `created_at` | timestamptz | |
+
+### `agent_events`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | uuid, pk | |
+| `session_id` | uuid, fk → `sessions.id` | |
+| `vendor_id` | text | which vendor case this event belongs to |
+| `phase` | enum | `perceive`, `decide`, `act`, `observe` |
+| `sequence` | int | order within the vendor's branch |
+| `status` | enum | `pending`, `running`, `done`, `blocked` |
+| `input` | jsonb | evidence/data going into this phase |
+| `output` | jsonb | reasoning or result produced by this phase |
+| `actor` | enum | `agent` \| `human` — who produced this event |
+| `branch_id` | uuid | identifies which branch of history this event belongs to |
+| `forked_from` | uuid, nullable, fk → `agent_events.id` | for a corrected event, the original event it replaces |
+| `superseded_by` | uuid, nullable, fk → `agent_events.id` | set on the original event once a correction supersedes it |
+| `created_at` | timestamptz | |
+
+Nothing is ever deleted or overwritten. A correction always inserts new rows and sets `superseded_by` on the old one — the audit trail and the graph both read directly off this table, so "what actually happened" and "what's superseded" are the same query, not two systems that can drift.
+
+## Replay / correction mechanics
+
+The demo's review gate sits **between Decide and Act**: the agent proposes a decision, the session pauses before acting on it, and only a confirmed (or corrected) decision proceeds to Act. This means the common case — correcting vendor #3 — only ever supersedes a `decide` event; `act` and `observe` for that vendor haven't run yet, so there's nothing to re-run, only to run for the first time under the new branch.
+
+```mermaid
+flowchart LR
+    P["Perceive<br/>vendor #3 record"] --> D1
+
+    subgraph sg1 [Original branch - superseded]
+        D1["Decide (agent)<br/>revoke access - wrong"]
+    end
+
+    subgraph sg2 [Corrected branch - active]
+        D2["Decide (human)<br/>retain access - corrected"] --> A2["Act"] --> O2["Observe"]
+    end
+
+    P -.-> D2
+    D1 -. superseded_by .-> D2
+    D2 -. forked_from .-> D1
+
+    classDef superseded fill:#eee,stroke:#999,color:#888,stroke-dasharray: 3 3
+    class D1 superseded
+```
+
+Both branches stay in `agent_events` — the diagram's dotted "superseded" link *is* the `superseded_by` foreign key, not a separate concept. The audit trail renders both; the graph renders the active (corrected) branch as the primary path with the superseded one available on demand.
+
+1. Operator opens the blocked `decide` event and edits its reasoning
+2. A new `agent_events` row is inserted: `phase=decide`, `actor=human`, `forked_from=<original decide event id>`, `branch_id=<new branch id>`, `output=<corrected reasoning>`
+3. The original `decide` event is updated: `superseded_by=<new event id>` (only field ever written after insert)
+4. `act` and `observe` proceed normally from the corrected decision, under the new `branch_id`
+5. The graph renders the new branch as the active path; the superseded `decide` event stays visible in the audit trail, clearly marked, not hidden
+
+If a correction ever targets a decision whose `act`/`observe` already ran (not the MVP demo path, but the mechanism supports it), those downstream events get superseded and re-created the same way — the fork point just moves further down the chain.
+
+## API contract
+
+Nitro server routes, `server/api/sessions/`:
+
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/api/sessions` | `POST` | Create a session (used by the fixture orchestrator to seed the demo) |
+| `/api/sessions/:id` | `GET` | Session status + full event list (drives both the graph and the audit trail on load) |
+| `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` |
+| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning }`. Runs the fork-and-supersede sequence above, returns the new event chain |
+
+```mermaid
+sequenceDiagram
+    participant Op as Operator
+    participant UI as Frontend (useReplay)
+    participant API as POST /events/:id/correct
+    participant DB as Postgres
+
+    Op->>UI: edit reasoning, submit correction
+    UI->>API: POST { reasoning }
+    API->>DB: insert new decide event (forked_from, branch_id)
+    API->>DB: update original event (superseded_by)
+    DB-->>API: new event chain
+    API-->>UI: 200 { events }
+    UI-->>Op: graph + audit trail update
+```
+
+No separate "replay" endpoint for the MVP — correcting a decision and replaying from it is one operator action, so it's one API call. A general-purpose `/replay` endpoint (replay from an arbitrary superseded event, not just the current block) is explicitly out of scope; see [`02-requirements.md`](./02-requirements.md#out-of-scope-deliberately-cut).
+
+## Session state machine
+
+XState, `planning → running → awaiting_review → blocked → done`:
+
+```mermaid
+stateDiagram-v2
+    [*] --> planning
+    planning --> running
+    running --> awaiting_review
+    awaiting_review --> running: confirmed
+    awaiting_review --> blocked: needs correction
+    blocked --> running: corrected + replayed
+    running --> done
+    done --> [*]
+```
+
+- **`planning`** — fixture orchestrator is seeding the session
+- **`running`** — agent is processing vendors through Perceive → Decide in sequence
+- **`awaiting_review`** — a `decide` event completed and is paused at the review gate, waiting for operator confirmation (the normal case — most vendors just get confirmed as correct)
+- **`blocked`** — the paused decision is wrong and specifically needs a correction, not just confirmation (vendor #3); the demo's pre-seeded entry point
+- **`done`** — every vendor has reached `observe` on its active branch
+
+## Frontend composables
+
+| Composable | Responsibility |
+| --- | --- |
+| `useAgentSession` | Wraps the XState session machine + session-level API calls |
+| `useExecutionGraph` | Derives Vue Flow nodes/edges from the event list, grouped by vendor and phase |
+| `useReplay` | Submits corrections, calls `/correct`, applies the returned branch optimistically |
+| `useAuditTrail` | Flat chronological view of all events, annotated with actor and superseded status |
+
+## Deliberately not designed yet
+
+- Multi-session concurrency / locking — single demo session, not a concern at this scale
+- Migration strategy beyond `drizzle-kit` (or equivalent) generate/push for a single-environment demo deploy
+- Any schema support for multi-agent or cross-session branching — out of scope per requirements

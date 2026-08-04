@@ -2,7 +2,7 @@
 
 **Product:** Trace — Agent Execution Debugger
 
-**Stack:** see [`03-open-decisions.md`](03-open-decisions.md)
+**Stack:** see [`06-open-decisions.md`](06-open-decisions.md)
 
 ---
 
@@ -49,22 +49,7 @@
 
 **Persona:** IT / governance ops supervising vendor access compliance.
 
-### MVP scope
-
-1. Three-panel layout: chat + execution graph + audit trail
-2. Vendor compliance audit (5 vendors; agent errs on vendor #3)
-3. Vue Flow graph of PDAO phases per vendor checkpoint
-4. Decide node → correct reasoning → **Replay from here**
-5. Postgres event log with superseded branches visible
-6. Fixture orchestrator; pre-seeded session at blocked state
-
-### Cut from MVP
-
-- Multi-agent fleet management
-- Automated process discovery from company data
-- Real vendor/ERP integrations
-- Live LLM driving graph structure
-- Multi-user collaboration
+Scope (in/out), functional and non-functional requirements: [`02-requirements.md`](./02-requirements.md). Event schema, API contract, replay mechanics: [`03-architecture.md`](./03-architecture.md).
 
 ### 5-day schedule
 

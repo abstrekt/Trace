@@ -6,20 +6,20 @@ This file is the single source of truth for both Cursor (reads it natively) and 
 
 ## Required reading (every session)
 
-1. `docs/03-open-decisions.md` — open choices
-2. `docs/02-build-plan.md` — Trace execution plan
+1. `docs/06-open-decisions.md` — open choices
+2. `docs/05-build-plan.md` — Trace execution plan
 
-Consult when needed: `docs/01-decisions-guide.md`.
+Consult when needed: `docs/01-overview.md`, `docs/02-requirements.md`, `docs/03-architecture.md`, `docs/04-decisions-guide.md`.
 
 ## Authority order
 
 1. User's latest message
-2. `docs/03-open-decisions.md` (resolved decisions)
-3. `docs/02-build-plan.md` (execution plan)
+2. `docs/06-open-decisions.md` (resolved decisions)
+3. `docs/05-build-plan.md` (execution plan)
 4. Other `docs/*` reference files
 5. This file's workflow rules
 
-When docs conflict with what you're about to do: stop and reconcile. Update `docs/03-open-decisions.md` and root `decisions.md` — do not silently override documented decisions.
+When docs conflict with what you're about to do: stop and reconcile. Update `docs/06-open-decisions.md` and root `decisions.md` — do not silently override documented decisions.
 
 ## North star
 
@@ -45,8 +45,8 @@ Build for finance/ops **operators** working alongside a digital employee — not
 
 ## Workflow
 
-1. Check `03-open-decisions` before implementing
-2. Follow `02-build-plan.md`
+1. Check `06-open-decisions` before implementing
+2. Follow `05-build-plan.md`
 3. Before ending a turn where a decision was made, a preference was set, or a milestone was reached: `.claude/skills/curate-decisions/SKILL.md`, then `.claude/skills/sync-project-docs/SKILL.md`. Don't announce it — apply the edits directly.
 
 ## Stack
@@ -56,7 +56,7 @@ Build for finance/ops **operators** working alongside a digital employee — not
 - Vue Flow, Postgres (Neon), fixture orchestrator
 - Deploy: Vercel or Netlify
 
-Details: `02-build-plan.md`
+Details: `05-build-plan.md`
 
 ## Frontend code standards (Nuxt + Vue)
 

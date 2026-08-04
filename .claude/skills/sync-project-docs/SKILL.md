@@ -25,13 +25,13 @@ Do not announce "running skill" — just apply edits.
 Sync **before ending the turn** if any of these occurred:
 
 - User commits to a choice: "let's use X", "go with Y", "ok X it is", "I prefer Z"
-- Item resolved in `docs/03-open-decisions.md` Blocking or Stack table
+- Item resolved in `docs/06-open-decisions.md` Blocking or Stack table
 - MVP scope cut or boundary agreed
 - New preference affecting future work (stack, deploy, styling, auth, testing, LLM provider)
 - Milestone reached: scaffold, first deploy, E2E added
 - Implementation contradicts docs (e.g. `nuxt.config.ts` exists but docs say Next.js)
 
-**Session start:** spot-check `docs/03-open-decisions.md` against the repo for staleness.
+**Session start:** spot-check `docs/06-open-decisions.md` against the repo for staleness.
 
 ## When NOT to sync
 
@@ -44,7 +44,7 @@ Sync **before ending the turn** if any of these occurred:
 
 For every qualifying change:
 
-1. **Decision-worthy?** → Run **`.claude/skills/curate-decisions/SKILL.md`** first (`decisions.md` + `03-open-decisions`)
+1. **Decision-worthy?** → Run **`.claude/skills/curate-decisions/SKILL.md`** first (`decisions.md` + `06-open-decisions`)
 2. **Type-specific files** — see [file-map.md](file-map.md)
 
 ## Staleness checks
@@ -52,7 +52,7 @@ For every qualifying change:
 | Signal | Fix |
 | --- | --- |
 | Resolved decision still in Blocking table | Move to Resolved |
-| `AGENTS.md` stack section ≠ `docs/02-build-plan.md` | Align to latest decision |
+| `AGENTS.md` stack section ≠ `docs/05-build-plan.md` | Align to latest decision |
 
 ## Self-update
 
@@ -69,10 +69,10 @@ Update these when doc-sync workflow itself changes:
 
 | Conversation | Action |
 | --- | --- |
-| "ok nuxt it is" | **curate-decisions** → then sync `02-build-plan`, `AGENTS.md` |
-| "product scope changed" | **curate-decisions** → then sync `02-build-plan` |
-| "use Nuxt UI" | **curate-decisions** → then sync `02-build-plan` |
-| Docs say Next.js, code is Nuxt | Staleness → fix `02-build-plan`, `AGENTS.md`, `03-open-decisions` |
+| "ok nuxt it is" | **curate-decisions** → then sync `05-build-plan`, `AGENTS.md` |
+| "product scope changed" | **curate-decisions** → then sync `05-build-plan` |
+| "use Nuxt UI" | **curate-decisions** → then sync `05-build-plan` |
+| Docs say Next.js, code is Nuxt | Staleness → fix `05-build-plan`, `AGENTS.md`, `06-open-decisions` |
 
 ## Additional resources
 

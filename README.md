@@ -8,6 +8,14 @@ Trace makes an agent's execution structural instead of conversational. Each unit
 
 ## How it works
 
+```mermaid
+flowchart LR
+    P["Perceive<br/>gather the vendor's<br/>compliance record"] --> D["Decide<br/>is documentation<br/>sufficient?"]
+    D --> A["Act<br/>revoke or<br/>retain access"]
+    A --> O["Observe<br/>record the<br/>outcome"]
+    D -. "operator corrects reasoning" .-> D
+```
+
 **Execution model.** Each vendor case moves through four phases — **Perceive** (gather the vendor's compliance record), **Decide** (reason about whether documentation is sufficient), **Act** (revoke or retain access), **Observe** (record the outcome). Every phase transition is a discrete, persisted event, not an ephemeral log line.
 
 **Event-sourced state, not mutation.** Every step — including human corrections — is written to a Postgres event log rather than overwritten in place. Replaying from a corrected Decide node forks a new branch of events from that point forward; the original branch stays in the log, marked superseded. The audit trail shows both what the agent originally did and what was corrected, not just the final state.
@@ -40,7 +48,7 @@ _(pending — `.env.example` will list required vars here once server routes exi
 - **Data:** Postgres (Neon) — append-only event log, replay via superseded branches
 - **Deploy:** Vercel or Netlify
 
-Full build plan: [`docs/02-build-plan.md`](./docs/02-build-plan.md).
+Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
 
 ## Tests
 

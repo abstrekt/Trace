@@ -1,13 +1,13 @@
 ---
 name: curate-decisions
-description: Curates root decisions.md for Zamp reviewers — detects decision-worthy moments including user overrides of agent suggestions, writes high-quality entries, syncs with docs/03-open-decisions. Use when choices are made, alternatives rejected, scope cut, user directs a different path than agent proposed, or before submitting.
+description: Curates root decisions.md for Zamp reviewers — detects decision-worthy moments including user overrides of agent suggestions, writes high-quality entries, syncs with docs/06-open-decisions. Use when choices are made, alternatives rejected, scope cut, user directs a different path than agent proposed, or before submitting.
 ---
 
 # Curate decisions.md
 
 `decisions.md` is **reviewer-facing** — Zamp reads it to judge engineering judgment. Not a changelog.
 
-Full format reference: `docs/01-decisions-guide.md`
+Full format reference: `docs/04-decisions-guide.md`
 Examples: [examples.md](examples.md)
 
 ## Workflow
@@ -17,7 +17,7 @@ Examples: [examples.md](examples.md)
 2. DRAFT    — Four fields: Decision / Alternatives / Reasoning / Deliberately cut
 3. QUALITY  — Run checklist below; rewrite if weak
 4. APPEND   — Add to root decisions.md (after intro, newest entries at bottom)
-5. SYNC     — Update docs/03-open-decisions.md Resolved table
+5. SYNC     — Update docs/06-open-decisions.md Resolved table
 6. HANDOFF  — Then run sync-project-docs for other docs if needed
 ```
 
@@ -57,7 +57,7 @@ Example: Agent recommends Next.js → user says "nuxt it is" → see [examples.m
 
 ## Entry format
 
-Template and title conventions: `docs/01-decisions-guide.md`.
+Template and title conventions: `docs/04-decisions-guide.md`.
 
 ## Quality checklist
 
@@ -73,15 +73,15 @@ Before appending, verify:
 
 After each new entry:
 
-1. Add matching row to **Resolved** in `docs/03-open-decisions.md` (if maps to a numbered open item)
+1. Add matching row to **Resolved** in `docs/06-open-decisions.md` (if maps to a numbered open item)
 2. Meta/tooling decisions (e.g. new skill) get a `—` row in Resolved, not necessarily a Blocking/Stack row
-3. Then invoke **sync-project-docs** for `docs/02-build-plan.md`, etc. if applicable
+3. Then invoke **sync-project-docs** for `docs/05-build-plan.md`, etc. if applicable
 
 ## Relationship to sync-project-docs
 
 | Skill | Owns |
 | --- | --- |
-| **curate-decisions** (this) | `decisions.md` quality + `03-open-decisions` sync |
+| **curate-decisions** (this) | `decisions.md` quality + `06-open-decisions` sync |
 | **sync-project-docs** | `docs/*`, `AGENTS.md`, milestones |
 
 Decision detected → **curate first**, then sync other docs.

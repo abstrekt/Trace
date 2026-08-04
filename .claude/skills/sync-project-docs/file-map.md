@@ -11,31 +11,31 @@ Which files to update for each change type. Apply minimal diffs — only touch l
 | Priority | File | What to update |
 | --- | --- | --- |
 | 1 | `decisions.md` | Via **curate-decisions** skill |
-| 2 | `docs/03-open-decisions.md` | Via **curate-decisions** skill |
+| 2 | `docs/06-open-decisions.md` | Via **curate-decisions** skill |
 
 ### Product chosen (Trace)
 
 | Priority | File | What to update |
 | --- | --- | --- |
-| 1 | `docs/03-open-decisions.md` | Resolve relevant rows |
+| 1 | `docs/06-open-decisions.md` | Resolve relevant rows |
 | 2 | `decisions.md` | Via **curate-decisions** skill |
-| 3 | `docs/02-build-plan.md` | Product section + schedule |
+| 3 | `docs/05-build-plan.md` | Product section + schedule |
 
 ### Product name chosen
 
 | Priority | File | What to update |
 | --- | --- | --- |
-| 1 | `docs/03-open-decisions.md` | Resolve blocking #2 |
+| 1 | `docs/06-open-decisions.md` | Resolve blocking #2 |
 | 2 | `decisions.md` | Via **curate-decisions** skill |
-| 3 | `docs/02-build-plan.md` | Product name section for active track |
+| 3 | `docs/05-build-plan.md` | Product name section for active track |
 
 ### Stack / tooling change
 
 | Priority | File | What to update |
 | --- | --- | --- |
 | 1 | `decisions.md` | Via **curate-decisions** skill |
-| 2 | `docs/03-open-decisions.md` | Resolve relevant Stack row |
-| 3 | `docs/02-build-plan.md` | Stack defaults table, repo layout, conventions |
+| 2 | `docs/06-open-decisions.md` | Resolve relevant Stack row |
+| 3 | `docs/05-build-plan.md` | Stack defaults table, repo layout, conventions |
 | 4 | `AGENTS.md` | Stack (resolved) section, and Frontend code standards section if conventions change |
 
 Examples: framework, styling, state management, DB, LLM provider, deploy target, agent backend mode.
@@ -45,8 +45,16 @@ Examples: framework, styling, state management, DB, LLM provider, deploy target,
 | Priority | File | What to update |
 | --- | --- | --- |
 | 1 | `decisions.md` | Entry: what was cut and why |
-| 2 | `docs/02-build-plan.md` | In scope / Cut from MVP sections |
-| 3 | `docs/03-open-decisions.md` | If it resolves an open product-scope item |
+| 2 | `docs/02-requirements.md` | In scope / Out of scope sections |
+| 3 | `docs/06-open-decisions.md` | If it resolves an open product-scope item |
+
+### Architecture or schema change
+
+| Priority | File | What to update |
+| --- | --- | --- |
+| 1 | `decisions.md` | Via **curate-decisions** skill, if it's a real tradeoff |
+| 2 | `docs/03-architecture.md` | Event schema, API contract, or replay mechanics sections |
+| 3 | `README.md` | "How it works" section, only if the change is user-visible |
 
 ### New agent convention
 
@@ -60,7 +68,7 @@ Examples: framework, styling, state management, DB, LLM provider, deploy target,
 | --- | --- | --- |
 | 1 | `docs/README.md` | Skills table under Agent setup |
 | 2 | `AGENTS.md` | If skill affects session workflow |
-| 3 | `docs/03-open-decisions.md` | Resolved row if this was a planned addition |
+| 3 | `docs/06-open-decisions.md` | Resolved row if this was a planned addition |
 
 ### Staleness repair (no new decision)
 
@@ -74,9 +82,9 @@ Do not add a `decisions.md` entry for pure staleness fixes unless the fix reveal
 
 After any sync:
 
-- [ ] Resolved items are not still listed as Open in `03-open-decisions.md`
-- [ ] `AGENTS.md` stack section matches `02-build-plan.md` stack table
-- [ ] Every new `decisions.md` entry has a matching Resolved row in `03-open-decisions.md`
+- [ ] Resolved items are not still listed as Open in `06-open-decisions.md`
+- [ ] `AGENTS.md` stack section matches `05-build-plan.md` stack table
+- [ ] Every new `decisions.md` entry has a matching Resolved row in `06-open-decisions.md`
 - [ ] New skills appear in `docs/README.md`
 
 ## File roles (quick reference)
@@ -84,8 +92,11 @@ After any sync:
 | File | Audience | Updates when |
 | --- | --- | --- |
 | `decisions.md` | Zamp reviewers | Any meaningful engineering decision |
-| `docs/03-open-decisions.md` | Agent + builder | Decision made or reversed |
-| `docs/02-build-plan.md` | Agent + builder | Stack, track, scope, schedule changes |
+| `docs/01-overview.md` | Agent + builder | Product framing changes (rare) |
+| `docs/02-requirements.md` | Agent + builder | Scope, functional/non-functional requirement changes |
+| `docs/03-architecture.md` | Agent + builder | Schema, API, or replay-mechanism changes |
+| `docs/06-open-decisions.md` | Agent + builder | Decision made or reversed |
+| `docs/05-build-plan.md` | Agent + builder | Stack, track, schedule changes |
 | `AGENTS.md` | Cursor + Claude Code | Stack, workflow, conventions, new "always-on" instructions |
 | `docs/README.md` | Agent + builder | New docs or skills |
 | `.claude/skills/*/SKILL.md` (symlinked at `.cursor/skills/`) | Cursor + Claude Code | New doc-sync or workflow skills |

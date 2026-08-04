@@ -4,9 +4,12 @@
 
 | Doc | Purpose |
 | --- | --- |
-| [01-decisions-guide.md](./01-decisions-guide.md) | `decisions.md` format |
-| [02-build-plan.md](./02-build-plan.md) | Trace execution plan |
-| [03-open-decisions.md](./03-open-decisions.md) | Open choices |
+| [01-overview.md](./01-overview.md) | What Trace is, why, who for |
+| [02-requirements.md](./02-requirements.md) | Scope, functional + non-functional requirements |
+| [03-architecture.md](./03-architecture.md) | Event schema, API contract, replay mechanics |
+| [04-decisions-guide.md](./04-decisions-guide.md) | `decisions.md` format |
+| [05-build-plan.md](./05-build-plan.md) | Stack, repo layout, schedule |
+| [06-open-decisions.md](./06-open-decisions.md) | Open choices |
 
 Agent workflow: [`AGENTS.md`](../AGENTS.md) — single source of truth for both Cursor (reads it natively) and Claude Code (via root `CLAUDE.md`'s `@AGENTS.md` import). Skills: canonical at `.claude/skills/`, symlinked at `.cursor/skills/` for Cursor.
 
