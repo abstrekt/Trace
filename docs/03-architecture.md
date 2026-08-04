@@ -87,6 +87,23 @@ flowchart LR
 
 Both branches stay in `agent_events` — the diagram's dotted "superseded" link *is* the `superseded_by` foreign key, not a separate concept. The audit trail renders both; the graph renders the active (corrected) branch as the primary path with the superseded one available on demand.
 
+### Reconstruction rule
+
+> **Active path for a vendor** = every event where `superseded_by IS NULL`, ordered by `sequence`.
+> **Audit trail** = every event chronologically, superseded ones included and marked.
+
+`branch_id` is lineage metadata for grouping and display — it does **not** determine what's current. Upstream events are shared across branches, never copied: in the diagram above, `Perceive` feeds both decisions because it genuinely happened once. A correction reuses the original's `sequence` so ordering stays stable across a fork.
+
+| event | seq | branch | `superseded_by` | active? |
+| --- | --- | --- | --- | --- |
+| perceive | 1 | A | null | yes — shared, not copied |
+| decide (agent, wrong) | 2 | A | → decide₂ | no — superseded |
+| decide (human, corrected) | 2 | B | null | yes |
+
+Reasoning and the alternatives rejected: [`../decisions.md`](../decisions.md).
+
+### Sequence
+
 1. Operator opens the blocked `decide` event and edits its reasoning
 2. A new `agent_events` row is inserted: `phase=decide`, `actor=human`, `forked_from=<original decide event id>`, `branch_id=<new branch id>`, `output=<corrected reasoning>`
 3. The original `decide` event is updated: `superseded_by=<new event id>` (only field ever written after insert)

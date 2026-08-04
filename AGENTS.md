@@ -48,6 +48,10 @@ Build for finance/ops **operators** working alongside a digital employee — not
 1. Check `06-open-decisions` before implementing
 2. Follow `05-build-plan.md`
 3. Before ending a turn where a decision was made, a preference was set, or a milestone was reached: `.claude/skills/curate-decisions/SKILL.md`, then `.claude/skills/sync-project-docs/SKILL.md`. Don't announce it — apply the edits directly.
+4. **Archive high-value plans.** Claude Code overwrites a single file in `~/.claude/plans/` every planning session, so an approved plan is lost the moment the next one is written. After finishing work from a plan worth keeping, copy it to `personal-docs/plans/YYYY-MM-DD-slug.md` and add a row to that directory's `README.md`.
+   - **Worth keeping:** phase plans, and any plan whose research doesn't survive into `decisions.md` or the code — version checks, hazards found, alternatives ruled out.
+   - **Skip:** doc housekeeping, renames, wording passes — anything whose outcome is fully visible in the repo.
+   - Add frontmatter (`plan`, `date`, `status`, `outcome`) and a **Result** section saying what actually happened, including what didn't work. A plan without its outcome is much less useful later.
 
 ## Stack
 

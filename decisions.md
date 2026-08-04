@@ -12,31 +12,7 @@ Running log of real calls made while building. Not a changelog.
 
 **Reasoning:** Bounded scope — execution speed matters more than ecosystem breadth. Vue's less verbose syntax and built-in reactivity mean less boilerplate for the live agent canvas, audit trail, and review gates than equivalent React/JSX. Composables keep multi-panel state straightforward without heavy hook ceremony. Nitro server routes (`server/api/`) cover agent orchestration and hide API keys in a single deploy to Vercel or Netlify. React's larger community and shadcn-style copy-paste libraries help long-lived products, but this is a bounded, focused build — we don't need that depth. Tradeoff: fewer off-the-shelf LLM chat UI examples in Vue; acceptable for a focused, fixture-backed demo.
 
-**Deliberately cut:** Next.js + shadcn/ui stack; React ecosystem advantages we won't leverage in five days. Nuxt UI or hand-rolled Tailwind primitives instead.
-
----
-
-## Doc sync enforcement — skill + rule — 2026-08-03
-
-**Decision:** Project skill (`sync-project-docs`) plus always-on Cursor rule (`sync-docs-on-change.mdc`) for keeping docs in sync during agentic development.
-
-**Alternatives considered:** Skill only (relies on agent noticing); skill + rule + stop hook (strongest but noisier every turn).
-
-**Reasoning:** Skill carries detection heuristics, checklist, and file-map reference. Always-on rule ensures the agent runs sync before ending turns where decisions were made, without hook-injected follow-up noise. Tradeoff: no automated validation script yet — agent uses read/grep staleness checks.
-
-**Deliberately cut:** Stop hook and validation script for v1; can add later if docs drift in practice.
-
----
-
-## decisions.md curation — separate skill + rule — 2026-08-03
-
-**Decision:** Dedicated `curate-decisions` skill + always-on `curate-decisions.mdc` rule, separate from `sync-project-docs`.
-
-**Alternatives considered:** Keep decisions.md as step 1 inside sync-project-docs only; add stop hook for enforcement.
-
-**Reasoning:** Doc sync answers "which files to update"; decision curation answers "what counts as a decision" and "is this entry good enough for reviewers." Different concerns deserve separate skills. Includes explicit trigger for user overriding agent's proposed approach during development. Tradeoff: two skills to maintain; mitigated by clear handoff (curate first, then sync).
-
-**Deliberately cut:** Stop hook; `.gitignore` change for decisions.md (user will enable git tracking later).
+**Deliberately cut:** Next.js + shadcn/ui stack; React ecosystem advantages we won't leverage at this scope. Nuxt UI or hand-rolled Tailwind primitives instead.
 
 ---
 
@@ -52,15 +28,19 @@ Running log of real calls made while building. Not a changelog.
 
 ---
 
-## Agent instructions — AGENTS.md as single source, no rule duplication — 2026-08-04
+## Review gate — before Act, not after — 2026-08-04
 
-**Decision:** Consolidated all five `.cursor/rules/*.mdc` files directly into root `AGENTS.md`, added a one-line `CLAUDE.md` (`@AGENTS.md` import) so Claude Code loads the same content, and moved the two skills to `.claude/skills/` with `.cursor/skills` as a directory symlink.
+**Decision:** The review gate sits between **Decide and Act**. The agent proposes a decision and the session pauses; only a confirmed or corrected decision proceeds to Act.
 
-**Alternatives considered:** Keep separate `.cursor/rules/*.mdc` files and duplicate their content by hand into `CLAUDE.md`; symlink individual rule files between `.cursor/rules/` and a shared `.claude/rules/` directory.
+**Alternatives considered:** Gate *after* Act — let the agent execute, then let the operator review the outcome and reverse it. Gate at every phase — approve Perceive, Decide, Act, and Observe individually. No gate — run autonomously and rely on the audit trail after the fact.
 
-**Reasoning:** We're now building from both Cursor and Claude Code, and Claude Code was never actually loading any project instructions — it reads `CLAUDE.md`, not `AGENTS.md`, and doesn't scan `.cursor/` at all. Per-file rule symlinking was the cleanest fix in theory, but Cursor has a confirmed, currently-open bug where it stopped following symlinks inside `.cursor/rules/` (Dec 2025), so that path was unreliable. Folding the four always-on rules and the one glob-scoped rule (`frontend-code.mdc`) straight into `AGENTS.md` sidesteps the bug entirely: both tools load one real, non-symlinked file. Skills were unaffected by the bug — `.claude/skills/` and `.cursor/skills/` use the same open `SKILL.md` format, so a whole-directory symlink keeps those genuinely shared with zero duplication.
+**Reasoning:** The action in this workflow is revoking a vendor's access to customer PII and billing exports. That is not meaningfully reversible even though the database row is: access was cut, the vendor was locked out, someone was paged, trust was spent. Gating after the act would make the audit trail a record of damage already done and reduce "correction" to "undo" — a weaker product claim, and a weaker data model, since reversal needs compensating events rather than a clean fork. Gating every phase would force confirmation of Perceive and Observe steps that carry no risk, which is review fatigue: it trains operators to click through, defeating the point of a gate. Placing exactly one gate at the irreversible boundary keeps human attention where the stakes actually are.
 
-**Deliberately cut:** `frontend-code.mdc`'s Cursor-specific glob-scoping (only auto-attaching when editing `.vue`/`.ts`/`.css` files) — it's now always in context for both tools instead. Accepted given the file is small (~45 lines) and the project is small; not worth the added complexity of a genuinely duplicated file just to preserve that optimization.
+This shapes the schema, not just the UX: for a blocked vendor, `act` and `observe` have genuinely not run — they are not pending rows, they do not exist. A correction therefore runs them for the first time under the new branch rather than superseding and re-running them, which is why a seeded blocked session holds two events rather than four.
+
+Tradeoff accepted: the agent looks less autonomous, stopping to wait rather than running to completion. That is the right trade for a supervision surface — the product is about making agent behaviour correctable, not about demonstrating autonomy.
+
+**Deliberately cut:** Post-hoc reversal of completed actions, and per-phase approval gates.
 
 ---
 
@@ -133,3 +113,33 @@ Running log of real calls made while building. Not a changelog.
 **Reasoning:** The fork-and-supersede replay mechanic is simultaneously the thing that differentiates this build and the least-proven part of the design. Top-down produces something clickable fast, which matters for the "complete a meaningful task in under 3 minutes" bar — but it risks discovering a flaw in the replay model late, with a finished UI already sitting on top of it and no runway to react. Bottom-up retires that risk first but risks having nothing demoable until very late, which fails the "did you think about the person using this" bar just as badly as a pretty UI with broken replay. The walking skeleton takes bottom-up's risk-retirement benefit without deferring visible progress: Phase 1 is deliberately ugly but real, end-to-end, and falsifiable. Tradeoff: Phase 1's output looks like slow progress and is partly throwaway, which takes discipline not to prematurely polish — the payoff is that a wrong assumption surfaces in Phase 1 instead of Phase 4.
 
 **Deliberately cut:** Schedule-based planning entirely — progress is measured by phase exit criteria met. Also cut: building the Vue Flow graph before the replay mechanic is proven, which is what the original layer-by-layer ordering would have done.
+
+---
+
+## Event lineage — supersession determines the active path, not branch id — 2026-08-05
+
+**Decision:** A vendor's active path is every event where `superseded_by IS NULL`, ordered by `sequence`. A correction inserts a new event that **reuses the original's `sequence`** and carries a fresh `branch_id`; upstream events are **shared across branches, never copied**. `branch_id` is lineage metadata for grouping and display — it does not determine what's current.
+
+**Alternatives considered:** Make `branch_id` authoritative — pick the newest branch and read its events as the active path. Copy the whole upstream chain into each new branch so every branch is independently complete. Give the corrected event a new, higher `sequence` instead of reusing the original's.
+
+**Reasoning:** Branch-as-authority reads well until a correction happens mid-chain: the new branch only contains events from the fork point forward, so reconstructing the full path means walking backwards through `forked_from` and stitching branches together on every read — and that walk gets deeper with each correction. Copying the upstream chain avoids the walk but duplicates events that genuinely only happened once; the operator would see `perceive` twice in an audit trail whose entire purpose is being a truthful record. Reusing `sequence` keeps ordering stable across a fork, so the audit trail doesn't need to renumber history to insert a correction. The rule that falls out — filter on one nullable column, order by one integer — is a single indexed query for both the graph and the audit trail, which is what keeps "what happened" and "what's current" from drifting into two systems that can disagree.
+
+Tradeoff accepted: `sequence` is no longer unique per vendor, so it can't carry a uniqueness constraint, and any query that wants exactly one event per step must filter on supersession rather than relying on the schema. That's a real loss of database-level enforcement in exchange for an append-only history that never rewrites itself.
+
+**Deliberately cut:** Storing a denormalised `is_active` flag on each event. It would make the query marginally simpler but introduces a second source of truth that can disagree with `superseded_by` — precisely the drift this model exists to prevent.
+
+---
+
+## ORM — Drizzle over Prisma — 2026-08-05
+
+**Decision:** Drizzle ORM with `drizzle-kit` for schema and migrations, over `postgres.js` as the driver.
+
+**Alternatives considered:** Prisma; Kysely; raw SQL with hand-written migrations and hand-maintained types.
+
+**Reasoning:** The schema is two tables. Prisma's real strengths — a generated client, mature migration tooling, relation ergonomics across many models — mostly pay off at a scale this schema doesn't have, and its codegen step inserts a build between editing the schema and getting typed queries back. Drizzle's schema is plain TypeScript, so `server/db/schema.ts` is simultaneously the migration source and the type source: `$inferSelect` types flow straight into the Nitro handlers and on into the Vue pages through Nuxt's typed `$fetch`, with nothing to regenerate in between. That matters more than usual here because the event schema *is* the product — every handler and both UI lists read the same `superseded_by` / `forked_from` shape, so a single source for those types removes a whole category of drift.
+
+Honest wrinkle: the self-referencing `forked_from` and `superseded_by` columns needed an explicit `AnyPgColumn` return annotation to break circular type inference. Mildly awkward, but it's ordinary TypeScript rather than a schema-DSL limitation, and it's confined to two lines. Raw SQL would have dropped the dependency entirely at the cost of hand-maintaining types for the exact structure every request reads and writes — a bad trade when that structure is the thing most likely to change.
+
+Tradeoff accepted: Drizzle's migration story is less battle-tested than Prisma Migrate, and the schema is currently applied with `drizzle-kit push` rather than a versioned migration chain. That's fine against a single environment and would not be fine across staging and production.
+
+**Deliberately cut:** Prisma's generated client layer. Also cut, for now, a versioned migration chain — `db:generate` is already wired up in `package.json`, so adopting reviewed migrations later is a workflow change rather than a restructure.
