@@ -185,3 +185,19 @@ Honest wrinkle: the self-referencing `forked_from` and `superseded_by` columns n
 Tradeoff accepted: Drizzle's migration story is less battle-tested than Prisma Migrate, and the schema is currently applied with `drizzle-kit push` rather than a versioned migration chain. That's fine against a single environment and would not be fine across staging and production.
 
 **Deliberately cut:** Prisma's generated client layer. Also cut, for now, a versioned migration chain — `db:generate` is already wired up in `package.json`, so adopting reviewed migrations later is a workflow change rather than a restructure.
+
+---
+
+## Accessibility — global color-token override, not per-component patches — 2026-08-05
+
+**Decision:** Nuxt UI's default semantic color shades (`primary`, `error`, `warning`, `success`, `text-muted`) are overridden once, globally, in `app/assets/css/main.css` — darkened to the 700/800 shade in light mode, 400 in dark. Also removed `opacity-60` as the visual cue for superseded content in both the audit trail and the graph, replacing it with a background tint and dashed border instead.
+
+**Alternatives considered:** Patch each failing component instance individually (the approach actually tried first). Accept the defaults and narrow the accessibility claim to "keyboard-operable" without the AA contrast guarantee.
+
+**Reasoning:** `@axe-core/playwright` was run against real rendered pages rather than reasoned about, and it found the same failure shape everywhere: `text-error` at 3.3:1, `text-warning` at 1.78:1, `text-muted` at 2.25–3.27:1 depending on size, white-on-solid buttons and alerts (including the default *primary* button color) between 2.21:1 and 3.8:1 — all short of the 4.5:1 AA floor. Patching component-by-component was tried first and kept surfacing new failures as new scenarios got tested, because the problem wasn't any one component's color choice, it was the token layer every component draws from. Fixing the tokens once means every current and future use of `text-error`, a `UBadge`, or a `UButton` inherits a compliant color instead of each call site needing to know to override it.
+
+The `opacity-60` removal came from tracing one specific failure (`text-error` at 3.36:1 despite the token already being AA-safe) back to its actual cause: an ancestor's `opacity-60` was compositing the text color toward the background, silently degrading contrast that was correct in isolation. This is a real, generalizable trap — opacity-based de-emphasis is a common pattern for "this is old/inactive," but it degrades contrast unpredictably depending on what's under it, and it was applied to the exact content (superseded events) that `docs/02-requirements.md`'s FR7 requires to stay "clearly marked, not hidden." A background tint and dashed border carry the same "this is history" signal without touching text opacity.
+
+Tradeoff accepted: the darkened palette is visually heavier than Nuxt UI's defaults — less of the airy, light-tint look the component library ships with. That's a legitimate cost for a product whose evaluation criteria explicitly separates visual polish (not judged) from whether the interface was actually thought through for the person using it (judged) — accessibility is squarely the latter.
+
+**Deliberately cut:** Re-theming through Nuxt UI's documented `app.config.ts` `ui.colors` mapping (which swaps *which* Tailwind color family a semantic name points to, not the specific shade used per variant) — it doesn't address the actual problem, which is the shade index each component variant reaches for, not the color family.

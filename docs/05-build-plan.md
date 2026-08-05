@@ -168,6 +168,7 @@ Tests land with the code they cover, not in a separate pass at the end:
 | `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
 | `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |
 | `vendor-audit.spec.ts` | 4 | reviewer journey in a real browser: seed → correct → replay → done, history toggle, keyboard-only path (E2E) |
+| `accessibility.spec.ts` | 5 | automated WCAG 2A/AA check (axe-core) across five real states: at rest, correction form open, warning alert, error alert, superseded history expanded (E2E) |
 
 `session-machine.test.ts` was originally listed for Phase 6. XState now governs the correction flow rather than the session lifecycle, so it ships as `correction-machine.test.ts` alongside that code in Phase 4.
 

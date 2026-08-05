@@ -85,6 +85,18 @@ const orderedNodes = computed(() =>
       Vue Flow's canvas is pointer-driven. This gives keyboard users an
       equivalent route to every node, including superseded ones.
     -->
+    <!--
+      Standalone, not nested in the sr-only nav below: a link inside a
+      sr-only container stays clipped even on focus, so this needs its own
+      focus-visible affordance to actually appear for keyboard users.
+    -->
+    <a
+      href="#node-detail"
+      class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-primary focus:px-3 focus:py-1.5 focus:text-sm focus:text-inverted"
+    >
+      Skip the {{ orderedNodes.length }}-step graph list, go to selected step detail
+    </a>
+
     <div class="sr-only">
       <h3>Execution graph, {{ vendorIds.length }} vendors</h3>
       <ul>

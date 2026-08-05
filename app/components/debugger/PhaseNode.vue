@@ -29,7 +29,7 @@ const recommendation = computed(
 <template>
   <div
     class="rounded border-2 px-3 py-2 w-[180px] text-left transition"
-    :class="[tone, data.superseded ? 'opacity-60' : '', selected ? 'ring-2 ring-primary' : '']"
+    :class="[tone, selected ? 'ring-2 ring-primary' : '']"
   >
     <Handle type="target" :position="Position.Left" />
 
@@ -40,12 +40,21 @@ const recommendation = computed(
       <span v-if="data.superseded" class="text-[10px] uppercase">superseded</span>
       <span
         v-else-if="event.status === 'blocked'"
-        class="text-[10px] uppercase font-bold text-red-600"
+        class="text-[10px] uppercase font-bold text-red-700 dark:text-red-400"
         >blocked</span
       >
     </div>
 
-    <div class="text-xs text-muted mt-0.5">
+    <!--
+      `text-muted` measured 4.35:1 on the blocked node's red tint — a hairline
+      AA miss, since that token is tuned for a neutral background, not a red
+      one. Overridden here specifically, not globally, since it's fine
+      everywhere else.
+    -->
+    <div
+      class="text-xs mt-0.5"
+      :class="event.status === 'blocked' && !data.superseded ? 'text-red-900/70 dark:text-red-200/70' : 'text-muted'"
+    >
       {{ event.actor }}<span v-if="recommendation"> · {{ recommendation }}</span>
     </div>
 

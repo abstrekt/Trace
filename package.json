@@ -33,6 +33,7 @@
     "xstate": "^5.32.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
     "@nuxt/test-utils": "^4.1.0",
     "@playwright/test": "^1.62.1",
     "@vue/test-utils": "^2.4.6",

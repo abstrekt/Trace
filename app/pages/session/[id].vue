@@ -4,7 +4,8 @@ import type { TraceEvent } from '~~/shared/types/events'
 const route = useRoute()
 const sessionId = route.params.id as string
 
-const { events, status, vendors, blockedEvent, refresh } = useAgentSession(sessionId)
+const { events, status, vendors, blockedEvent, refresh, pending, error } =
+  useAgentSession(sessionId)
 const { nodes, edges, vendorIds, showHistory, supersededCount } =
   useExecutionGraph(events)
 const replay = useReplay(sessionId, refresh)
@@ -22,12 +23,21 @@ function select(event: TraceEvent) {
 }
 
 // Announce status changes rather than leaving them purely visual.
-const announcement = computed(() =>
-  status.value === 'blocked'
+const announcement = computed(() => {
+  if (pending.value) return ''
+  if (error.value) return 'Could not load this session.'
+  return status.value === 'blocked'
     ? 'One decision is blocked and needs review.'
     : status.value === 'done'
       ? 'All vendors resolved.'
-      : `Session ${status.value}.`,
+      : `Session ${status.value}.`
+})
+
+// Correction failures are visible via the alert in NodeDetail, but a failure
+// also needs to be *announced* — the same reasoning as the status region
+// above, just for a rarer event.
+const correctionAnnouncement = computed(() =>
+  replay.failure.value ? replay.failure.value.message : '',
 )
 </script>
 
@@ -42,12 +52,8 @@ const announcement = computed(() =>
         </span>
       </div>
 
-      <label class="flex items-center gap-2 text-sm">
-        <input
-          v-model="showHistory"
-          type="checkbox"
-          class="rounded"
-        >
+      <label v-if="!error" class="flex items-center gap-2 text-sm">
+        <input v-model="showHistory" type="checkbox" class="rounded">
         Show superseded history
         <span v-if="supersededCount" class="text-xs text-muted">
           ({{ supersededCount }})
@@ -55,10 +61,25 @@ const announcement = computed(() =>
       </label>
     </header>
 
-    <!-- Status changes are announced, not just coloured. -->
+    <!-- Status and correction outcomes are announced, not just visual. -->
     <p aria-live="polite" class="sr-only">{{ announcement }}</p>
+    <p aria-live="assertive" class="sr-only">{{ correctionAnnouncement }}</p>
 
-    <div class="flex-1 grid lg:grid-cols-[260px_1fr_300px] min-h-0 divide-x">
+    <div v-if="error" class="flex-1 flex items-center justify-center p-8">
+      <div class="max-w-sm text-center space-y-3">
+        <h2 class="font-semibold">Could not load this session</h2>
+        <p class="text-sm text-muted">
+          {{ error.statusMessage ?? error.message ?? 'The session may not exist, or the database is unreachable.' }}
+        </p>
+        <UButton to="/" variant="subtle">Back to start</UButton>
+      </div>
+    </div>
+
+    <div v-else-if="pending" class="flex-1 flex items-center justify-center">
+      <p class="text-sm text-muted" role="status">Loading session…</p>
+    </div>
+
+    <div v-else class="flex-1 grid lg:grid-cols-[260px_1fr_300px] min-h-0 divide-x">
       <aside class="overflow-y-auto">
         <DebuggerTaskPanel
           :status="status"
@@ -78,7 +99,7 @@ const announcement = computed(() =>
             @select="select"
           />
         </div>
-        <div class="h-[38%] overflow-y-auto shrink-0">
+        <div id="node-detail" tabindex="-1" class="h-[38%] overflow-y-auto shrink-0">
           <DebuggerNodeDetail :event="selected ?? blockedEvent ?? null" :replay="replay" />
         </div>
       </main>

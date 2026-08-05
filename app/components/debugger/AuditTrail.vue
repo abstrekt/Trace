@@ -26,7 +26,7 @@ function shortId(id: string | null) {
           type="button"
           class="w-full text-left rounded border px-2 py-1.5 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :class="[
-            entry.supersededBy ? 'opacity-60 border-dashed' : 'border-default',
+            entry.supersededBy ? 'border-dashed bg-muted' : 'border-default',
             entry.id === selectedId ? 'ring-2 ring-primary' : '',
           ]"
           @click="emit('select', entry)"

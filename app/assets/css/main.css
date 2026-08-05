@@ -1,2 +1,28 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+
+/*
+ * Nuxt UI's default semantic-color shades don't clear WCAG AA (4.5:1) in this
+ * theme — axe-core measured text-error at 3.3:1, text-warning at 1.78:1,
+ * text-muted at 2.25–3.27:1, and white-on-solid-error/success alerts at
+ * 2.21–3.8:1. This isn't one component's choice, it's the token layer, so
+ * it's fixed once here rather than overridden per component.
+ *
+ * Darker shades for text/foreground use; the *-500 raw scale still exists for
+ * anything that isn't text (e.g. a status dot) and doesn't need AA contrast.
+ */
+:root {
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-primary: var(--ui-color-primary-700);
+  --ui-error: var(--ui-color-error-700);
+  --ui-warning: var(--ui-color-warning-800);
+  --ui-success: var(--ui-color-success-700);
+}
+
+.dark {
+  --ui-text-muted: var(--ui-color-neutral-300);
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-error: var(--ui-color-error-400);
+  --ui-warning: var(--ui-color-warning-400);
+  --ui-success: var(--ui-color-success-400);
+}

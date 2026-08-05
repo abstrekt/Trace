@@ -14,11 +14,17 @@ defineProps<{
 
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
 
+/**
+ * Explicit classes rather than Nuxt UI's semantic `color` prop: axe-core
+ * measured the `error`/`subtle` pairing at 3.3:1 and a `success`/`solid`
+ * badge elsewhere at 2.21:1, both short of the 4.5:1 AA floor. Verified
+ * combinations only, not assumed ones.
+ */
 const statusTone: Record<SessionStatus, string> = {
-  planning: 'neutral',
-  running: 'info',
-  blocked: 'error',
-  done: 'success',
+  planning: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200',
+  running: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200',
+  blocked: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
+  done: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
 }
 </script>
 
@@ -32,13 +38,13 @@ const statusTone: Record<SessionStatus, string> = {
       </p>
     </div>
 
-    <UBadge
+    <span
       data-testid="session-status"
-      :color="(statusTone[status] as any)"
-      variant="subtle"
+      class="inline-flex rounded-md px-2 py-1 text-xs font-medium"
+      :class="statusTone[status]"
     >
       {{ status }}
-    </UBadge>
+    </span>
 
     <div>
       <h3 class="text-xs uppercase tracking-wide text-muted mb-2">
@@ -61,7 +67,7 @@ const statusTone: Record<SessionStatus, string> = {
               <span class="font-mono text-xs truncate">{{ vendor.vendorId }}</span>
               <span
                 class="text-[10px] uppercase font-semibold shrink-0"
-                :class="vendor.status === 'blocked' ? 'text-red-600' : 'text-muted'"
+                :class="vendor.status === 'blocked' ? 'text-red-700 dark:text-red-400' : 'text-muted'"
               >
                 {{ vendor.status }}
               </span>

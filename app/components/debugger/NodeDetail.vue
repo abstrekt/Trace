@@ -122,10 +122,16 @@ function startEditing() {
           </div>
         </template>
 
+        <!--
+          `solid`, not `subtle`: axe-core measured subtle's error-on-tint
+          title text at 3.3:1, short of the 4.5:1 AA floor. Solid's white-on-
+          color text doesn't depend on a tint ratio holding up, and a failed
+          correction is exactly the moment that deserves the stronger signal.
+        -->
         <UAlert
           v-if="replay.failure.value"
           color="error"
-          variant="subtle"
+          variant="solid"
           :title="replay.failure.value.message"
         >
           <template #description>
