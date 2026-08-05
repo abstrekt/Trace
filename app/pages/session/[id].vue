@@ -65,52 +65,54 @@ const correctionAnnouncement = computed(() =>
     <p aria-live="polite" class="sr-only">{{ announcement }}</p>
     <p aria-live="assertive" class="sr-only">{{ correctionAnnouncement }}</p>
 
-    <div v-if="error" class="flex-1 flex items-center justify-center p-8">
-      <div class="max-w-sm text-center space-y-3">
-        <h2 class="font-semibold">Could not load this session</h2>
-        <p class="text-sm text-muted">
-          {{ error.statusMessage ?? error.message ?? 'The session may not exist, or the database is unreachable.' }}
-        </p>
-        <UButton to="/" variant="subtle">Back to start</UButton>
+    <Transition name="fade" mode="out-in">
+      <div v-if="error" key="error" class="flex-1 flex items-center justify-center p-8">
+        <div class="max-w-sm text-center space-y-3">
+          <h2 class="font-semibold">Could not load this session</h2>
+          <p class="text-sm text-muted">
+            {{ error.statusMessage ?? error.message ?? 'The session may not exist, or the database is unreachable.' }}
+          </p>
+          <UButton to="/" variant="subtle">Back to start</UButton>
+        </div>
       </div>
-    </div>
 
-    <div v-else-if="pending" class="flex-1 flex items-center justify-center">
-      <p class="text-sm text-muted" role="status">Loading session…</p>
-    </div>
+      <div v-else-if="pending" key="pending" class="flex-1 flex items-center justify-center">
+        <p class="text-sm text-muted" role="status">Loading session…</p>
+      </div>
 
-    <div v-else class="flex-1 grid lg:grid-cols-[260px_1fr_300px] min-h-0 divide-x">
-      <aside class="overflow-y-auto">
-        <DebuggerTaskPanel
-          :status="status"
-          :vendors="vendors"
-          :selected-id="selected?.id ?? null"
-          @select="select"
-        />
-      </aside>
-
-      <main class="min-h-0 flex flex-col divide-y">
-        <div class="flex-1 min-h-0">
-          <DebuggerExecutionGraph
-            :nodes="nodes"
-            :edges="edges"
-            :vendor-ids="vendorIds"
+      <div v-else key="content" class="flex-1 grid lg:grid-cols-[260px_1fr_300px] min-h-0 divide-x">
+        <aside class="overflow-y-auto">
+          <DebuggerTaskPanel
+            :status="status"
+            :vendors="vendors"
             :selected-id="selected?.id ?? null"
             @select="select"
           />
-        </div>
-        <div id="node-detail" tabindex="-1" class="h-[38%] overflow-y-auto shrink-0">
-          <DebuggerNodeDetail :event="selected ?? blockedEvent ?? null" :replay="replay" />
-        </div>
-      </main>
+        </aside>
 
-      <aside class="overflow-y-auto">
-        <DebuggerAuditTrail
-          :events="events"
-          :selected-id="selected?.id ?? null"
-          @select="select"
-        />
-      </aside>
-    </div>
+        <main class="min-h-0 flex flex-col divide-y">
+          <div class="flex-1 min-h-0">
+            <DebuggerExecutionGraph
+              :nodes="nodes"
+              :edges="edges"
+              :vendor-ids="vendorIds"
+              :selected-id="selected?.id ?? null"
+              @select="select"
+            />
+          </div>
+          <div id="node-detail" tabindex="-1" class="h-[38%] overflow-y-auto shrink-0">
+            <DebuggerNodeDetail :event="selected ?? blockedEvent ?? null" :replay="replay" />
+          </div>
+        </main>
+
+        <aside class="overflow-y-auto">
+          <DebuggerAuditTrail
+            :events="events"
+            :selected-id="selected?.id ?? null"
+            @select="select"
+          />
+        </aside>
+      </div>
+    </Transition>
   </div>
 </template>

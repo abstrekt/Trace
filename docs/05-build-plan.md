@@ -19,6 +19,7 @@ Scope (in/out), functional and non-functional requirements: [`02-requirements.md
 | Styling | Tailwind + Nuxt UI |
 | State | XState statechart + composables |
 | Graph UI | Vue Flow (`@vue-flow/core`) |
+| Motion | `@vueuse/motion` (transform-only presets — no `opacity`, keeps AA contrast verified at every frame) |
 | DB | Postgres (Neon), Drizzle for schema + migrations |
 | LLM | None in MVP — fixture-authored reasoning (stretch goal) |
 | Deploy | Vercel (Node runtime, not edge) + Neon |

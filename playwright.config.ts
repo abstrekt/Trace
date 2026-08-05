@@ -8,7 +8,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:3100',
+    baseURL: 'http://localhost:4000',
     trace: 'on-first-retry',
   },
   projects: [
@@ -16,7 +16,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'pnpm dev',
-    url: 'http://localhost:3100/api/health',
+    url: 'http://localhost:4000/api/health',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

@@ -24,16 +24,21 @@ const flowNodes = computed(() =>
   })),
 )
 
+/**
+ * Both edge kinds animate, but differently, so "this is running" (flow)
+ * doesn't read as the same signal as "this was replaced" (supersedes):
+ * flow gets a slow, solid marching line; supersedes stays dashed and grey.
+ */
 const flowEdges = computed(() =>
   props.edges.map((e) => ({
     id: e.id,
     source: e.source,
     target: e.target,
-    animated: e.kind === 'supersedes',
+    animated: true,
     style:
       e.kind === 'supersedes'
         ? { strokeDasharray: '4 4', stroke: '#a1a1aa' }
-        : undefined,
+        : { strokeDasharray: '6 3', animationDuration: '2.5s' },
   })),
 )
 

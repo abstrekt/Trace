@@ -24,12 +24,22 @@ const tone = computed(() => {
 const recommendation = computed(
   () => (event.value.output as { recommendation?: string })?.recommendation,
 )
+
+const { scaleIn } = useMotionPresets()
+
+/** Blocked is the moment this node needs a human — draw the eye once, not forever. */
+const pulseBlocked = computed(
+  () => event.value.status === 'blocked' && !props.data.superseded,
+)
 </script>
 
 <template>
   <div
-    class="rounded border-2 px-3 py-2 w-[180px] text-left transition"
-    :class="[tone, selected ? 'ring-2 ring-primary' : '']"
+    v-motion
+    :initial="scaleIn.initial"
+    :enter="scaleIn.enter"
+    class="rounded border-2 px-3 py-2 w-[180px] text-left transition-colors duration-200"
+    :class="[tone, selected ? 'ring-2 ring-primary' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
   >
     <Handle type="target" :position="Position.Left" />
 

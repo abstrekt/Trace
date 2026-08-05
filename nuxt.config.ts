@@ -6,7 +6,7 @@ export default defineNuxtConfig({
   // 3000 collides with an unrelated project's Docker stack on this machine
   // (bgv_system-frontend-1). Fixed port rather than "whatever's free" so it's
   // consistent across `pnpm dev` and Playwright's webServer.
-  devServer: { port: 3100 },
+  devServer: { port: 4000 },
 
   app: {
     head: {
@@ -16,7 +16,7 @@ export default defineNuxtConfig({
     },
   },
 
-  modules: ['@nuxt/ui'],
+  modules: ['@nuxt/ui', '@vueuse/motion/nuxt'],
 
   css: [
     '~/assets/css/main.css',

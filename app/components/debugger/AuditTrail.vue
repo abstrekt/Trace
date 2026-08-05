@@ -20,7 +20,7 @@ function shortId(id: string | null) {
       {{ entries.filter((e) => e.supersededBy).length }} superseded
     </p>
 
-    <ol class="space-y-1.5">
+    <TransitionGroup tag="ol" name="audit-item" class="space-y-1.5">
       <li v-for="entry in entries" :key="entry.id">
         <button
           type="button"
@@ -53,6 +53,6 @@ function shortId(id: string | null) {
           </div>
         </button>
       </li>
-    </ol>
+    </TransitionGroup>
   </div>
 </template>

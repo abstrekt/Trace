@@ -26,6 +26,8 @@ const statusTone: Record<SessionStatus, string> = {
   blocked: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
   done: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
 }
+
+const { slideUp } = useMotionPresets()
 </script>
 
 <template>
@@ -38,25 +40,28 @@ const statusTone: Record<SessionStatus, string> = {
       </p>
     </div>
 
-    <span
-      data-testid="session-status"
-      class="inline-flex rounded-md px-2 py-1 text-xs font-medium"
-      :class="statusTone[status]"
-    >
-      {{ status }}
-    </span>
+    <Transition name="fade" mode="out-in">
+      <span
+        :key="status"
+        data-testid="session-status"
+        class="inline-flex rounded-md px-2 py-1 text-xs font-medium"
+        :class="statusTone[status]"
+      >
+        {{ status }}
+      </span>
+    </Transition>
 
     <div>
       <h3 class="text-xs uppercase tracking-wide text-muted mb-2">
         Vendors ({{ vendors.length }})
       </h3>
-      <ul class="space-y-1">
+      <ul v-motion :initial="slideUp.initial" :enter="slideUp.enter" class="space-y-1">
         <li v-for="vendor in vendors" :key="vendor.vendorId">
           <button
             v-if="vendor.decision"
             type="button"
             :data-testid="`vendor-${vendor.vendorId}`"
-            class="w-full text-left rounded px-2 py-1.5 border hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            class="w-full text-left rounded px-2 py-1.5 border transition-colors duration-200 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             :class="[
               vendor.status === 'blocked' ? 'border-red-500' : 'border-transparent',
               vendor.decision.id === selectedId ? 'ring-2 ring-primary' : '',

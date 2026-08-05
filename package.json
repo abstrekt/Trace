@@ -23,6 +23,7 @@
     "@vue-flow/background": "^1.3.2",
     "@vue-flow/controls": "^1.1.3",
     "@vue-flow/core": "^1.48.2",
+    "@vueuse/motion": "^3.0.3",
     "@xstate/vue": "^5.0.1",
     "drizzle-orm": "^0.45.2",
     "nuxt": "^4.5.1",

@@ -4,11 +4,13 @@ const { data: health } = await useFetch('/api/health')
 // Seeds on first visit if the database is empty, so a cold URL never lands on
 // an empty workspace (FR12).
 const { data: session, error } = await useFetch('/api/demo-session')
+
+const { slideUp } = useMotionPresets()
 </script>
 
 <template>
   <UContainer class="py-16">
-    <div class="space-y-4">
+    <div v-motion :initial="slideUp.initial" :enter="slideUp.enter" class="space-y-4">
       <h1 class="text-3xl font-bold">Trace</h1>
       <p class="text-muted">
         Agent execution debugger — Perceive → Decide → Act → Observe.
