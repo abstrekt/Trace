@@ -23,10 +23,12 @@ export default defineEventHandler(async () => {
     .orderBy(desc(sessions.createdAt))
     .limit(1)
 
+  // No status here — it's derived from events, and the index only needs a
+  // session to link into.
   if (latest) {
-    return { id: latest.id, status: latest.status, seeded: false }
+    return { id: latest.id, seeded: false }
   }
 
   const session = await seedSession(db)
-  return { id: session.id, status: session.status, seeded: true }
+  return { id: session.id, seeded: true }
 })

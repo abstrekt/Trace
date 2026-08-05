@@ -15,7 +15,7 @@ type Db = {
  */
 export async function seedSession(db: Db): Promise<Session> {
   return await db.transaction(async (tx) => {
-    const [session] = await tx.insert(sessions).values({ status: 'blocked' }).returning()
+    const [session] = await tx.insert(sessions).values({}).returning()
     if (!session) {
       throw new Error('Session insert returned no row')
     }

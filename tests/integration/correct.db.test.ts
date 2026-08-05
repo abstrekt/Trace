@@ -28,7 +28,7 @@ describe.skipIf(!DATABASE_URL)('correction against real Postgres', () => {
     client = postgres(DATABASE_URL!, { max: 1 })
     db = drizzle(client, { schema })
 
-    const [session] = await db.insert(sessions).values({ status: 'blocked' }).returning()
+    const [session] = await db.insert(sessions).values({}).returning()
     sessionId = session!.id
 
     await db.insert(agentEvents).values(buildSessionEvents(sessionId))

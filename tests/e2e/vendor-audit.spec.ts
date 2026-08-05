@@ -1,0 +1,187 @@
+import { expect, test } from '@playwright/test'
+
+/**
+ * The reviewer journey: land on a blocked session, correct the agent, watch
+ * the chain complete — without a page reload.
+ *
+ * Each test creates its own session through the API rather than relying on
+ * whatever happens to be in the database, so runs don't depend on each other.
+ */
+
+async function freshSession(request: import('@playwright/test').APIRequestContext) {
+  const response = await request.post('/api/sessions')
+  expect(response.ok()).toBeTruthy()
+  const { id } = await response.json()
+  return id as string
+}
+
+/**
+ * Navigate and wait for hydration to finish.
+ *
+ * The page server-renders fully, so content is present before Vue takes over —
+ * which means a click can land on markup that has no handler attached yet. The
+ * graph is inside `<ClientOnly>`, so a node on the canvas is proof that
+ * hydration completed.
+ */
+async function openSession(page: import('@playwright/test').Page, id: string) {
+  await page.goto(`/session/${id}`)
+  await expect(page.locator('.vue-flow__node').first()).toBeVisible()
+}
+
+test('the cold entry point seeds a session and links into it', async ({ page }) => {
+  await page.goto('/')
+  const open = page.getByRole('link', { name: /open the review/i })
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}/)
+})
+
+test('blocked state is legible before any interaction', async ({ page, request }) => {
+  await openSession(page, await freshSession(request))
+
+  // Status without clicking anything.
+  await expect(page.getByTestId('session-status')).toHaveText('blocked')
+
+  // Every vendor is represented in the task panel.
+  await expect(page.getByTestId('vendor-meridian-data-services')).toBeVisible()
+  await expect(page.getByTestId('vendor-orillion-cloud')).toBeVisible()
+
+  // The graph rendered client-side — a node is on the canvas, not just the
+  // SSR fallback list.
+  await expect(page.locator('.vue-flow__node').first()).toBeVisible()
+  const nodeCount = await page.locator('.vue-flow__node').count()
+  // 4 vendors × 4 phases + the blocked vendor's 2 = 18 live events.
+  expect(nodeCount).toBe(18)
+})
+
+test('correcting the agent completes the chain without a page reload', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  // Sentinel: if the page reloads, this is gone.
+  await page.evaluate(() => {
+    ;(window as unknown as { __traceSentinel?: number }).__traceSentinel = Date.now()
+  })
+  const sentinel = await page.evaluate(
+    () => (window as unknown as { __traceSentinel?: number }).__traceSentinel,
+  )
+  expect(sentinel).toBeTruthy()
+
+  // The blocked decision is already in the detail panel on arrival — the
+  // operator doesn't have to hunt for it.
+  await expect(page.getByText(/SOC 2 Type II expired/)).toBeVisible()
+  await expect(page.getByText(/0\.61 confidence/)).toBeVisible()
+
+  await page.getByTestId('start-correction').click()
+
+  const textarea = page.getByRole('textbox')
+  await expect(textarea).toBeFocused()
+  await textarea.fill(
+    'Signed DPA and interim attestation cover processor-tier obligations during the SOC 2 renewal window.',
+  )
+
+  await page.getByRole('button', { name: /correct and replay/i }).click()
+
+  // The corrected chain completes: audit trail grows 18 → 21 with one superseded.
+  await expect(page.getByTestId('audit-summary')).toHaveText(/21 events · 1 superseded/, {
+    timeout: 15_000,
+  })
+
+  // Derived status flipped.
+  await expect(page.getByTestId('session-status')).toHaveText('done')
+
+  // And the page never reloaded.
+  const after = await page.evaluate(
+    () => (window as unknown as { __traceSentinel?: number }).__traceSentinel,
+  )
+  expect(after).toBe(sentinel)
+})
+
+test('superseded history is hidden by default and revealed on demand', async ({
+  page,
+  request,
+}) => {
+  const sessionId = await freshSession(request)
+
+  // Correct through the API so this test focuses on the toggle.
+  const { events } = await (await request.get(`/api/sessions/${sessionId}`)).json()
+  const blocked = events.find((e: { status: string }) => e.status === 'blocked')
+  await request.post(`/api/sessions/${sessionId}/events/${blocked.id}/correct`, {
+    data: { recommendation: 'retain', reasoning: 'Attestation covers the renewal window.' },
+  })
+
+  await openSession(page, sessionId)
+
+  // Default: live path only — 20 live events, no superseded node on the canvas.
+  const liveOnly = await page.locator('.vue-flow__node').count()
+  expect(liveOnly).toBe(20)
+
+  await page.getByRole('checkbox', { name: /show superseded history/i }).check()
+
+  // The superseded decision joins the canvas.
+  await expect(page.locator('.vue-flow__node')).toHaveCount(21)
+  await expect(page.locator('.vue-flow__node').getByText('superseded').first()).toBeVisible()
+
+  await page.getByRole('checkbox', { name: /show superseded history/i }).uncheck()
+  await expect(page.locator('.vue-flow__node')).toHaveCount(20)
+})
+
+test('an empty correction is refused without leaving the form', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  await expect(page.getByText(/SOC 2 Type II expired/)).toBeVisible()
+  await page.getByTestId('start-correction').click()
+
+  // Submit stays disabled with nothing typed — the guard is in the machine.
+  await expect(page.getByRole('button', { name: /correct and replay/i })).toBeDisabled()
+
+  await page.getByRole('textbox').fill('   ')
+  await expect(page.getByRole('button', { name: /correct and replay/i })).toBeDisabled()
+})
+
+test('the correction flow is completable with the keyboard alone', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  const correctButton = page.getByTestId('start-correction')
+  await expect(correctButton).toBeVisible()
+  await correctButton.focus()
+  await expect(correctButton).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  // Focus moves into the textarea on its own — no hunting.
+  await expect(page.getByRole('textbox')).toBeFocused()
+  await page.keyboard.type('Attestation and DPA cover the gap while SOC 2 renews.')
+
+  const submit = page.getByRole('button', { name: /correct and replay/i })
+  await submit.focus()
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByTestId('audit-summary')).toHaveText(/21 events · 1 superseded/, {
+    timeout: 15_000,
+  })
+})
+
+test('selecting a vendor changes what the detail panel shows', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  // Arrives showing the blocked decision.
+  await expect(page.locator('h2').nth(1)).toHaveText(/decide — blocked/)
+
+  await page.getByTestId('vendor-orillion-cloud').click()
+  await expect(page.locator('h2').nth(1)).toHaveText(/decide — done/)
+
+  // And the graph is wired to the same selection.
+  await page.locator('.vue-flow__node').first().click()
+  await expect(page.locator('h2').nth(1)).toHaveText(/perceive — done/)
+})

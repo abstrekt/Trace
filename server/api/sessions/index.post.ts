@@ -7,5 +7,5 @@ import { seedSession } from '../../utils/seed'
  */
 export default defineEventHandler(async () => {
   const session = await seedSession(useDb())
-  return { id: session.id, status: session.status }
+  return { id: session.id }
 })

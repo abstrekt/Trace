@@ -11,6 +11,14 @@ export type EventPhase = 'perceive' | 'decide' | 'act' | 'observe'
 export type EventStatus = 'pending' | 'running' | 'done' | 'blocked'
 export type EventActor = 'agent' | 'human'
 
+/**
+ * Derived, never stored. No `awaiting_review`: our event statuses can't
+ * distinguish "paused and correct" from "paused and wrong" — both are
+ * `blocked`, and the confidence gate decides which. Carrying a value nothing
+ * can produce would misdescribe the model.
+ */
+export type SessionStatus = 'planning' | 'running' | 'blocked' | 'done'
+
 export interface TraceEvent {
   id: string
   sessionId: string

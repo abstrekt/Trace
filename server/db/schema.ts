@@ -21,13 +21,10 @@ import type { TraceEvent } from '../../shared/types/events'
  * See docs/03-architecture.md#data-model.
  */
 
-export const sessionStatus = pgEnum('session_status', [
-  'planning',
-  'running',
-  'awaiting_review',
-  'blocked',
-  'done',
-])
+// No `status` column on sessions: it's derived from the events by
+// `deriveSessionStatus`. Storing it would be a second source of truth capable
+// of disagreeing with the log — the same objection that ruled out an
+// `is_active` flag on events.
 
 export const eventPhase = pgEnum('phase', [
   'perceive',
@@ -47,7 +44,6 @@ export const eventActor = pgEnum('actor', ['agent', 'human'])
 
 export const sessions = pgTable('sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
-  status: sessionStatus('status').notNull().default('planning'),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

@@ -161,6 +161,16 @@ Tests land with the code they cover, not in a separate pass at the end:
 
 | Test | Phase | Covers |
 | --- | --- | --- |
-| `replay.test.ts` | 2 | fork/supersede sequence (unit) |
-| `session-machine.test.ts` | 6 | blocked → running → done (unit) |
-| `vendor-audit.spec.ts` | 6 | seed → correct → replay → done (E2E) |
+| `replay.test.ts` | 2 | fork/supersede/cascade rules (unit) |
+| `correct.db.test.ts` | 2 | row-level immutability against real Postgres (integration, skips without a DB) |
+| `fixtures.test.ts` | 3 | five vendors, one block, deterministic seed (unit) |
+| `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |
+| `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
+| `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |
+| `vendor-audit.spec.ts` | 4 | reviewer journey in a real browser: seed → correct → replay → done, history toggle, keyboard-only path (E2E) |
+
+`session-machine.test.ts` was originally listed for Phase 6. XState now governs the correction flow rather than the session lifecycle, so it ships as `correction-machine.test.ts` alongside that code in Phase 4.
+
+`vendor-audit.spec.ts` also moved forward to Phase 4: the exit criterion there is "clickable end to end", which only a real browser can prove. Running it early paid for itself — it caught a superseded node still labelled "blocked" in the graph.
+
+Playwright needs its browser binary once: `npx playwright install chromium`.

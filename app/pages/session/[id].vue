@@ -1,142 +1,95 @@
 <script setup lang="ts">
-/**
- * Phase 3: still deliberately raw, but grouped by vendor — five chains in one
- * flat list stopped being readable.
- *
- * Vue Flow, the three-panel layout, and any real design work are Phase 4.
- */
+import type { TraceEvent } from '~~/shared/types/events'
+
 const route = useRoute()
 const sessionId = route.params.id as string
 
-const { data, refresh } = await useFetch(`/api/sessions/${sessionId}`)
+const { events, status, vendors, blockedEvent, refresh } = useAgentSession(sessionId)
+const { nodes, edges, vendorIds, showHistory, supersededCount } =
+  useExecutionGraph(events)
+const replay = useReplay(sessionId, refresh)
 
-const events = computed(() => (data.value?.events ?? []) as unknown as TraceEvent[])
+const selected = ref<TraceEvent | null>(null)
 
-/** Vendors in the order the agent worked them. */
-const vendorIds = computed(() => [...new Set(events.value.map((e) => e.vendorId))])
+/** Keep the selection pointing at live data across a refresh. */
+watch(events, (list) => {
+  if (!selected.value) return
+  selected.value = list.find((e) => e.id === selected.value!.id) ?? null
+})
 
-const blockedDecide = computed(() =>
-  activePath(events.value).find((e) => e.phase === 'decide' && e.status === 'blocked'),
+function select(event: TraceEvent) {
+  selected.value = event
+}
+
+// Announce status changes rather than leaving them purely visual.
+const announcement = computed(() =>
+  status.value === 'blocked'
+    ? 'One decision is blocked and needs review.'
+    : status.value === 'done'
+      ? 'All vendors resolved.'
+      : `Session ${status.value}.`,
 )
-
-const reasoning = ref('')
-const submitting = ref(false)
-const errorMessage = ref('')
-
-async function submitCorrection() {
-  if (!blockedDecide.value) return
-  submitting.value = true
-  errorMessage.value = ''
-  try {
-    await $fetch(
-      `/api/sessions/${sessionId}/events/${blockedDecide.value.id}/correct`,
-      { method: 'POST', body: { recommendation: 'retain', reasoning: reasoning.value } },
-    )
-    reasoning.value = ''
-    await refresh()
-  } catch (error: any) {
-    errorMessage.value = error?.statusMessage ?? error?.message ?? 'Correction failed'
-  } finally {
-    submitting.value = false
-  }
-}
-
-function shortId(id: string | null) {
-  return id ? id.slice(0, 8) : '—'
-}
-
-function recommendationOf(event: TraceEvent) {
-  return (event.output as { recommendation?: string })?.recommendation
-}
 </script>
 
 <template>
-  <UContainer class="py-10 space-y-8">
-    <div>
-      <NuxtLink to="/" class="text-sm underline">← back</NuxtLink>
-      <h1 class="text-2xl font-bold mt-2">Vendor access review</h1>
-      <p class="text-muted text-sm">
-        Session {{ shortId(sessionId) }} · {{ data?.session?.status }} ·
-        {{ vendorIds.length }} vendors · {{ events.length }} events
-      </p>
-    </div>
-
-    <section v-if="blockedDecide" class="space-y-2 border rounded p-4">
-      <h2 class="font-semibold">Blocked — {{ blockedDecide.vendorId }}</h2>
-      <p class="text-sm text-muted">
-        Agent recommends
-        <strong>{{ recommendationOf(blockedDecide) }}</strong>
-        at {{ (blockedDecide.output as any)?.confidence }} confidence.
-      </p>
-      <p class="text-sm">{{ (blockedDecide.output as any)?.reasoning }}</p>
-      <textarea
-        v-model="reasoning"
-        rows="3"
-        class="w-full border rounded p-2 text-sm"
-        placeholder="Why is the agent wrong?"
-      />
-      <UButton
-        :loading="submitting"
-        :disabled="!reasoning.trim()"
-        @click="submitCorrection"
-      >
-        Correct and replay from here
-      </UButton>
-      <p v-if="errorMessage" class="text-sm text-error">{{ errorMessage }}</p>
-    </section>
-
-    <section v-for="vendorId in vendorIds" :key="vendorId" class="space-y-2">
-      <h2 class="font-semibold border-b pb-1">{{ vendorId }}</h2>
-
-      <div class="grid md:grid-cols-2 gap-6">
-        <div>
-          <h3 class="text-xs uppercase tracking-wide text-muted mb-2">
-            Active path ({{ activePath(events, vendorId).length }})
-          </h3>
-          <ul class="space-y-2">
-            <li
-              v-for="e in activePath(events, vendorId)"
-              :key="e.id"
-              class="border rounded p-2 text-sm"
-            >
-              <div class="font-mono text-xs text-muted">
-                seq {{ e.sequence }} · {{ e.actor }} · {{ shortId(e.branchId) }}
-              </div>
-              <div class="font-semibold">
-                {{ e.phase }} — {{ e.status }}
-                <span v-if="recommendationOf(e)">· {{ recommendationOf(e) }}</span>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 class="text-xs uppercase tracking-wide text-muted mb-2">
-            Audit trail ({{ auditTrail(events, vendorId).length }})
-          </h3>
-          <ul class="space-y-2">
-            <li
-              v-for="e in auditTrail(events, vendorId)"
-              :key="e.id"
-              class="border rounded p-2 text-sm"
-              :class="e.supersededBy ? 'opacity-60 border-dashed' : ''"
-            >
-              <div class="font-mono text-xs text-muted">
-                seq {{ e.sequence }} · {{ e.actor }} · {{ shortId(e.branchId) }}
-              </div>
-              <div class="font-semibold">
-                {{ e.phase }} — {{ e.status }}
-                <span v-if="e.supersededBy" class="text-error">
-                  · superseded by {{ shortId(e.supersededBy) }}
-                </span>
-                <span v-if="e.forkedFrom" class="text-primary">
-                  · forked from {{ shortId(e.forkedFrom) }}
-                </span>
-              </div>
-            </li>
-          </ul>
-        </div>
+  <div class="h-dvh flex flex-col">
+    <header class="border-b px-4 py-2 flex items-center justify-between gap-4">
+      <div class="flex items-baseline gap-3">
+        <NuxtLink to="/" class="text-sm underline">← back</NuxtLink>
+        <h1 class="font-semibold">Trace</h1>
+        <span class="text-xs text-muted font-mono">
+          {{ sessionId.slice(0, 8) }}
+        </span>
       </div>
-    </section>
-  </UContainer>
+
+      <label class="flex items-center gap-2 text-sm">
+        <input
+          v-model="showHistory"
+          type="checkbox"
+          class="rounded"
+        >
+        Show superseded history
+        <span v-if="supersededCount" class="text-xs text-muted">
+          ({{ supersededCount }})
+        </span>
+      </label>
+    </header>
+
+    <!-- Status changes are announced, not just coloured. -->
+    <p aria-live="polite" class="sr-only">{{ announcement }}</p>
+
+    <div class="flex-1 grid lg:grid-cols-[260px_1fr_300px] min-h-0 divide-x">
+      <aside class="overflow-y-auto">
+        <DebuggerTaskPanel
+          :status="status"
+          :vendors="vendors"
+          :selected-id="selected?.id ?? null"
+          @select="select"
+        />
+      </aside>
+
+      <main class="min-h-0 flex flex-col divide-y">
+        <div class="flex-1 min-h-0">
+          <DebuggerExecutionGraph
+            :nodes="nodes"
+            :edges="edges"
+            :vendor-ids="vendorIds"
+            :selected-id="selected?.id ?? null"
+            @select="select"
+          />
+        </div>
+        <div class="h-[38%] overflow-y-auto shrink-0">
+          <DebuggerNodeDetail :event="selected ?? blockedEvent ?? null" :replay="replay" />
+        </div>
+      </main>
+
+      <aside class="overflow-y-auto">
+        <DebuggerAuditTrail
+          :events="events"
+          :selected-id="selected?.id ?? null"
+          @select="select"
+        />
+      </aside>
+    </div>
+  </div>
 </template>

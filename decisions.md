@@ -94,6 +94,16 @@ Worth stating plainly: this rule is embodied in fixture data, not implemented as
 
 **Deliberately cut:** The hand-rolled reducer — noted as the safe fallback if XState ever feels like more machinery than a 5-state machine needs mid-build. Same correctness guarantee, just loses the free visualization.
 
+**Revised 2026-08-05 — the machine governs the correction flow, not the session lifecycle.**
+
+The original call was sound given what was known: at the time, session status was a stored column that something would have to transition between values, and guarding those transitions structurally was a real benefit. Deciding to *derive* status from the events removed the thing the machine was going to guard. A statechart over a value that is recomputed from data on every read isn't enforcing transitions — it's restating a calculation, and a wrong one the moment the two disagree.
+
+So the machine moved to where transitions actually happen: submitting a correction. `idle → editing → submitting → applied → refreshing → idle`, with four distinct failure branches — `rejected` (400, bad reasoning), `conflict` (409, already superseded), `notFound` (404), `failed` (network). Those are already distinguished server-side and each needs different words and different recovery on screen; `conflict` notably offers no retry, because resubmitting the same superseded event can never succeed. Expressing that as booleans invites the combination where `submitting` and `failed` are both true.
+
+Tradeoff: the session lifecycle no longer has a statechart, so the `planning → running → blocked → done` progression is documented in prose and a pure function rather than executable structure. Given the progression is now genuinely a projection of the event log, that's the honest representation.
+
+**Additionally cut:** `awaiting_review` as a session status. Event statuses can't distinguish "paused and correct" from "paused and wrong" — both are `blocked`, and the confidence gate decides which. Carrying an enum value nothing could produce would have misdescribed the model.
+
 ---
 
 ## LLM provider — deferred, no live call in MVP — 2026-08-04
@@ -151,6 +161,14 @@ Building the continuation surfaced the case the original entry didn't cover: cor
 The planner refuses rather than guesses if a continuation template doesn't cover every live downstream phase. Silently dropping an event would leave it active and orphaned, which is the one outcome this model exists to make impossible.
 
 Where the rule lives also changed. Lineage logic moved out of the route handler into a pure `planCorrection()` returning `{ event, supersedes }[]`, executed by a thin transaction. Alternative was leaving it inline and testing through HTTP against a live database. The split makes the guarantee **structural instead of observed**: that return type has no field capable of expressing "change an existing event's content", so corrections cannot rewrite history for *any* input — not just the ones tests happen to cover. Tests then split accordingly: pure unit tests for the rules, and one integration test asserting row-level immutability against real Postgres, which skips rather than fails when no database is present so `pnpm test` stays green on a fresh clone.
+
+**Extended 2026-08-05 — session status is derived too, and `sessions.status` is gone.**
+
+The same objection that ruled out an `is_active` flag applies one level up: a stored `sessions.status` is a second source of truth that can disagree with the events it summarises. It had already drifted — nothing updated it after a correction, so a resolved session still read `blocked`. The alternative was to keep the column and write the derived value on every correction, which is workable but reintroduces exactly the "remember to update it" failure mode.
+
+Dropped the column and the `session_status` enum; `deriveSessionStatus(events)` computes it: any live blocked event → `blocked`, every vendor reaching `observe` → `done`, otherwise `running`, empty → `planning`. Blocked deliberately outranks done, so one unresolved vendor holds the whole session.
+
+Tradeoff accepted: a future multi-session dashboard can't filter on status in SQL — it would have to load events per session or reintroduce a projection. At demo scale that's free, and correctness-by-construction is worth more here than a query optimisation for a screen that doesn't exist.
 
 ---
 

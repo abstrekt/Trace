@@ -23,7 +23,7 @@ const { data: session, error } = await useFetch('/api/demo-session')
 
       <template v-if="session">
         <p class="text-sm text-muted">
-          Vendor access review — {{ session.status }}.
+          A vendor access review is waiting.
           <span v-if="session.seeded">Seeded on first visit.</span>
         </p>
         <UButton :to="`/session/${session.id}`">Open the review</UButton>

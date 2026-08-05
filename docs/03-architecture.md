@@ -13,7 +13,6 @@ erDiagram
 
     SESSIONS {
         uuid id PK
-        enum status "planning|running|awaiting_review|blocked|done"
         timestamptz created_at
     }
     AGENT_EVENTS {
@@ -38,8 +37,9 @@ erDiagram
 | Column | Type | Notes |
 | --- | --- | --- |
 | `id` | uuid, pk | |
-| `status` | enum | `planning`, `running`, `awaiting_review`, `blocked`, `done` — mirrors the XState session machine |
 | `created_at` | timestamptz | |
+
+Deliberately no `status` column — see [Session status](#session-status).
 
 ### `agent_events`
 
@@ -139,8 +139,9 @@ Nitro server routes, `server/api/sessions/`:
 
 | Route | Method | Purpose |
 | --- | --- | --- |
-| `/api/sessions` | `POST` | Create a session (used by the fixture orchestrator to seed the demo) |
-| `/api/sessions/:id` | `GET` | Session status + full event list (drives both the graph and the audit trail on load) |
+| `/api/demo-session` | `GET` | The demo entry point: newest session, seeding one if the database is empty. Returns `{ id, seeded }`. Kept out of `/api/sessions/*` so a static segment can't collide with `:id`. |
+| `/api/sessions` | `POST` | Create a fresh seeded session |
+| `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
 | `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation? }` (`recommendation` defaults to `retain`). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
 
@@ -164,35 +165,53 @@ sequenceDiagram
 
 No separate "replay" endpoint for the MVP — correcting a decision and replaying from it is one operator action, so it's one API call. A general-purpose `/replay` endpoint (replay from an arbitrary superseded event, not just the current block) is explicitly out of scope; see [`02-requirements.md`](./02-requirements.md#out-of-scope-deliberately-cut).
 
-## Session state machine
+## Session status
 
-XState, `planning → running → awaiting_review → blocked → done`:
+Derived from the events, never stored — `deriveSessionStatus()` in `shared/utils/session.ts`. See the reconstruction rule above; the same objection that ruled out an `is_active` flag applies to a `sessions.status` column.
+
+| condition | status |
+| --- | --- |
+| no events | `planning` |
+| any live event with `status: 'blocked'` | `blocked` |
+| every vendor's active path reaches `observe` | `done` |
+| otherwise | `running` |
+
+`blocked` outranks `done`: one unresolved vendor holds the whole session.
+
+There is no `awaiting_review`. Event statuses can't distinguish "paused and correct" from "paused and wrong" — both are `blocked`, and the confidence gate decides which.
+
+## Correction machine
+
+XState governs the correction *interaction*, not the session lifecycle — session status is a projection of data, so a statechart over it would restate a calculation rather than guard a transition. See the revision note on the **State** entry in `decisions.md`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> planning
-    planning --> running
-    running --> awaiting_review
-    awaiting_review --> running: confirmed
-    awaiting_review --> blocked: needs correction
-    blocked --> running: corrected + replayed
-    running --> done
-    done --> [*]
+    [*] --> idle
+    idle --> editing: EDIT
+    editing --> idle: CANCEL
+    editing --> submitting: SUBMIT
+    submitting --> applied: success
+    applied --> refreshing
+    refreshing --> idle
+    submitting --> rejected: 400
+    submitting --> conflict: 409
+    submitting --> notFound: 404
+    submitting --> failed: network
+    rejected --> editing: RETRY
+    failed --> editing: RETRY
+    conflict --> idle: DISMISS
+    notFound --> idle: DISMISS
 ```
 
-- **`planning`** — fixture orchestrator is seeding the session
-- **`running`** — agent is processing vendors through Perceive → Decide in sequence
-- **`awaiting_review`** — a `decide` event completed and is paused at the review gate, waiting for operator confirmation (the normal case — most vendors just get confirmed as correct)
-- **`blocked`** — the paused decision is wrong and specifically needs a correction, not just confirmation (vendor #3); the demo's pre-seeded entry point
-- **`done`** — every vendor has reached `observe` on its active branch
+Each failure is its own state because each needs different recovery. `conflict` offers no retry — resubmitting an already-superseded event can never succeed, so the only way out is back to idle for a fresh look.
 
 ## Frontend composables
 
 | Composable | Responsibility |
 | --- | --- |
-| `useAgentSession` | Wraps the XState session machine + session-level API calls |
-| `useExecutionGraph` | Derives Vue Flow nodes/edges from the event list, grouped by vendor and phase |
-| `useReplay` | Submits corrections, calls `/correct`, applies the returned branch optimistically |
+| `useAgentSession` | Loads events; exposes derived status and per-vendor progress |
+| `useExecutionGraph` | Reactive wrapper over pure `buildGraph()`; owns the show-history toggle |
+| `useReplay` | Drives the correction machine; exposes state, failure kind, and actions |
 | `useAuditTrail` | Flat chronological view of all events, annotated with actor and superseded status |
 
 ## Deliberately not designed yet

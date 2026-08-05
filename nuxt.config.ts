@@ -5,7 +5,11 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/ui'],
 
-  css: ['~/assets/css/main.css'],
+  css: [
+    '~/assets/css/main.css',
+    '@vue-flow/core/dist/style.css',
+    '@vue-flow/core/dist/theme-default.css',
+  ],
 
   runtimeConfig: {
     // Server-only. Override with NUXT_DATABASE_URL or DATABASE_URL.

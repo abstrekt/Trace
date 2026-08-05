@@ -3,6 +3,7 @@ import postgres from 'postgres'
 import * as schema from '../server/db/schema'
 import { agentEvents, sessions } from '../server/db/schema'
 import { seedSession } from '../server/utils/seed'
+import { deriveSessionStatus } from '../shared/utils/session'
 
 /**
  * Resets the database to one canonical demo session.
@@ -36,7 +37,7 @@ try {
   const blocked = events.filter((e) => e.phase === 'decide' && e.status === 'blocked')
 
   console.log(`Seeded session ${session.id}`)
-  console.log(`  status:  ${session.status}`)
+  console.log(`  status:  ${deriveSessionStatus(events as never)}`)
   console.log(`  events:  ${events.length}`)
   console.log(`  blocked: ${blocked.length} (${blocked.map((e) => e.vendorId).join(', ')})`)
 } catch (error) {
