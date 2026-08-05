@@ -22,6 +22,7 @@ export type ApplyResult =
 interface CorrectionInput {
   recommendation: string
   reasoning: string
+  disputedCriterion?: string
 }
 
 // Minimal shape of what we need from a Drizzle instance, so callers can pass

@@ -29,6 +29,8 @@ export type PlanResult =
 export interface CorrectionInput {
   recommendation: string
   reasoning: string
+  /** Which of the original decision's `input.criteria` the operator disputes. */
+  disputedCriterion?: string
 }
 
 export interface PlanOptions {
@@ -81,6 +83,7 @@ export function planCorrection(
         output: {
           recommendation: correction.recommendation,
           reasoning: correction.reasoning,
+          disputedCriterion: correction.disputedCriterion,
           correctedFrom: target.id,
         },
         actor: 'human',

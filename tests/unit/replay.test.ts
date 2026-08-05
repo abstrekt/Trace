@@ -82,6 +82,24 @@ describe('planCorrection — forking', () => {
     expect(first!.event.input).toEqual({ policy: 'processor-tier' })
   })
 
+  it('carries disputedCriterion into the corrected output when the caller supplies one', () => {
+    const result = planCorrection(
+      blockedChain,
+      'd1',
+      { ...correction, disputedCriterion: 'Signed DPA required' },
+      { branchId: NEW_BRANCH, continuation },
+    )
+    if (!result.ok) throw new Error('expected plan')
+    expect(result.plan.steps[0]!.event.output).toMatchObject({
+      disputedCriterion: 'Signed DPA required',
+    })
+  })
+
+  it('leaves disputedCriterion undefined when the caller omits it', () => {
+    const [first] = plan(blockedChain).steps
+    expect((first!.event.output as Record<string, unknown>).disputedCriterion).toBeUndefined()
+  })
+
   it('puts every new event on the one new branch', () => {
     const branches = new Set(plan(blockedChain).steps.map((s) => s.event.branchId))
     expect([...branches]).toEqual([NEW_BRANCH])

@@ -84,6 +84,39 @@ describe('correction machine — happy path', () => {
     expect(actor.getSnapshot().value).toBe('idle')
     expect(actor.getSnapshot().context.reasoning).toBe('')
   })
+
+  it('CHANGE carries disputedCriterion through to submit', async () => {
+    const submit = vi.fn(async () => ({ ok: true }))
+    const actor = start({ submit })
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CHANGE', reasoning: 'because', disputedCriterion: 'Signed DPA required' })
+    expect(actor.getSnapshot().context.disputedCriterion).toBe('Signed DPA required')
+
+    actor.send({ type: 'SUBMIT' })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ disputedCriterion: 'Signed DPA required' }),
+    )
+  })
+
+  it('a CHANGE that only sets reasoning does not clobber an already-picked criterion', () => {
+    const actor = start({})
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CHANGE', reasoning: 'first', disputedCriterion: 'Signed DPA required' })
+    actor.send({ type: 'CHANGE', reasoning: 'first draft' })
+
+    expect(actor.getSnapshot().context.reasoning).toBe('first draft')
+    expect(actor.getSnapshot().context.disputedCriterion).toBe('Signed DPA required')
+  })
+
+  it('CANCEL also resets disputedCriterion', () => {
+    const actor = start({})
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CHANGE', reasoning: 'x', disputedCriterion: 'Signed DPA required' })
+    actor.send({ type: 'CANCEL' })
+
+    expect(actor.getSnapshot().context.disputedCriterion).toBe('')
+  })
 })
 
 describe('correction machine — failure branches', () => {

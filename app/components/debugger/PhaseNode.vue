@@ -53,7 +53,7 @@ const pulseBlocked = computed(() => chrome.value.pulse === true)
       <UiStatusBadge
         v-else-if="event.status === 'blocked'"
         variant="plain"
-        label="blocked"
+        :label="tone.label"
         status="blocked"
         class="font-bold"
       />

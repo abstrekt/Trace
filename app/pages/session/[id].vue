@@ -70,7 +70,7 @@ const announcement = computed(() => {
   if (pending.value) return ''
   if (error.value) return 'Could not load this session.'
   return status.value === 'blocked'
-    ? 'One decision is blocked and needs review.'
+    ? 'One decision needs attention and review.'
     : status.value === 'done'
       ? 'All vendors resolved.'
       : `Session ${status.value}.`
@@ -93,7 +93,7 @@ const correctionAnnouncement = computed(() =>
         <template v-if="!error && !pending">
           <UiStatusBadge
             data-testid="header-session-status"
-            :label="status"
+            :label="sessionTone(status).label"
             :tone="sessionTone(status).badge"
             :icon="sessionTone(status).icon"
           />

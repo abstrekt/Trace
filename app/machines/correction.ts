@@ -18,12 +18,14 @@ export interface CorrectionContext {
   eventId: string | null
   reasoning: string
   recommendation: string
+  /** Which of the original decision's criteria the operator disputes. */
+  disputedCriterion: string
   message: string
 }
 
 export type CorrectionEvent =
   | { type: 'EDIT'; eventId: string }
-  | { type: 'CHANGE'; reasoning: string }
+  | { type: 'CHANGE'; reasoning: string; disputedCriterion?: string }
   | { type: 'SUBMIT' }
   | { type: 'CANCEL' }
   | { type: 'RETRY' }
@@ -49,6 +51,7 @@ export interface CorrectionServices {
     eventId: string
     reasoning: string
     recommendation: string
+    disputedCriterion: string
   }) => Promise<unknown>
   refresh: () => Promise<unknown>
 }
@@ -69,6 +72,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
             eventId: input.eventId,
             reasoning: input.reasoning,
             recommendation: input.recommendation,
+            disputedCriterion: input.disputedCriterion,
           })
         },
       ),
@@ -85,6 +89,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
       eventId: null,
       reasoning: '',
       recommendation: 'retain',
+      disputedCriterion: '',
       message: '',
     }),
     states: {
@@ -95,6 +100,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
             actions: assign({
               eventId: ({ event }) => event.eventId,
               reasoning: '',
+              disputedCriterion: '',
               message: '',
             }),
           },
@@ -103,9 +109,18 @@ export function createCorrectionMachine(services: CorrectionServices) {
 
       editing: {
         on: {
-          CHANGE: { actions: assign({ reasoning: ({ event }) => event.reasoning }) },
+          CHANGE: {
+            actions: assign({
+              reasoning: ({ event }) => event.reasoning,
+              disputedCriterion: ({ event, context }) =>
+                event.disputedCriterion ?? context.disputedCriterion,
+            }),
+          },
           SUBMIT: { target: 'submitting', guard: 'hasReasoning' },
-          CANCEL: { target: 'idle', actions: assign({ eventId: null, reasoning: '' }) },
+          CANCEL: {
+            target: 'idle',
+            actions: assign({ eventId: null, reasoning: '', disputedCriterion: '' }),
+          },
         },
       },
 
@@ -147,7 +162,12 @@ export function createCorrectionMachine(services: CorrectionServices) {
           src: 'refresh',
           onDone: {
             target: 'idle',
-            actions: assign({ eventId: null, reasoning: '', message: '' }),
+            actions: assign({
+              eventId: null,
+              reasoning: '',
+              disputedCriterion: '',
+              message: '',
+            }),
           },
           onError: {
             target: 'failed',

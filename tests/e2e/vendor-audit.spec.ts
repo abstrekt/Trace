@@ -40,7 +40,7 @@ test('blocked state is legible before any interaction', async ({ page, request }
   await openSession(page, await freshSession(request))
 
   // Status without clicking anything.
-  await expect(page.getByTestId('session-status')).toHaveText('blocked')
+  await expect(page.getByTestId('session-status')).toHaveText('Needs attention')
 
   // Blocked decision is auto-selected across panels on arrival.
   await expect(page.getByTestId('review-banner')).toBeVisible()

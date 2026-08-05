@@ -7,6 +7,7 @@ import {
 interface CorrectionBody {
   reasoning?: unknown
   recommendation?: unknown
+  disputedCriterion?: unknown
 }
 
 /**
@@ -36,10 +37,15 @@ export default defineEventHandler(async (event) => {
     typeof body?.recommendation === 'string' && body.recommendation.trim()
       ? body.recommendation.trim()
       : 'retain'
+  const disputedCriterion =
+    typeof body?.disputedCriterion === 'string' && body.disputedCriterion.trim()
+      ? body.disputedCriterion.trim()
+      : undefined
 
   const result = await applyCorrection(useDb(), sessionId, eventId, {
     recommendation,
     reasoning,
+    disputedCriterion,
   })
 
   if (!result.ok) {

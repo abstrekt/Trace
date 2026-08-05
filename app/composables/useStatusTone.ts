@@ -8,6 +8,9 @@ interface ToneEntry {
   /** Classes for a plain icon+text treatment (no background). */
   text: string
   icon: string
+  /** Display text for badges — distinct from the enum value (e.g. `blocked`
+   *  reads as "Needs attention", matching Zamp's own product language). */
+  label: string
 }
 
 /**
@@ -25,6 +28,7 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-clock',
+    label: 'pending',
   },
   running: {
     // Runs on the accent hue, not a separate blue — with cobalt as primary a
@@ -33,11 +37,13 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     badge: 'text-primary',
     text: 'text-primary',
     icon: 'i-lucide-loader-circle',
+    label: 'running',
   },
   done: {
     badge: 'text-success',
     text: 'text-success',
     icon: 'i-lucide-circle-check-big',
+    label: 'done',
   },
   blocked: {
     badge: 'text-error',
@@ -46,11 +52,15 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     // globally, since it's fine everywhere else.
     text: 'text-red-900/70 dark:text-red-200/70',
     icon: 'i-lucide-circle-alert',
+    // Zamp's own product language for a paused item — reads as "here's what
+    // to do," not just a status word.
+    label: 'Needs attention',
   },
   superseded: {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-rotate-ccw-clock',
+    label: 'superseded',
   },
 }
 
@@ -70,6 +80,7 @@ const SESSION_TONES: Record<SessionStatus, ToneEntry> = {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-circle-dashed',
+    label: 'planning',
   },
   running: NODE_TONES.running,
   blocked: NODE_TONES.blocked,

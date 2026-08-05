@@ -107,6 +107,35 @@ describe.skipIf(!DATABASE_URL)('correction against real Postgres', () => {
     )
   })
 
+  it('round-trips disputedCriterion through a real correction', async () => {
+    // Own session, independent of the shared one above — this test only
+    // needs one clean blocked vendor and shouldn't depend on ordering.
+    const [session] = await db.insert(sessions).values({}).returning()
+    const ownSessionId = session!.id
+    await db.insert(agentEvents).values(buildSessionEvents(ownSessionId))
+
+    const events = await db
+      .select()
+      .from(agentEvents)
+      .where(eq(agentEvents.sessionId, ownSessionId))
+    const target = events.find((e) => e.phase === 'decide' && e.status === 'blocked')!
+
+    const result = await applyCorrection(db, ownSessionId, target.id, {
+      recommendation: 'retain',
+      reasoning: 'DPA and interim attestation cover it.',
+      disputedCriterion: 'Signed DPA required',
+    })
+
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.created[0]!.output).toMatchObject({
+        disputedCriterion: 'Signed DPA required',
+      })
+    }
+
+    await db.delete(sessions).where(eq(sessions.id, ownSessionId))
+  })
+
   it('refuses a second correction of the same event', async () => {
     const events = await db
       .select()

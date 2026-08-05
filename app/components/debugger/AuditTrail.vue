@@ -47,11 +47,41 @@ function actorIcon(actor: TraceEvent['actor']) {
 function shortId(id: string | null) {
   return id ? id.slice(0, 8) : '—'
 }
+
+function disputedCriterion(entry: TraceEvent) {
+  return (entry.output as Record<string, unknown> | null)?.disputedCriterion as
+    | string
+    | undefined
+}
+
+function exportAuditTrail() {
+  const sessionId = props.events[0]?.sessionId
+  if (!sessionId) return
+
+  const { filename, json } = buildAuditExport(visibleEntries.value, sessionId)
+  const blob = new Blob([json], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
 </script>
 
 <template>
   <div class="p-5 text-sm">
-    <h2 class="font-semibold mb-1">Audit trail</h2>
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <h2 class="font-semibold">Audit trail</h2>
+      <UButton
+        icon="i-lucide-download"
+        variant="ghost"
+        size="xs"
+        aria-label="Export audit trail as JSON"
+        data-testid="export-audit-trail"
+        @click="exportAuditTrail"
+      />
+    </div>
     <p data-testid="audit-summary" class="text-xs text-muted mb-3">
       {{ entries.length }} events ·
       {{ entries.filter((e) => e.supersededBy).length }} superseded
@@ -110,6 +140,9 @@ function shortId(id: string | null) {
             </div>
             <div v-else-if="entry.forkedFrom" class="text-[11px] text-primary">
               corrects {{ shortId(entry.forkedFrom) }}
+              <template v-if="disputedCriterion(entry)">
+                — re: {{ disputedCriterion(entry) }}
+              </template>
             </div>
           </button>
         </li>

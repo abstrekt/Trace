@@ -10,7 +10,7 @@ defineProps<{
 
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
 
-const { sessionTone } = useStatusTone()
+const { sessionTone, nodeTone } = useStatusTone()
 const { slideUp } = useMotionPresets()
 </script>
 
@@ -28,7 +28,7 @@ const { slideUp } = useMotionPresets()
       <UiStatusBadge
         :key="status"
         data-testid="session-status"
-        :label="status"
+        :label="sessionTone(status).label"
         :tone="sessionTone(status).badge"
         :icon="sessionTone(status).icon"
       />
@@ -59,7 +59,7 @@ const { slideUp } = useMotionPresets()
                 <UiStatusBadge
                   variant="plain"
                   class="shrink-0"
-                  :label="vendor.status"
+                  :label="nodeTone(vendor.status).label"
                   :status="vendor.status"
                 />
               </div>

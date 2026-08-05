@@ -14,10 +14,23 @@ const correctable = computed(
 )
 
 const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
+const input = computed(() => (props.event?.input ?? {}) as Record<string, unknown>)
 
 const evidenceOpen = computed(
   () => props.event?.status === 'blocked' && props.event?.phase === 'decide',
 )
+
+/** Nuxt UI's Select rejects an empty-string item value, so "no specific
+ *  criterion" needs its own sentinel rather than ''. */
+const NO_CRITERION = '__other__'
+
+const disputedCriterionOptions = computed(() => {
+  const criteria = (input.value.criteria as string[] | undefined) ?? []
+  return [
+    { label: 'Other / general', value: NO_CRITERION },
+    ...criteria.map((c) => ({ label: c, value: c })),
+  ]
+})
 
 const confidenceLabel = computed(() => {
   const value = output.value.confidence
@@ -121,10 +134,22 @@ const { slideUp } = useMotionPresets()
             />
           </div>
           <p>{{ output.reasoning }}</p>
+          <p v-if="output.disputedCriterion" class="text-xs text-primary">
+            corrects: {{ output.disputedCriterion }}
+          </p>
         </div>
 
         <div v-else-if="output.summary">
           <p>{{ output.summary }}</p>
+        </div>
+
+        <div v-if="input.policy" class="space-y-1">
+          <p class="text-xs font-medium text-muted">
+            Policy: <span class="text-default">{{ input.policy }}</span>
+          </p>
+          <ul v-if="input.criteria" class="text-xs list-disc list-inside space-y-0.5">
+            <li v-for="c in input.criteria as string[]" :key="c">{{ c }}</li>
+          </ul>
         </div>
 
         <details v-if="event.input" :open="evidenceOpen">
@@ -134,6 +159,22 @@ const { slideUp } = useMotionPresets()
 
         <div v-if="correctable && replay.isEditing.value" class="border-t pt-3 space-y-2">
           <div class="space-y-2">
+            <label v-if="disputedCriterionOptions.length > 1" class="block">
+              <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
+              <USelect
+                class="mt-1 w-full"
+                :items="disputedCriterionOptions"
+                :model-value="replay.context.value.disputedCriterion || NO_CRITERION"
+                :disabled="replay.isSubmitting.value"
+                @update:model-value="
+                  replay.change(
+                    replay.context.value.reasoning,
+                    $event === NO_CRITERION ? '' : $event,
+                  )
+                "
+              />
+            </label>
+
             <label class="block">
               <span class="text-xs font-medium">Why is the agent wrong?</span>
               <UTextarea
@@ -142,7 +183,9 @@ const { slideUp } = useMotionPresets()
                 class="mt-1 w-full"
                 :model-value="replay.context.value.reasoning"
                 :disabled="replay.isSubmitting.value"
-                @update:model-value="replay.change($event)"
+                @update:model-value="
+                  replay.change($event, replay.context.value.disputedCriterion)
+                "
               />
             </label>
 

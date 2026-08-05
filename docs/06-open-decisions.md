@@ -42,5 +42,6 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Visual identity | Cobalt accent + Geist/Geist Mono, hairlines over shadows, two-tier radius — supersedes the earlier indigo/zinc/Inter call | 2026-08-05 |
 | Shape-encoded status | Status carried by silhouette (StatusShape) as well as color — the chosen accessibility depth problem, over a chrome-focused restyle | 2026-08-05 |
 | Dark mode | Toggle added and exposed; axe suite parameterized over both color modes, which caught and fixed a real opacity-fade contrast bug | 2026-08-05 |
+| Zamp-inspired enhancements | Policy/criteria visibility, provenance-linked corrections (`disputedCriterion`), "Needs attention" product language, audit-trail JSON export — additional HITL trigger types (threshold/anomaly) deliberately not modeled | 2026-08-06 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

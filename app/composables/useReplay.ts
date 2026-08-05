@@ -14,10 +14,10 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     // variant blows its inference recursion limit on a path with two
     // interpolations. Nothing is lost — the service boundary is typed by the
     // machine, and errors still carry `statusCode` for `classify`.
-    submit: ({ sessionId: id, eventId, reasoning, recommendation }) =>
+    submit: ({ sessionId: id, eventId, reasoning, recommendation, disputedCriterion }) =>
       $fetch(`/api/sessions/${id}/events/${eventId}/correct`, {
         method: 'POST',
-        body: { reasoning, recommendation },
+        body: { reasoning, recommendation, disputedCriterion: disputedCriterion || undefined },
       }),
     refresh: onApplied,
   })
@@ -47,7 +47,8 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     failure,
     canRetry,
     edit: (eventId: string) => send({ type: 'EDIT', eventId }),
-    change: (reasoning: string) => send({ type: 'CHANGE', reasoning }),
+    change: (reasoning: string, disputedCriterion?: string) =>
+      send({ type: 'CHANGE', reasoning, disputedCriterion }),
     submit: () => send({ type: 'SUBMIT' }),
     cancel: () => send({ type: 'CANCEL' }),
     retry: () => send({ type: 'RETRY' }),
