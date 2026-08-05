@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { buildSessionEvents } from '../../fixtures/orchestrator'
-import { BLOCKED_VENDOR_ID, continuationFor, vendorById, vendors } from '../../fixtures/vendors'
+import type { CriterionResult } from '../../shared/types/events'
+import {
+  BLOCKED_VENDOR_ID,
+  CRITERIA,
+  continuationFor,
+  vendorById,
+  vendors,
+} from '../../fixtures/vendors'
 
 const SESSION = 'session-under-test'
 
@@ -40,6 +47,34 @@ describe('vendor fixtures', () => {
     for (const vendor of vendors) {
       const sequences = vendor.chain.map((e) => e.sequence)
       expect(sequences, vendor.id).toEqual(sequences.map((_, i) => i + 1))
+    }
+  })
+
+  it('evaluates every policy criterion on every decision', () => {
+    for (const vendor of vendors) {
+      const decide = vendor.chain.find((e) => e.phase === 'decide')!
+      const { criteriaResults } = decide.output as { criteriaResults: CriterionResult[] }
+
+      // Verbatim, and all of them — a criterion silently dropped would read
+      // as "not a problem" rather than "not checked".
+      expect(criteriaResults.map((r) => r.criterion), vendor.id).toEqual(CRITERIA)
+      expect(criteriaResults.every((r) => r.note.length > 0), vendor.id).toBe(true)
+    }
+  })
+
+  it('never revokes without an unmet criterion, nor retains with one', () => {
+    // The per-criterion verdicts have to agree with the recommendation they
+    // sit next to; a revoke justified by nothing unmet would be incoherent.
+    for (const vendor of vendors) {
+      const decide = vendor.chain.find((e) => e.phase === 'decide')!
+      const { recommendation, criteriaResults } = decide.output as {
+        recommendation: string
+        criteriaResults: CriterionResult[]
+      }
+      const unmet = criteriaResults.filter((r) => r.status === 'unmet').length
+
+      if (recommendation === 'revoke') expect(unmet, vendor.id).toBeGreaterThan(0)
+      else expect(unmet, vendor.id).toBe(0)
     }
   })
 

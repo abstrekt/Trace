@@ -6,8 +6,19 @@ const sessionId = route.params.id as string
 
 const { events, status, vendors, blockedEvent, refresh, pending, error } =
   useAgentSession(sessionId)
+
+const attentionOnly = ref(false)
+const visibleVendors = computed(() =>
+  attentionOnly.value ? vendors.value.filter((v) => v.status === 'blocked') : vendors.value,
+)
+const visibleEvents = computed(() => {
+  if (!attentionOnly.value) return events.value
+  const blockedVendorIds = new Set(visibleVendors.value.map((v) => v.vendorId))
+  return events.value.filter((e) => blockedVendorIds.has(e.vendorId))
+})
+
 const { nodes, edges, vendorIds, showHistory, supersededCount } =
-  useExecutionGraph(events)
+  useExecutionGraph(visibleEvents)
 const replay = useReplay(sessionId, refresh)
 const { taskOpen, auditOpen, toggleTask, toggleAudit, gridClass } = usePanelCollapse()
 const toast = useToast()
@@ -27,6 +38,12 @@ const resolvedVendorCount = computed(
 )
 
 const auditVendorFilter = computed(() => selected.value?.vendorId ?? null)
+
+const detailEvent = computed(() => selected.value ?? blockedEvent.value ?? null)
+/** The vendor record as this run perceived it — evidence for the detail panel. */
+const detailRecord = computed(() =>
+  detailEvent.value ? perceivedRecord(events.value, detailEvent.value.vendorId) : null,
+)
 
 watch(events, (list) => {
   if (!selected.value) return
@@ -122,6 +139,12 @@ const correctionAnnouncement = computed(() =>
         />
         <UCheckbox
           v-if="!error"
+          v-model="attentionOnly"
+          data-testid="attention-only-filter"
+          label="Needs attention only"
+        />
+        <UCheckbox
+          v-if="!error"
           v-model="showHistory"
           label="Show superseded history"
         >
@@ -164,7 +187,7 @@ const correctionAnnouncement = computed(() =>
         >
           <DebuggerTaskPanel
             :status="status"
-            :vendors="vendors"
+            :vendors="visibleVendors"
             :selected-id="effectiveSelectedId"
             @select="select"
           />
@@ -186,7 +209,7 @@ const correctionAnnouncement = computed(() =>
             tabindex="-1"
             class="min-h-70 max-h-[45%] overflow-y-auto shrink-0 rounded-panel border border-default bg-default"
           >
-            <DebuggerNodeDetail :event="selected ?? blockedEvent ?? null" :replay="replay" />
+            <DebuggerNodeDetail :event="detailEvent" :replay="replay" :record="detailRecord" />
           </div>
         </main>
 

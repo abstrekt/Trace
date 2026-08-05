@@ -1,0 +1,177 @@
+/**
+ * Display names for the slugs and enum values the event log stores.
+ *
+ * The operator here is an IT/governance reviewer, not the person who designed
+ * the schema — `soc2-type-ii`, `customer-pii` and `revoke` are storage keys,
+ * and putting them on screen unchanged asks the reader to decode the data
+ * model before they can do their job. Identifiers aren't dropped, just
+ * demoted: the audit trail keeps the real ids in tooltips, because for a
+ * compliance record precision is the point.
+ *
+ * Every lookup falls back to a readable rendering of the slug, so data added
+ * later never surfaces as raw kebab-case.
+ */
+
+function titleize(slug: string): string {
+  const spaced = slug.replace(/[-_]/g, ' ')
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+}
+
+/** The one digital employee running this audit. Placeholder for a world with
+ *  more than one — nothing models multiple agents yet. */
+export const AGENT_NAME = 'Compliance Reviewer Agent'
+
+const DOCUMENT_LABELS: Record<string, string> = {
+  'soc2-type-ii': 'SOC 2 Type II report',
+  'dpa': 'Data processing agreement',
+  'w9': 'W-9 tax form',
+  'msa': 'Master service agreement',
+  'pen-test': 'Penetration test',
+  'security-attestation': 'Security attestation',
+}
+
+export function documentLabel(type: string): string {
+  return DOCUMENT_LABELS[type] ?? titleize(type)
+}
+
+const SCOPE_LABELS: Record<string, string> = {
+  'customer-pii': 'customer PII',
+  'billing-exports': 'billing exports',
+  'product-telemetry': 'product telemetry',
+  'audit-logs': 'audit logs',
+  'shipment-manifests': 'shipment manifests',
+  'marketing-assets': 'marketing assets',
+}
+
+export function scopeLabel(scope: string): string {
+  return SCOPE_LABELS[scope] ?? scope.replace(/[-_]/g, ' ')
+}
+
+const TIER_LABELS: Record<string, string> = {
+  processor: 'Processor tier',
+  vendor: 'Vendor tier',
+  'low-risk': 'Low-risk tier',
+}
+
+export function tierLabel(tier: string): string {
+  return TIER_LABELS[tier] ?? titleize(tier)
+}
+
+export function policyLabel(policy: string): string {
+  return titleize(policy)
+}
+
+const ACTOR_LABELS: Record<string, string> = {
+  agent: 'Agent',
+  // Not "You" — an audit trail is often read by someone other than whoever
+  // made the correction.
+  human: 'Operator',
+}
+
+export function actorLabel(actor: string): string {
+  return ACTOR_LABELS[actor] ?? titleize(actor)
+}
+
+const RECOMMENDATION_LABELS: Record<string, string> = {
+  retain: 'Retain access',
+  revoke: 'Revoke access',
+}
+
+export function recommendationLabel(recommendation: string): string {
+  return RECOMMENDATION_LABELS[recommendation] ?? titleize(recommendation)
+}
+
+/** "a, b and c" — for reading scopes aloud in a sentence. */
+export function listPhrase(items: string[]): string {
+  if (items.length === 0) return ''
+  if (items.length === 1) return items[0]!
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/** "Revoke access to customer PII and billing exports" — the decision with
+ *  its object attached, rather than a bare verb. */
+export function recommendationSentence(
+  recommendation: string,
+  scopes: string[] = [],
+): string {
+  const action = recommendationLabel(recommendation)
+  if (scopes.length === 0) return action
+  return `${action} to ${listPhrase(scopes.map(scopeLabel))}`
+}
+
+/**
+ * A bare 0.61 asks the reader to know where the threshold sits. The band is
+ * what they act on; the number stays for the record.
+ */
+export function confidenceLabel(value: number): string {
+  const percent = Math.round(value * 100)
+  const band = value >= 0.9 ? 'High' : value >= 0.75 ? 'Moderate' : 'Low'
+  return `${band} confidence · ${percent}%`
+}
+
+const DOCUMENT_STATUS_LABELS: Record<string, string> = {
+  current: 'Current',
+  expired: 'Expired',
+  signed: 'Signed',
+}
+
+export function documentStatusLabel(status: string): string {
+  return DOCUMENT_STATUS_LABELS[status] ?? titleize(status)
+}
+
+/** Expired documents are the thing a reviewer is scanning for. */
+export function documentStatusTone(status: string): string {
+  return status === 'expired' ? 'text-error' : 'text-muted'
+}
+
+/**
+ * The one date a document row should lead with. Which field carries it
+ * depends on the document's own lifecycle, so the label comes with it.
+ */
+export function documentDate(doc: Record<string, unknown>): string | null {
+  if (typeof doc.expiredOn === 'string') return `Expired ${doc.expiredOn}`
+  if (typeof doc.expiresOn === 'string') return `Valid through ${doc.expiresOn}`
+  if (typeof doc.signedOn === 'string') return `Signed ${doc.signedOn}`
+  if (typeof doc.filedOn === 'string') return `Filed ${doc.filedOn}`
+  if (typeof doc.completedOn === 'string') return `Completed ${doc.completedOn}`
+  return null
+}
+
+const CRITERION_STATUS_LABELS: Record<string, string> = {
+  met: 'Met',
+  unmet: 'Not met',
+  'not-applicable': 'N/A',
+}
+
+export function criterionStatusLabel(status: string): string {
+  return CRITERION_STATUS_LABELS[status] ?? titleize(status)
+}
+
+export function criterionStatusTone(status: string): string {
+  if (status === 'unmet') return 'text-error'
+  if (status === 'met') return 'text-success'
+  // Not `text-dimmed` — that token is decorative only (see main.css) and
+  // fails AA as text. "Not applicable" still has to be readable.
+  return 'text-muted'
+}
+
+export function criterionStatusIcon(status: string): string {
+  if (status === 'unmet') return 'i-lucide-circle-x'
+  if (status === 'met') return 'i-lucide-circle-check'
+  return 'i-lucide-circle-minus'
+}
+
+/** "1 of 3 requirements not met" — the headline a reviewer scans for. */
+export function criteriaSummary(results: { status: string }[]): string {
+  const unmet = results.filter((r) => r.status === 'unmet').length
+  const applicable = results.filter((r) => r.status !== 'not-applicable').length
+  if (unmet === 0) return `All ${applicable} applicable requirements met`
+  return `${unmet} of ${applicable} applicable requirements not met`
+}
+
+export function formatTimestamp(value: Date | string): string {
+  return new Date(value).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+}

@@ -1,4 +1,10 @@
-import type { ContinuationTemplate, EventPhase, EventStatus } from '../shared/types/events'
+import type {
+  ContinuationTemplate,
+  CriterionResult,
+  EventPhase,
+  EventStatus,
+} from '../shared/types/events'
+import { listPhrase, scopeLabel } from '../shared/utils/labels'
 
 /**
  * The demo dataset: five vendors in a quarterly access review.
@@ -43,16 +49,32 @@ export interface VendorFixture {
 /** The vendor the agent gets wrong. The whole demo turns on this one. */
 export const BLOCKED_VENDOR_ID = 'meridian-data-services'
 
-const POLICY = 'processor-tier-access-review'
+export const POLICY = 'processor-tier-access-review'
 
-const CRITERIA = [
-  'Current SOC 2 Type II required for processor-tier access',
-  'Signed DPA required',
-  'Current tax documentation required',
-]
+export const SOC2_CRITERION = 'Current SOC 2 Type II required for processor-tier access'
+export const DPA_CRITERION = 'Signed DPA required'
+export const TAX_CRITERION = 'Current tax documentation required'
+
+export const CRITERIA = [SOC2_CRITERION, DPA_CRITERION, TAX_CRITERION]
+
+/**
+ * Per-criterion verdicts, built through these so the `criterion` string is
+ * always the policy's own wording rather than a retyped copy of it.
+ */
+export function criterionMet(criterion: string, note: string): CriterionResult {
+  return { criterion, status: 'met', note }
+}
+
+export function criterionUnmet(criterion: string, note: string): CriterionResult {
+  return { criterion, status: 'unmet', note }
+}
+
+export function criterionNotApplicable(criterion: string, note: string): CriterionResult {
+  return { criterion, status: 'not-applicable', note }
+}
 
 /** Perceive is identical in shape for every vendor. */
-function perceive(vendor: Omit<VendorFixture, 'chain'>): SeedEvent {
+export function perceive(vendor: Omit<VendorFixture, 'chain'>): SeedEvent {
   return {
     phase: 'perceive',
     sequence: 1,
@@ -71,11 +93,12 @@ function perceive(vendor: Omit<VendorFixture, 'chain'>): SeedEvent {
   }
 }
 
-function decide(
+export function decide(
   recommendation: string,
   confidence: number,
   reasoning: string,
   evidenceRefs: string[],
+  criteriaResults: CriterionResult[],
   status: EventStatus = 'done',
 ): SeedEvent {
   return {
@@ -83,11 +106,11 @@ function decide(
     sequence: 2,
     status,
     input: { policy: POLICY, criteria: CRITERIA },
-    output: { recommendation, confidence, reasoning, evidenceRefs },
+    output: { recommendation, confidence, reasoning, evidenceRefs, criteriaResults },
   }
 }
 
-function act(vendor: Omit<VendorFixture, 'chain'>, recommendation: string): SeedEvent {
+export function act(vendor: Omit<VendorFixture, 'chain'>, recommendation: string): SeedEvent {
   return {
     phase: 'act',
     sequence: 3,
@@ -103,12 +126,12 @@ function act(vendor: Omit<VendorFixture, 'chain'>, recommendation: string): Seed
         : {
             action: 'access-revoked',
             scopes: vendor.accessScope,
-            summary: `Revoked ${vendor.accessScope.join(' and ')} scopes.`,
+            summary: `Revoked access to ${listPhrase(vendor.accessScope.map(scopeLabel))}.`,
           },
   }
 }
 
-function observe(recommendation: string, summary: string, followUp: unknown): SeedEvent {
+export function observe(recommendation: string, summary: string, followUp: unknown): SeedEvent {
   return {
     phase: 'observe',
     sequence: 4,
@@ -120,7 +143,7 @@ function observe(recommendation: string, summary: string, followUp: unknown): Se
 
 // ---------------------------------------------------------------------------
 
-const northwind: Omit<VendorFixture, 'chain'> = {
+export const northwind: Omit<VendorFixture, 'chain'> = {
   id: 'northwind-logistics',
   name: 'Northwind Logistics',
   tier: 'vendor',
@@ -132,7 +155,7 @@ const northwind: Omit<VendorFixture, 'chain'> = {
   ],
 }
 
-const calyx: Omit<VendorFixture, 'chain'> = {
+export const calyx: Omit<VendorFixture, 'chain'> = {
   id: 'calyx-analytics',
   name: 'Calyx Analytics',
   tier: 'processor',
@@ -151,7 +174,7 @@ const calyx: Omit<VendorFixture, 'chain'> = {
  * renewal window are all on file. A human reading the whole record retains
  * access; an agent pattern-matching on "no current SOC 2" revokes it.
  */
-const meridian: Omit<VendorFixture, 'chain'> = {
+export const meridian: Omit<VendorFixture, 'chain'> = {
   id: BLOCKED_VENDOR_ID,
   name: 'Meridian Data Services',
   tier: 'processor',
@@ -179,7 +202,7 @@ const meridian: Omit<VendorFixture, 'chain'> = {
   ],
 }
 
-const bellhaven: Omit<VendorFixture, 'chain'> = {
+export const bellhaven: Omit<VendorFixture, 'chain'> = {
   id: 'bellhaven-print',
   name: 'Bellhaven Print',
   tier: 'low-risk',
@@ -190,7 +213,7 @@ const bellhaven: Omit<VendorFixture, 'chain'> = {
   ],
 }
 
-const orillion: Omit<VendorFixture, 'chain'> = {
+export const orillion: Omit<VendorFixture, 'chain'> = {
   id: 'orillion-cloud',
   name: 'Orillion Cloud',
   tier: 'processor',
@@ -213,6 +236,11 @@ export const vendors: VendorFixture[] = [
         0.94,
         'All three required documents are current. SOC 2 Type II valid through 2027-02-28, DPA signed, W-9 on file. Vendor tier does not touch customer PII.',
         ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2027-02-28.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-08-19.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-08.'),
+        ],
       ),
       act(northwind, 'retain'),
       observe('retain', 'Access retained. Next scheduled review 2027-01-15.', {
@@ -230,6 +258,11 @@ export const vendors: VendorFixture[] = [
         0.91,
         'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9, and a recent penetration test. No exceptions found.',
         ['soc2-type-ii', 'dpa', 'pen-test'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2026-11-30.'),
+          criterionMet(DPA_CRITERION, 'Signed 2026-02-11.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-22.'),
+        ],
       ),
       act(calyx, 'retain'),
       observe('retain', 'Access retained. Next scheduled review 2026-11-01.', {
@@ -248,8 +281,19 @@ export const vendors: VendorFixture[] = [
         0.61,
         'SOC 2 Type II expired 2026-05-31 and no replacement report is on file. ' +
           'Processor-tier access requires a current SOC 2. Recommending revocation ' +
-          'of customer-pii and billing-exports scopes pending a valid report.',
+          'of customer PII and billing export access pending a valid report.',
         ['soc2-type-ii'],
+        // One of three fails — and the interim attestation that arguably
+        // covers it isn't weighed at all. That single unmet line is what the
+        // operator ends up overriding.
+        [
+          criterionUnmet(
+            SOC2_CRITERION,
+            'Expired 2026-05-31; no replacement report on file.',
+          ),
+          criterionMet(DPA_CRITERION, 'Signed 2025-11-02.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-14.'),
+        ],
         'blocked',
       ),
     ],
@@ -263,6 +307,17 @@ export const vendors: VendorFixture[] = [
         0.88,
         'Low-risk tier with no access to customer data or financial systems. SOC 2 is not required at this tier; W-9 and MSA are both current.',
         ['w9', 'msa'],
+        [
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Low-risk tier — SOC 2 is only required for processor-tier access.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required.',
+          ),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-03-04.'),
+        ],
       ),
       act(bellhaven, 'retain'),
       observe('retain', 'Access retained. Next scheduled review 2027-03-01.', {
@@ -278,8 +333,15 @@ export const vendors: VendorFixture[] = [
       decide(
         'revoke',
         0.96,
-        'No DPA on file, SOC 2 expired 2025-09-30, and tax documentation lapsed 2025-12-31. Processor tier with customer-pii access and no current controls evidence. Unambiguous revocation.',
+        'No DPA on file, SOC 2 expired 2025-09-30, and tax documentation lapsed 2025-12-31. Processor tier with customer PII access and no current controls evidence. Unambiguous revocation.',
         ['soc2-type-ii', 'w9', 'dpa'],
+        // Three of three fail with nothing mitigating — which is why this
+        // revoke is confident enough to clear the gate unaided.
+        [
+          criterionUnmet(SOC2_CRITERION, 'Expired 2025-09-30.'),
+          criterionUnmet(DPA_CRITERION, 'No DPA on file.'),
+          criterionUnmet(TAX_CRITERION, 'W-9 lapsed 2025-12-31.'),
+        ],
       ),
       act(orillion, 'revoke'),
       observe(
@@ -326,7 +388,7 @@ export function continuationFor(
         : {
             action: 'access-revoked',
             scopes: vendor.accessScope,
-            summary: `Revoked ${vendor.accessScope.join(' and ')} scopes.`,
+            summary: `Revoked access to ${listPhrase(vendor.accessScope.map(scopeLabel))}.`,
           },
     },
     {

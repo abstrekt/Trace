@@ -69,6 +69,23 @@ export interface CorrectionPlan {
   steps: PlanStep[]
 }
 
+/**
+ * How a decision fared against one line of its policy.
+ *
+ * Three states, not a boolean: a low-risk vendor doesn't *fail* the SOC 2
+ * requirement, it isn't subject to it, and collapsing that into `false` would
+ * read as an exception where none exists.
+ */
+export type CriterionStatus = 'met' | 'unmet' | 'not-applicable'
+
+export interface CriterionResult {
+  /** Verbatim from the policy's `criteria`, so the two can't drift. */
+  criterion: string
+  status: CriterionStatus
+  /** The evidence behind the verdict — same grounding as `reasoning`. */
+  note: string
+}
+
 /** Content for the phases that follow a corrected decision. */
 export interface ContinuationTemplate {
   phase: EventPhase

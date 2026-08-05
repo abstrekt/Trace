@@ -54,3 +54,35 @@ export function branchesFor(
 export function isSuperseded(event: TraceEvent): boolean {
   return event.supersededBy !== null
 }
+
+export interface EvidenceDocument {
+  type: string
+  status: string
+  [key: string]: unknown
+}
+
+export interface PerceivedRecord {
+  vendorId?: string
+  name?: string
+  tier?: string
+  accessScope?: string[]
+  documents?: EvidenceDocument[]
+}
+
+/**
+ * What the agent actually had in front of it for this vendor, read back off
+ * its own perceive step.
+ *
+ * Deliberately not the fixture definition: a run from two quarters ago has to
+ * show the record as it stood *then*, and Meridian's SOC 2 was current then
+ * and isn't now. Reading the event log keeps a historical decision legible
+ * against the evidence it was actually made on.
+ */
+export function perceivedRecord(
+  events: TraceEvent[],
+  vendorId: string,
+): PerceivedRecord | null {
+  const perceive = activePath(events, vendorId).find((e) => e.phase === 'perceive')
+  const output = perceive?.output as { record?: PerceivedRecord } | null | undefined
+  return output?.record ?? null
+}

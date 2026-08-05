@@ -43,5 +43,8 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Shape-encoded status | Status carried by silhouette (StatusShape) as well as color — the chosen accessibility depth problem, over a chrome-focused restyle | 2026-08-05 |
 | Dark mode | Toggle added and exposed; axe suite parameterized over both color modes, which caught and fixed a real opacity-fade contrast bug | 2026-08-05 |
 | Zamp-inspired enhancements | Policy/criteria visibility, provenance-linked corrections (`disputedCriterion`), "Needs attention" product language, audit-trail JSON export — additional HITL trigger types (threshold/anomaly) deliberately not modeled | 2026-08-06 |
+| Homepage restructure | Vendor worklist (not a run-history list) as the primary table; per-vendor history as a drill-in; 3-run seed (2 historical + live), all LLM-plausible; new single-vendor route reused across every run | 2026-08-06 |
+| Operator language | Slugs/enums mapped to display text; evidence rendered as documents with inline citations; per-criterion `met`/`unmet`/`not-applicable` verdicts; identifiers demoted to tooltips, not deleted | 2026-08-06 |
+| Test hardening | E2E back on parallel workers via a 15s expect timeout (cold-compile, not a DB race); `smoke.test.ts` deleted; accessibility matrix kept on evidence | 2026-08-06 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

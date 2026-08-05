@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TraceEvent } from '~~/shared/types/events'
+import { vendorById } from '~~/fixtures/vendors'
 
 const props = defineProps<{
   events: TraceEvent[]
@@ -44,8 +45,10 @@ function actorIcon(actor: TraceEvent['actor']) {
   return actor === 'human' ? 'i-lucide-user' : 'i-lucide-bot'
 }
 
-function shortId(id: string | null) {
-  return id ? id.slice(0, 8) : '—'
+/** Vendor identity is stable across runs, so the fixture is a safe source
+ *  here — unlike the document record, which has to come from the run itself. */
+function vendorName(id: string) {
+  return vendorById(id)?.name ?? id
 }
 
 function disputedCriterion(entry: TraceEvent) {
@@ -95,7 +98,7 @@ function exportAuditTrail() {
         :model-value="showAll ? '__all__' : (activeFilter ?? '__all__')"
         :items="[
           { label: 'All vendors', value: '__all__' },
-          ...vendorIds.map((id) => ({ label: id, value: id })),
+          ...vendorIds.map((id) => ({ label: vendorName(id), value: id })),
         ]"
         size="xs"
         class="min-w-0 flex-1"
@@ -125,23 +128,33 @@ function exportAuditTrail() {
               <UiStatusBadge
                 variant="plain"
                 class="shrink-0"
-                :label="entry.actor"
+                :label="actorLabel(entry.actor)"
                 :icon="actorIcon(entry.actor)"
                 :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
               />
             </div>
 
-            <div class="text-xs text-muted font-mono truncate">
-              {{ entry.vendorId }} · seq {{ entry.sequence }}
+            <div class="text-xs text-muted truncate" :title="entry.vendorId">
+              {{ vendorName(entry.vendorId) }} · Step {{ entry.sequence }}
             </div>
 
-            <div v-if="entry.supersededBy" class="text-[11px] text-error">
-              superseded by {{ shortId(entry.supersededBy) }}
+            <!-- Lineage in words. The real event ids stay on the `title` —
+                 a compliance record needs them, a reader doesn't. -->
+            <div
+              v-if="entry.supersededBy"
+              class="text-[11px] text-error"
+              :title="`Replaced by event ${entry.supersededBy}`"
+            >
+              Replaced by a later correction
             </div>
-            <div v-else-if="entry.forkedFrom" class="text-[11px] text-primary">
-              corrects {{ shortId(entry.forkedFrom) }}
+            <div
+              v-else-if="entry.forkedFrom"
+              class="text-[11px] text-primary"
+              :title="`Corrects event ${entry.forkedFrom}`"
+            >
+              Corrects the agent's decision
               <template v-if="disputedCriterion(entry)">
-                — re: {{ disputedCriterion(entry) }}
+                — {{ disputedCriterion(entry) }}
               </template>
             </div>
           </button>

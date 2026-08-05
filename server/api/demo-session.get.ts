@@ -1,7 +1,7 @@
 import { desc } from 'drizzle-orm'
 import { useDb } from '../db'
 import { sessions } from '../db/schema'
-import { seedSession } from '../utils/seed'
+import { seedDemoWorkspace } from '../utils/seed'
 
 /**
  * The demo's entry point: returns the newest session, seeding one if the
@@ -29,6 +29,9 @@ export default defineEventHandler(async () => {
     return { id: latest.id, seeded: false }
   }
 
-  const session = await seedSession(db)
-  return { id: session.id, seeded: true }
+  // Seeds the whole workspace (today's live run plus two closed historical
+  // ones), not just the session this endpoint links into — the homepage's
+  // vendor-history panel needs Q1/Q2 to exist from the first cold visit too.
+  const { current } = await seedDemoWorkspace(db)
+  return { id: current.id, seeded: true }
 })

@@ -1,5 +1,6 @@
 import type { PlannedEvent } from '../shared/types/events'
 import { vendors } from './vendors'
+import type { VendorFixture } from './vendors'
 
 /**
  * Builds the full event set for a demo session.
@@ -10,8 +11,11 @@ import { vendors } from './vendors'
  * Deterministic apart from branch id generation: given the same fixtures, the
  * output is identical every time. That's what makes the demo repeatable.
  */
-export function buildSessionEvents(sessionId: string): PlannedEvent[] {
-  return vendors.flatMap((vendor) => {
+export function buildSessionEvents(
+  sessionId: string,
+  vendorList: VendorFixture[] = vendors,
+): PlannedEvent[] {
+  return vendorList.flatMap((vendor) => {
     const branchId = crypto.randomUUID()
 
     return vendor.chain.map((event) => ({

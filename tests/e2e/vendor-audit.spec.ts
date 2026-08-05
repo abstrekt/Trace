@@ -28,12 +28,20 @@ async function openSession(page: import('@playwright/test').Page, id: string) {
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 }
 
-test('the cold entry point seeds a session and links into it', async ({ page }) => {
+test('the cold entry point seeds a workspace and the homepage table links into a vendor job view', async ({
+  page,
+}) => {
   await page.goto('/')
-  const open = page.getByRole('link', { name: /open the review/i })
-  await expect(open).toBeVisible()
-  await open.click()
-  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}/)
+  // No client-only component here to prove hydration the way `.vue-flow__node`
+  // does on the session pages — the homepage sets its own marker for this.
+  await page.waitForSelector('[data-hydrated="true"]')
+
+  // The current run's five vendors, as table rows — not a single button.
+  await expect(page.getByTestId('audit-row-meridian-data-services')).toBeVisible()
+  await expect(page.getByTestId('audit-row-orillion-cloud')).toBeVisible()
+
+  await page.getByTestId('debug-meridian-data-services').click()
+  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}\/vendor\/meridian-data-services/)
 })
 
 test('blocked state is legible before any interaction', async ({ page, request }) => {
@@ -100,7 +108,7 @@ test('correcting the agent completes the chain without a page reload', async ({
   // The blocked decision is already in the detail panel on arrival — the
   // operator doesn't have to hunt for it.
   await expect(page.getByText(/SOC 2 Type II expired/)).toBeVisible()
-  await expect(page.getByText(/0\.61 confidence/)).toBeVisible()
+  await expect(page.getByText(/Low confidence · 61%/)).toBeVisible()
 
   await page.getByTestId('start-correction').click()
 
@@ -197,6 +205,59 @@ test('the correction flow is completable with the keyboard alone', async ({
   })
 })
 
+test('the needs-attention filter narrows the graph to blocked vendors', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  expect(await page.locator('.vue-flow__node').count()).toBe(18)
+
+  await page.getByTestId('attention-only-filter').click()
+  await expect(page.locator('.vue-flow__node')).toHaveCount(2)
+
+  await page.getByTestId('attention-only-filter').click()
+  await expect(page.locator('.vue-flow__node')).toHaveCount(18)
+})
+
+test('a vendor job view scopes the graph and audit trail to one vendor', async ({
+  page,
+  request,
+}) => {
+  const sessionId = await freshSession(request)
+  await page.goto(`/session/${sessionId}/vendor/meridian-data-services`)
+  await expect(page.locator('.vue-flow__node').first()).toBeVisible()
+
+  // Just this vendor's chain — perceive + the blocked decide, not all 18.
+  expect(await page.locator('.vue-flow__node').count()).toBe(2)
+  await expect(page.getByTestId('start-correction')).toBeVisible()
+})
+
+test('the homepage vendor history panel shows past audit runs', async ({ page, request }) => {
+  const historyBefore = await (
+    await request.get('/api/vendors/meridian-data-services/history')
+  ).json()
+
+  await page.goto('/')
+  await page.waitForSelector('[data-hydrated="true"]')
+
+  await page.getByTestId('audit-row-meridian-data-services').click()
+
+  // At least the seeded storyline's three runs — this quarter (blocked
+  // again) plus two closed historical ones. Not an exact count: other tests
+  // in this suite create their own throwaway Meridian sessions via
+  // `POST /api/sessions` against the same dev-server database, and those
+  // legitimately show up in this vendor's history too (a documented,
+  // accepted limitation of the history endpoint at this demo's scope).
+  const historyLinks = page.locator('a[href*="/vendor/meridian-data-services"]')
+  await expect(async () => {
+    expect(await historyLinks.count()).toBeGreaterThanOrEqual(historyBefore.runs.length + 1)
+  }).toPass()
+
+  await historyLinks.first().click()
+  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}\/vendor\/meridian-data-services/)
+})
+
 test('selecting a vendor changes what the detail panel shows', async ({
   page,
   request,
@@ -204,12 +265,12 @@ test('selecting a vendor changes what the detail panel shows', async ({
   await openSession(page, await freshSession(request))
 
   // Arrives showing the blocked decision.
-  await expect(page.locator('h2').nth(1)).toHaveText(/decide — blocked/)
+  await expect(page.locator('h2').nth(1)).toHaveText(/decide · needs attention/i)
 
   await page.getByTestId('vendor-orillion-cloud').click()
-  await expect(page.locator('h2').nth(1)).toHaveText(/decide — done/)
+  await expect(page.locator('h2').nth(1)).toHaveText(/decide · done/i)
 
   // And the graph is wired to the same selection.
   await page.locator('.vue-flow__node').first().click()
-  await expect(page.locator('h2').nth(1)).toHaveText(/perceive — done/)
+  await expect(page.locator('h2').nth(1)).toHaveText(/perceive · done/i)
 })

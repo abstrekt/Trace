@@ -27,6 +27,21 @@ async function setColorMode(page: Page, mode: (typeof COLOR_MODES)[number]) {
   await page.emulateMedia({ colorScheme: mode })
 }
 
+/**
+ * Nuxt DevTools injects its own floating panel into the page in dev mode —
+ * not part of the product, never present in a production build, but still
+ * live DOM axe-core will happily flag (its own contrast varies with content
+ * like a live request counter, which is what made this intermittent rather
+ * than a real regression). Excluded rather than ignored per-violation, so a
+ * genuine failure elsewhere still fails the test.
+ */
+async function runAxe(page: Page) {
+  return new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa'])
+    .exclude('#nuxt-devtools-container')
+    .analyze()
+}
+
 for (const mode of COLOR_MODES) {
   test.describe(`color mode: ${mode}`, () => {
     test('session page at rest has no WCAG 2A/AA violations', async ({ page, request }) => {
@@ -35,9 +50,7 @@ for (const mode of COLOR_MODES) {
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
       await expect(page.getByTestId('review-banner')).toBeVisible()
 
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa'])
-        .analyze()
+      const results = await runAxe(page)
 
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
     })
@@ -53,9 +66,7 @@ for (const mode of COLOR_MODES) {
       await page.getByTestId('start-correction').click()
       await expect(page.getByRole('textbox')).toBeFocused()
 
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa'])
-        .analyze()
+      const results = await runAxe(page)
 
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
     })
@@ -76,10 +87,10 @@ for (const mode of COLOR_MODES) {
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 
       // Select the now-superseded original decision from the audit trail.
-      await page.getByText(/superseded by/i).first().click()
+      await page.getByText(/replaced by a later correction/i).first().click()
       await expect(page.getByText('Superseded', { exact: true })).toBeVisible()
 
-      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+      const results = await runAxe(page)
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
     })
 
@@ -102,7 +113,7 @@ for (const mode of COLOR_MODES) {
       // vendor) plus the 1 superseded decision now shown.
       await expect(page.locator('.vue-flow__node')).toHaveCount(21)
 
-      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+      const results = await runAxe(page)
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
     })
 
@@ -128,9 +139,7 @@ for (const mode of COLOR_MODES) {
       // sr-only aria-live region announcing it — scope to the visible one.
       await expect(page.locator('#node-detail').getByText(/already been superseded/i)).toBeVisible()
 
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa'])
-        .analyze()
+      const results = await runAxe(page)
 
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
     })
