@@ -6,20 +6,12 @@ const props = defineProps<{ data: GraphNode['data']; selected?: boolean }>()
 
 const event = computed(() => props.data.event)
 
+const { nodeTone, nodeChrome } = useStatusTone()
+
 /** Status is legible without clicking — FR2. */
-const tone = computed(() => {
-  if (props.data.superseded) return 'border-dashed border-neutral-400 text-muted'
-  switch (event.value.status) {
-    case 'blocked':
-      return 'border-red-500 bg-red-50 dark:bg-red-950/40'
-    case 'done':
-      return 'border-green-600/60'
-    case 'running':
-      return 'border-blue-500'
-    default:
-      return 'border-neutral-300'
-  }
-})
+const chrome = computed(() => nodeChrome(event.value.status, props.data.superseded))
+const tone = computed(() => nodeTone(event.value.status, props.data.superseded))
+const nodeStatus = computed(() => (props.data.superseded ? 'superseded' : event.value.status))
 
 const recommendation = computed(
   () => (event.value.output as { recommendation?: string })?.recommendation,
@@ -28,9 +20,7 @@ const recommendation = computed(
 const { scaleIn } = useMotionPresets()
 
 /** Blocked is the moment this node needs a human — draw the eye once, not forever. */
-const pulseBlocked = computed(
-  () => event.value.status === 'blocked' && !props.data.superseded,
-)
+const pulseBlocked = computed(() => chrome.value.pulse === true)
 </script>
 
 <template>
@@ -38,33 +28,45 @@ const pulseBlocked = computed(
     v-motion
     :initial="scaleIn.initial"
     :enter="scaleIn.enter"
-    class="rounded border-2 px-3 py-2 w-[180px] text-left transition-colors duration-200"
-    :class="[tone, selected ? 'ring-2 ring-primary' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
+    class="rounded-panel border px-3 py-2 w-[180px] text-left transition-colors duration-200"
+    :class="[chrome.border, selected ? 'ring-2 ring-primary' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
   >
     <Handle type="target" :position="Position.Left" />
 
     <div class="flex items-center justify-between gap-2">
-      <span class="font-semibold capitalize text-sm">{{ event.phase }}</span>
-      <!-- Superseded wins over status: a replaced step isn't blocked any more,
-           it's history, and saying "blocked" would imply it still needs action. -->
-      <span v-if="data.superseded" class="text-[10px] uppercase">superseded</span>
-      <span
+      <span class="inline-flex items-center gap-1.5 font-semibold capitalize text-sm">
+        <UIcon :name="PHASE_ICON[event.phase]" class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ event.phase }}
+      </span>
+      <!--
+        Status is legible without clicking, and without relying on color
+        alone — the shape (ring/disc/dashed/crossed) carries the signal too.
+        Superseded wins over status: a replaced step isn't blocked any more,
+        it's history, and saying "blocked" would imply it still needs action.
+      -->
+      <UiStatusBadge
+        v-if="data.superseded"
+        variant="plain"
+        label="superseded"
+        status="superseded"
+      />
+      <UiStatusBadge
         v-else-if="event.status === 'blocked'"
-        class="text-[10px] uppercase font-bold text-red-700 dark:text-red-400"
-        >blocked</span
-      >
+        variant="plain"
+        label="blocked"
+        status="blocked"
+        class="font-bold"
+      />
+      <UiStatusShape v-else :status="nodeStatus" :size="16" :class="tone.text" />
     </div>
 
     <!--
       `text-muted` measured 4.35:1 on the blocked node's red tint — a hairline
       AA miss, since that token is tuned for a neutral background, not a red
-      one. Overridden here specifically, not globally, since it's fine
-      everywhere else.
+      one. tone.text carries that override, sourced from useStatusTone so it
+      can't drift out of sync with the badge above.
     -->
-    <div
-      class="text-xs mt-0.5"
-      :class="event.status === 'blocked' && !data.superseded ? 'text-red-900/70 dark:text-red-200/70' : 'text-muted'"
-    >
+    <div class="text-xs mt-0.5" :class="event.status === 'blocked' && !data.superseded ? tone.text : 'text-muted'">
       {{ event.actor }}<span v-if="recommendation"> · {{ recommendation }}</span>
     </div>
 

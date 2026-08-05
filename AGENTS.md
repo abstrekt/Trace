@@ -58,6 +58,7 @@ Build for finance/ops **operators** working alongside a digital employee — not
 - Nuxt 3/4 + TypeScript + Nitro
 - XState + composables (`useExecutionGraph`, `useReplay`)
 - Vue Flow, `@vueuse/motion`, Postgres (Neon), fixture orchestrator
+- Theme: Nuxt UI `app.config.ts` (cobalt/zinc — custom `--color-cobalt-*` scale in `main.css`), `@nuxt/fonts` (Geist + Geist Mono), Lucide icons (`@iconify-json/lucide`), hairline borders over shadows, two-tier radius (6px controls / 14px panels)
 - Deploy: Vercel or Netlify
 
 Details: `05-build-plan.md`
@@ -73,6 +74,7 @@ Details: `05-build-plan.md`
 - Keyboard-navigable review flows and modals; focus management on state transitions; meaningful labels and live regions for agent status changes
 - Avoid unnecessary reactive churn on graph/audit trail updates (Vue Flow node updates)
 - Motion (`@vueuse/motion`, shared presets in `useMotionPresets.ts`): transform-only (`y`/`scale`), never `opacity`, on any element whose colors are AA-tuned — an opacity fade over a verified color is an unverified color at every other opacity value. Don't use `<Transition mode="out-in">` where a `nextTick()` focus call depends on the entering node existing immediately.
+- Status/tone colors and icons: read from `useStatusTone()` and render via `components/ui/StatusBadge.vue`, not new hardcoded per-component `<span>` tone logic — it carries the axe-verified shade overrides so new call sites can't drift out of AA compliance. Status is shape-encoded, not color-only — pass `StatusBadge`'s `status` prop (renders `ui/StatusShape.vue`) rather than color alone, so a status stays legible in greyscale or to someone who can't distinguish the semantic hues.
 - Tests: Vitest for state machine transitions/validators/formatters; one Playwright E2E happy path; no token-coverage tests
 - Smallest correct diff; no drive-by refactors or unrelated files; match existing naming and patterns
 

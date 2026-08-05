@@ -38,5 +38,9 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | ORM | Drizzle + drizzle-kit over Prisma / Kysely / raw SQL | 2026-08-05 |
 | Motion | `@vueuse/motion`, transform-only presets (no opacity) over hand-rolled Transition+Tailwind | 2026-08-05 |
 | Accessibility | Global color-token override, not per-component patches; opacity de-emphasis removed | 2026-08-05 |
+| Status-tone consolidation | One `useStatusTone` composable + `StatusBadge` primitive, reversing the motion-pass's "cut" call | 2026-08-05 |
+| Visual identity | Cobalt accent + Geist/Geist Mono, hairlines over shadows, two-tier radius — supersedes the earlier indigo/zinc/Inter call | 2026-08-05 |
+| Shape-encoded status | Status carried by silhouette (StatusShape) as well as color — the chosen accessibility depth problem, over a chrome-focused restyle | 2026-08-05 |
+| Dark mode | Toggle added and exposed; axe suite parameterized over both color modes, which caught and fixed a real opacity-fade contrast bug | 2026-08-05 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

@@ -1,5 +1,7 @@
-import type { SessionStatus, TraceEvent } from '../types/events'
+import type { EventPhase, SessionStatus, TraceEvent } from '../types/events'
 import { activePath } from './events'
+
+const PDAO_PHASES: EventPhase[] = ['perceive', 'decide', 'act', 'observe']
 
 /**
  * Session status, computed from the events rather than stored alongside them.
@@ -39,6 +41,9 @@ export function vendorProgress(events: TraceEvent[]) {
       phases: chain.length,
       status: blocked ? ('blocked' as const) : finished ? ('done' as const) : ('running' as const),
       decision: chain.find((e) => e.phase === 'decide'),
+      phaseStatuses: PDAO_PHASES.map(
+        (phase) => chain.find((e) => e.phase === phase)?.status ?? ('pending' as const),
+      ),
     }
   })
 }

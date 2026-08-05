@@ -42,6 +42,12 @@ test('blocked state is legible before any interaction', async ({ page, request }
   // Status without clicking anything.
   await expect(page.getByTestId('session-status')).toHaveText('blocked')
 
+  // Blocked decision is auto-selected across panels on arrival.
+  await expect(page.getByTestId('review-banner')).toBeVisible()
+  await expect(page.getByTestId('vendor-meridian-data-services').locator('..')).toHaveClass(
+    /ring-primary/,
+  )
+
   // Every vendor is represented in the task panel.
   await expect(page.getByTestId('vendor-meridian-data-services')).toBeVisible()
   await expect(page.getByTestId('vendor-orillion-cloud')).toBeVisible()
@@ -52,6 +58,28 @@ test('blocked state is legible before any interaction', async ({ page, request }
   const nodeCount = await page.locator('.vue-flow__node').count()
   // 4 vendors × 4 phases + the blocked vendor's 2 = 18 live events.
   expect(nodeCount).toBe(18)
+})
+
+test('manual node selection does not recenter the graph viewport', async ({
+  page,
+  request,
+}) => {
+  await openSession(page, await freshSession(request))
+
+  const viewportBefore = await page.locator('.vue-flow__viewport').evaluate((el) => {
+    const t = getComputedStyle(el).transform
+    return t === 'none' ? 'none' : t
+  })
+
+  await page.getByTestId('vendor-orillion-cloud').click()
+  await page.locator('.vue-flow__node').first().click()
+
+  const viewportAfter = await page.locator('.vue-flow__viewport').evaluate((el) => {
+    const t = getComputedStyle(el).transform
+    return t === 'none' ? 'none' : t
+  })
+
+  expect(viewportAfter).toBe(viewportBefore)
 })
 
 test('correcting the agent completes the chain without a page reload', async ({

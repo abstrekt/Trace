@@ -215,3 +215,63 @@ Tradeoff accepted: the darkened palette is visually heavier than Nuxt UI's defau
 A second regression surfaced alongside it: wrapping the correction button/form swap in `<Transition mode="out-in">` delayed mounting the entering node until the leaving one's transition finished, which raced `NodeDetail.vue`'s existing focus-management `watch`/`nextTick()` — `textarea.value?.focus()` ran before the textarea existed, silently dropping focus and failing `vendor-audit.spec.ts`'s keyboard-only test. Fixed by dropping `mode="out-in"` (default mode mounts both nodes immediately; the crossfade stays visual-only). Both regressions were caught by the existing Playwright suite, not discovered by inspection — motion changes get the same "run it, don't just read it" treatment as the color-token work.
 
 **Deliberately cut:** Centralizing `PhaseNode.vue`'s and `TaskPanel.vue`'s independently-maintained status→color mappings into one shared util, floated in the original plan on the assumption motion would need to key off status. Each already carries its own axe-verified contrast overrides (documented inline) tuned for a different background (node border-on-tint vs. flat badge); merging them risked breaking that verified contrast for a refactor motion turned out not to need. Skipped as scope creep against a plan explicitly justified by "motion needs it," once it didn't.
+
+---
+
+## Visual identity — theme tokens, not per-component styling — 2026-08-05
+
+**Decision:** Established an actual visual identity via Nuxt UI's `app.config.ts` theming API rather than continuing to layer ad-hoc Tailwind classes: `ui.colors.primary` set to `indigo` (was the framework default, `green`), `ui.colors.neutral` set explicitly to `zinc`, `--ui-radius` raised from the 0.25rem default to 0.5rem, `@nuxt/fonts` added with Inter as the body/heading typeface, and `@iconify-json/lucide` installed so `UIcon`/`icon` props resolve offline (Nuxt UI's own component defaults already assume `i-lucide-*` names).
+
+**Alternatives considered:** Keep the framework-default green primary and only continue the existing pattern of per-component contrast overrides. Hand-pick raw hex values in `main.css` instead of using Nuxt UI's color-name-keyed theming API. Skip a custom font/icon set entirely and accept the system-font, text-only look as "good enough" for a demo.
+
+**Reasoning:** The prior work (accessibility, motion) fixed correctness problems in the existing default palette; it never chose a palette. Green read as generic framework-default rather than a deliberate choice, and an operator tool auditing vendor compliance benefits from a less saturated, more instrument-panel hue that also stays visually distinct from the `success`/`warning`/`error` semantic colors so brand color and status color don't compete for attention. Using `app.config.ts`'s `ui.colors` (a Tailwind color *name*, not a hex value) rather than raw CSS keeps every Nuxt UI component variant — solid/subtle/outline buttons, focus rings, badges — consistent automatically, and keeps the existing AA-contrast fix in `main.css` (which overrides `--ui-primary` etc. to a specific *shade index* of whatever color family is chosen) orthogonal to this choice rather than fighting it.
+
+**Deliberately cut:** A fully custom neutral scale (e.g. slate instead of zinc) — the codebase's hardcoded `neutral-*` classes already implied zinc, so introducing a second grey would have created the exact kind of drift the token consolidation below exists to prevent.
+
+---
+
+## Status-tone consolidation — reversing the earlier "deliberately cut" call — 2026-08-05
+
+**Decision:** Introduced `useStatusTone.ts` (one composable, two lookup tables — node/phase status and session-level `SessionStatus`) and `components/ui/StatusBadge.vue` (one shared chip primitive, `pill`/`plain` variants), and migrated `PhaseNode.vue`, `TaskPanel.vue`, and `AuditTrail.vue`'s three independently-hand-rolled status/tone `<span>` implementations onto them.
+
+**Alternatives considered:** Leave the three tone systems as-is, per the motion-decision entry above that explicitly cut this consolidation as scope creep. Add icons ad hoc, one hardcoded icon name per call site, without a shared lookup.
+
+**Reasoning:** The earlier cut was correct for its own context — motion didn't need a shared tone map, and merging three axe-verified, differently-backgrounded color overrides purely for a refactor risked breaking contrast for no functional gain. This pass has a different, real reason: it's adding an icon per status/tone (blocked, done, running, superseded, pending, human/agent actor) across the same three components, and hand-duplicating an icon-name lookup three times is exactly the drift the original cut was protecting against, just arrived at from the icon side instead of the motion side. The composable reuses the exact AA-verified shade strings already proven in each component (no new colors invented) rather than re-deriving anything, so the contrast guarantees the earlier work established carry forward unchanged — confirmed by re-running `accessibility.spec.ts` (5 axe-core states, light and dark) after the migration.
+
+**Deliberately cut:** Forcing node-level and session-level status into one shape — `EventStatus` (`pending/running/done/blocked`) and `SessionStatus` (`planning/running/blocked/done`) are different domains with different membership, so the composable keeps two lookup tables rather than a single misleading union.
+
+---
+
+## Visual identity — cobalt/Geist, revising the indigo/Inter call — 2026-08-05
+
+**Decision:** Replaced the indigo/zinc/Inter identity (previous entry, same date) with a cobalt accent (`#0044CC`, a custom `--color-cobalt-*` scale) and Geist/Geist Mono, taking language from a Paper design system the user shared (`Dcode Trust Platform` — an unrelated background-verification product, not copied screen-for-screen). Also moved from single-tier `shadow-sm` cards to hairline borders with no shadow, and added a second radius tier (`--radius-panel: 14px` for panels/graph nodes, 6px `--ui-radius` for controls).
+
+**Alternatives considered:** Keep indigo and only take structural ideas (radius, hairlines, fonts) from the reference — offered to the user as the lower-effort option. A third option bundled the reference's own semantic colors (`#2E7D5F`/`#B25319`/`#B0413E` for verified/needs-review/flagged) alongside the accent swap.
+
+**Reasoning:** The user picked cobalt specifically; it measures 7.78:1 on white (vs. indigo's less deliberate default) and reads less like a stock SaaS default. Kept Nuxt UI's existing green/red/amber semantic set rather than the reference's — less re-verification, and the accent swap alone was the piece the user asked for. Geist/Geist Mono fixed a real gap: `font-mono` was used 5× (session IDs, evidence JSON) with no mono family ever configured, silently falling back to the OS default.
+
+**Deliberately cut:** The reference file's ink hierarchy, which uses one color at rgba opacity (0.92/0.72/0.56/0.40) rather than solid shades — directly conflicts with the Accessibility entry above (`opacity-60` removed as a de-emphasis mechanism because axe-core samples rendered pixels, and an opacity fade over an AA-verified color is an unverified color at every other opacity value). Kept the same four-level text hierarchy but shipped it as solid, individually contrast-checked shades — `--ui-text-muted` (35 call sites) was tuned against all four surface grounds, not just white, since the direct opacity-to-solid translation of the reference's muted ink cleared 4.5:1 on white but dropped to 4.21:1 on the accented/hover surface. Also cut the reference's "puffy inset+drop shadow" buttons — its own components section states hairlines beat shadows, so the stated rule was followed over the button swatch that contradicts it.
+
+---
+
+## Shape-encoded status — accessibility depth pick — 2026-08-05
+
+**Decision:** Node/session status is now carried by a distinct silhouette (`StatusShape.vue`: filled disc / hollow ring with moving arc / dashed ring / disc-in-ring / crossed disc for done/running/pending/blocked/superseded) in addition to color, rendered directly on every graph node rather than only on blocked/superseded as before. `useStatusTone`'s badge treatment dropped its `bg-*-100` tint pills in favor of text+shape on the panel surface.
+
+**Alternatives considered:** Leave status on color + a Lucide icon per status (the pre-existing approach) and spend the restyle budget on chrome instead (editorial section headers, a landing-page phase rail, Vue Flow edge/handle restyle) — offered to the user as a larger-surface-area, lower-depth option.
+
+**Reasoning:** AGENTS.md asks for one hard sub-problem solved well, not feature breadth. Trace already runs an axe-core suite in CI; shape encoding is a claim that's checkable, not just assertable — status stays legible in greyscale or to someone who can't distinguish the red/green pair, which a Lucide icon set (visually closer to each other than the new shapes) didn't guarantee. `running`'s color also moved off a separate blue onto the primary/cobalt hue: with cobalt as the accent, a second unrelated blue for "running" was a collision, not a distinct signal, and `NODE_CHROME.running` already bordered on `border-primary`.
+
+**Deliberately cut:** The chrome-focused alternative (editorial headers, phase rail, Vue Flow restyle) — offered as a larger option but not chosen; the user picked the narrower, deeper scope. Also cut: showing shapes below 12px anywhere — the dashed and hollow rings stop being distinguishable at small sizes, so shapes render at 14–16px, not shrunk to fit tighter badge variants.
+
+---
+
+## Dark mode — added a toggle, palette verified in both modes — 2026-08-05
+
+**Decision:** Added `ColorModeToggle.vue` (header, both routes) and re-verified the full token set — surfaces, ink ladder, semantic colors — against both light and dark. `tests/e2e/accessibility.spec.ts`'s five axe-core states now run parameterized over `color mode: light` / `color mode: dark` (`page.emulateMedia`) instead of light only.
+
+**Alternatives considered:** Leave dark mode reachable only via OS preference, as before — offered to the user as the lower-effort option, since the reference design was light-mode-only. Drop the `dark:` classes entirely and commit to light-only.
+
+**Reasoning:** The user chose to keep and expose dark mode. `dark:` classes already existed throughout the codebase (~11 sites) but were unreachable without an OS-level preference — effectively dead code with no way to verify it actually worked. Parameterizing the axe suite over both modes wasn't just belt-and-suspenders: it caught a real regression (see below) that OS-preference-only dark mode had been shipping unverified.
+
+**Deliberately cut:** Nothing scoped out here, but this pass **surfaced and fixed** a pre-existing bug the parameterized test exists to catch: `NodeDetail.vue`'s correction button/form swap used an opacity-based `<Transition name="fade">` (no `mode="out-in"`, for focus-timing reasons already documented in the Motion entry above) — axe-core caught it mid-transition in dark mode at a 1.09:1 ratio, the same "opacity fade over an AA-tuned color is unverified at every other opacity value" failure class as the Accessibility and Motion entries above, just never exercised in dark mode before because dark mode had no reachable toggle. Fixed by dropping the Transition for an instant `v-if`/`v-else` swap, and by replacing the failure alert's equivalent opacity fade with the existing transform-only `slideUp` preset. Also swapped the raw, unstyled `<textarea>` in the same form for `UTextarea` while touching that code, since it was the one form control in the app with no focus ring or color treatment.

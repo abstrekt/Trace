@@ -16,7 +16,14 @@ export default defineNuxtConfig({
     },
   },
 
-  modules: ['@nuxt/ui', '@vueuse/motion/nuxt'],
+  modules: ['@nuxt/ui', '@vueuse/motion/nuxt', '@nuxt/fonts'],
+
+  fonts: {
+    families: [
+      { name: 'Geist', provider: 'google', global: true },
+      { name: 'Geist Mono', provider: 'google', global: true },
+    ],
+  },
 
   css: [
     '~/assets/css/main.css',

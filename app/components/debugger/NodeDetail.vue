@@ -7,7 +7,7 @@ const props = defineProps<{
   replay: ReturnType<typeof useReplay>
 }>()
 
-const textarea = ref<HTMLTextAreaElement | null>(null)
+const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
 
 const correctable = computed(
   () => props.event?.phase === 'decide' && props.event.status === 'blocked',
@@ -15,14 +15,22 @@ const correctable = computed(
 
 const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
 
-// Focus follows the action: opening the form should land the caret in it, not
-// leave keyboard users hunting.
+const evidenceOpen = computed(
+  () => props.event?.status === 'blocked' && props.event?.phase === 'decide',
+)
+
+const confidenceLabel = computed(() => {
+  const value = output.value.confidence
+  if (value == null) return null
+  return `${value} confidence`
+})
+
 watch(
   () => props.replay.isEditing.value,
   async (editing) => {
     if (editing) {
       await nextTick()
-      textarea.value?.focus()
+      textarea.value?.textareaRef?.focus()
     }
   },
 )
@@ -35,12 +43,44 @@ const { slideUp } = useMotionPresets()
 </script>
 
 <template>
-  <div class="p-4 space-y-3 text-sm">
+  <div class="p-5 space-y-3 text-sm">
     <p v-if="!event" class="text-muted">
-      Select a step in the graph to see its evidence and reasoning.
+      Click a step in the graph or pick a vendor to see its evidence and reasoning.
     </p>
 
     <template v-else>
+      <div
+        v-if="correctable"
+        data-testid="review-banner"
+        class="rounded-panel border border-error bg-red-50 dark:bg-red-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div class="space-y-0.5 min-w-0">
+          <p class="font-semibold truncate">{{ event.vendorId }}</p>
+          <p class="text-xs text-muted">
+            <span class="font-medium text-default">{{ output.recommendation }}</span>
+            <template v-if="confidenceLabel">
+              ·
+              <UiStatusBadge
+                data-testid="confidence-badge"
+                variant="plain"
+                :label="confidenceLabel"
+                status="blocked"
+              />
+            </template>
+          </p>
+        </div>
+        <UButton
+          v-if="!replay.isEditing.value"
+          data-testid="start-correction"
+          icon="i-lucide-pencil"
+          size="sm"
+          class="shrink-0"
+          @click="startEditing"
+        >
+          Correct this decision
+        </UButton>
+      </div>
+
       <div
         v-motion
         :key="event.id"
@@ -69,11 +109,16 @@ const { slideUp } = useMotionPresets()
         />
 
         <div v-if="output.recommendation" class="space-y-1">
-          <div class="flex gap-2 items-baseline">
+          <div class="flex flex-wrap gap-2 items-baseline">
             <span class="font-semibold">{{ output.recommendation }}</span>
-            <span v-if="output.confidence" class="text-xs text-muted">
-              {{ output.confidence }} confidence
-            </span>
+            <UiStatusBadge
+              v-if="confidenceLabel && !correctable"
+              data-testid="confidence-badge"
+              variant="plain"
+              :label="confidenceLabel"
+              :status="event.status === 'blocked' ? 'blocked' : 'done'"
+              :tone="event.status === 'blocked' ? undefined : 'text-muted'"
+            />
           </div>
           <p>{{ output.reasoning }}</p>
         </div>
@@ -82,95 +127,73 @@ const { slideUp } = useMotionPresets()
           <p>{{ output.summary }}</p>
         </div>
 
-        <details v-if="event.input">
+        <details v-if="event.input" :open="evidenceOpen">
           <summary class="cursor-pointer text-xs text-muted">Evidence</summary>
           <pre class="text-xs whitespace-pre-wrap mt-2">{{ event.input }}</pre>
         </details>
 
-        <!-- Correction -->
-        <div v-if="correctable" class="border-t pt-3 space-y-2">
-          <!--
-            No `mode="out-in"`: it delays mounting the entering node until
-            the leaving one finishes, which raced the focus-management watch
-            below (nextTick resolved before the textarea existed in the DOM,
-            silently dropping focus in vendor-audit.spec.ts). Default mode
-            mounts both immediately, so the crossfade is visual-only.
-          -->
-          <Transition name="fade">
-            <UButton
-              v-if="!replay.isEditing.value"
-              key="start"
-              data-testid="start-correction"
-              size="sm"
-              @click="startEditing"
-            >
-              Correct this decision
-            </UButton>
+        <div v-if="correctable && replay.isEditing.value" class="border-t pt-3 space-y-2">
+          <div class="space-y-2">
+            <label class="block">
+              <span class="text-xs font-medium">Why is the agent wrong?</span>
+              <UTextarea
+                ref="textarea"
+                :rows="4"
+                class="mt-1 w-full"
+                :model-value="replay.context.value.reasoning"
+                :disabled="replay.isSubmitting.value"
+                @update:model-value="replay.change($event)"
+              />
+            </label>
 
-            <div v-else key="form" class="space-y-2">
-              <label class="block">
-                <span class="text-xs font-medium">Why is the agent wrong?</span>
-                <textarea
-                  ref="textarea"
-                  rows="4"
-                  class="mt-1 w-full border rounded p-2 text-sm"
-                  :value="replay.context.value.reasoning"
-                  :disabled="replay.isSubmitting.value"
-                  @input="replay.change(($event.target as HTMLTextAreaElement).value)"
-                />
-              </label>
-
-              <div class="flex gap-2">
-                <UButton
-                  size="sm"
-                  :loading="replay.isSubmitting.value"
-                  :disabled="!replay.context.value.reasoning.trim()"
-                  @click="replay.submit()"
-                >
-                  Correct and replay
-                </UButton>
-                <UButton
-                  size="sm"
-                  variant="ghost"
-                  :disabled="replay.isSubmitting.value"
-                  @click="replay.cancel()"
-                >
-                  Cancel
-                </UButton>
-              </div>
+            <div class="flex gap-2">
+              <UButton
+                size="sm"
+                icon="i-lucide-check"
+                :loading="replay.isSubmitting.value"
+                :disabled="!replay.context.value.reasoning.trim()"
+                @click="replay.submit()"
+              >
+                Correct and replay
+              </UButton>
+              <UButton
+                size="sm"
+                variant="ghost"
+                icon="i-lucide-x"
+                :disabled="replay.isSubmitting.value"
+                @click="replay.cancel()"
+              >
+                Cancel
+              </UButton>
             </div>
-          </Transition>
-
-          <!--
-            `solid`, not `subtle`: axe-core measured subtle's error-on-tint
-            title text at 3.3:1, short of the 4.5:1 AA floor. Solid's white-on-
-            color text doesn't depend on a tint ratio holding up, and a failed
-            correction is exactly the moment that deserves the stronger signal.
-          -->
-          <Transition name="fade">
-            <UAlert
-              v-if="replay.failure.value"
-              color="error"
-              variant="solid"
-              :title="replay.failure.value.message"
-            >
-              <template #description>
-                <div class="flex gap-2 mt-2">
-                  <UButton
-                    v-if="replay.canRetry.value"
-                    size="xs"
-                    @click="replay.retry()"
-                  >
-                    Try again
-                  </UButton>
-                  <UButton size="xs" variant="ghost" @click="replay.dismiss()">
-                    Dismiss
-                  </UButton>
-                </div>
-              </template>
-            </UAlert>
-          </Transition>
+          </div>
         </div>
+
+        <UAlert
+          v-if="replay.failure.value"
+          v-motion
+          :initial="slideUp.initial"
+          :enter="slideUp.enter"
+          color="error"
+          variant="solid"
+          :title="replay.failure.value.message"
+        >
+          <template #description>
+            <div class="flex gap-2 mt-2">
+              <UButton
+                v-if="replay.canRetry.value"
+                size="xs"
+                icon="i-lucide-refresh-cw"
+                @click="replay.retry()"
+              >
+                Try again
+              </UButton>
+              <UButton size="xs" variant="ghost" icon="i-lucide-x" @click="replay.dismiss()">
+                Dismiss
+              </UButton>
+            </div>
+          </template>
+        </UAlert>
       </div>
     </template>
   </div>

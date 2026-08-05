@@ -20,6 +20,7 @@ Scope (in/out), functional and non-functional requirements: [`02-requirements.md
 | State | XState statechart + composables |
 | Graph UI | Vue Flow (`@vue-flow/core`) |
 | Motion | `@vueuse/motion` (transform-only presets — no `opacity`, keeps AA contrast verified at every frame) |
+| Theme | Nuxt UI `app.config.ts` (`ui.colors.primary: cobalt`, custom scale in `main.css`; `neutral: zinc`), `@nuxt/fonts` (Geist + Geist Mono), `@iconify-json/lucide` icons, hairline borders over shadows, two-tier radius (6px controls / 14px panels), status shape-encoded via `StatusShape.vue` |
 | DB | Postgres (Neon), Drizzle for schema + migrations |
 | LLM | None in MVP — fixture-authored reasoning (stretch goal) |
 | Deploy | Vercel (Node runtime, not edge) + Neon |

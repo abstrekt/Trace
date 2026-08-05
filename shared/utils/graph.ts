@@ -9,7 +9,7 @@ import { activePath } from './events'
  */
 
 export const COLUMN_WIDTH = 220
-export const ROW_HEIGHT = 150
+export const ROW_HEIGHT = 170
 /** Vertical offset per superseded generation, stacked above the live row. */
 export const GENERATION_OFFSET = 78
 

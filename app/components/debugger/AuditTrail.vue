@@ -1,11 +1,48 @@
 <script setup lang="ts">
 import type { TraceEvent } from '~~/shared/types/events'
 
-const props = defineProps<{ events: TraceEvent[]; selectedId: string | null }>()
+const props = defineProps<{
+  events: TraceEvent[]
+  selectedId: string | null
+  /** When set, filter audit to this vendor unless the user opts into "All". */
+  vendorFilter?: string | null
+}>()
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
 
-/** Chronological, superseded entries included and marked — FR9–FR11. */
+const showAll = ref(false)
+const listRef = ref<HTMLDivElement | null>(null)
+
 const entries = computed(() => auditTrail(props.events))
+
+const activeFilter = computed(() => (showAll.value ? null : props.vendorFilter ?? null))
+
+const visibleEntries = computed(() => {
+  if (!activeFilter.value) return entries.value
+  return entries.value.filter((e) => e.vendorId === activeFilter.value)
+})
+
+const vendorIds = computed(() => [...new Set(props.events.map((e) => e.vendorId))])
+
+watch(
+  () => props.vendorFilter,
+  () => {
+    showAll.value = false
+  },
+)
+
+watch(
+  () => props.selectedId,
+  async (id) => {
+    if (!id) return
+    await nextTick()
+    const button = listRef.value?.querySelector<HTMLButtonElement>(`[data-event-id="${id}"]`)
+    button?.scrollIntoView({ block: 'nearest' })
+  },
+)
+
+function actorIcon(actor: TraceEvent['actor']) {
+  return actor === 'human' ? 'i-lucide-user' : 'i-lucide-bot'
+}
 
 function shortId(id: string | null) {
   return id ? id.slice(0, 8) : '—'
@@ -13,46 +50,70 @@ function shortId(id: string | null) {
 </script>
 
 <template>
-  <div class="p-4 text-sm">
+  <div class="p-5 text-sm">
     <h2 class="font-semibold mb-1">Audit trail</h2>
     <p data-testid="audit-summary" class="text-xs text-muted mb-3">
       {{ entries.length }} events ·
       {{ entries.filter((e) => e.supersededBy).length }} superseded
     </p>
 
-    <TransitionGroup tag="ol" name="audit-item" class="space-y-1.5">
-      <li v-for="entry in entries" :key="entry.id">
-        <button
-          type="button"
-          class="w-full text-left rounded border px-2 py-1.5 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :class="[
-            entry.supersededBy ? 'border-dashed bg-muted' : 'border-default',
-            entry.id === selectedId ? 'ring-2 ring-primary' : '',
-          ]"
-          @click="emit('select', entry)"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="font-medium capitalize">{{ entry.phase }}</span>
-            <span
-              class="text-[10px] uppercase font-semibold shrink-0"
-              :class="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
-            >
-              {{ entry.actor }}
-            </span>
-          </div>
+    <div v-if="vendorIds.length > 1" class="mb-3 flex flex-wrap items-center gap-2">
+      <label class="sr-only" for="audit-vendor-filter">Filter by vendor</label>
+      <USelect
+        id="audit-vendor-filter"
+        data-testid="audit-vendor-filter"
+        :model-value="showAll ? '__all__' : (activeFilter ?? '__all__')"
+        :items="[
+          { label: 'All vendors', value: '__all__' },
+          ...vendorIds.map((id) => ({ label: id, value: id })),
+        ]"
+        size="xs"
+        class="min-w-0 flex-1"
+        @update:model-value="
+          (v) => {
+            showAll = v === '__all__'
+          }
+        "
+      />
+    </div>
 
-          <div class="text-xs text-muted font-mono truncate">
-            {{ entry.vendorId }} · seq {{ entry.sequence }}
-          </div>
+    <div ref="listRef">
+      <TransitionGroup tag="ol" name="audit-item" class="space-y-1.5">
+        <li v-for="entry in visibleEntries" :key="entry.id">
+          <button
+            type="button"
+            :data-event-id="entry.id"
+            class="w-full text-left rounded border px-2 py-1.5 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :class="[
+              entry.supersededBy ? 'border-dashed bg-muted' : 'border-default',
+              entry.id === selectedId ? 'ring-2 ring-primary' : '',
+            ]"
+            @click="emit('select', entry)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium capitalize">{{ entry.phase }}</span>
+              <UiStatusBadge
+                variant="plain"
+                class="shrink-0"
+                :label="entry.actor"
+                :icon="actorIcon(entry.actor)"
+                :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
+              />
+            </div>
 
-          <div v-if="entry.supersededBy" class="text-[11px] text-error">
-            superseded by {{ shortId(entry.supersededBy) }}
-          </div>
-          <div v-else-if="entry.forkedFrom" class="text-[11px] text-primary">
-            corrects {{ shortId(entry.forkedFrom) }}
-          </div>
-        </button>
-      </li>
-    </TransitionGroup>
+            <div class="text-xs text-muted font-mono truncate">
+              {{ entry.vendorId }} · seq {{ entry.sequence }}
+            </div>
+
+            <div v-if="entry.supersededBy" class="text-[11px] text-error">
+              superseded by {{ shortId(entry.supersededBy) }}
+            </div>
+            <div v-else-if="entry.forkedFrom" class="text-[11px] text-primary">
+              corrects {{ shortId(entry.forkedFrom) }}
+            </div>
+          </button>
+        </li>
+      </TransitionGroup>
+    </div>
   </div>
 </template>

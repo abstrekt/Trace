@@ -72,12 +72,14 @@ describe('deriveSessionStatus', () => {
 })
 
 describe('vendorProgress', () => {
-  it('reports per-vendor status and step count', () => {
+  it('reports per-vendor status, step count, and phase statuses', () => {
     const progress = vendorProgress([...complete('v1'), ...blockedAtDecide('v2')])
 
     expect(progress).toHaveLength(2)
     expect(progress[0]).toMatchObject({ vendorId: 'v1', status: 'done', phases: 4 })
+    expect(progress[0]!.phaseStatuses).toEqual(['done', 'done', 'done', 'done'])
     expect(progress[1]).toMatchObject({ vendorId: 'v2', status: 'blocked', phases: 2 })
+    expect(progress[1]!.phaseStatuses).toEqual(['done', 'blocked', 'pending', 'pending'])
   })
 
   it('surfaces each vendor’s decision for linking', () => {
