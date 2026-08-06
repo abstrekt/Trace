@@ -1,4 +1,4 @@
-import type { TraceEvent } from '../types/events'
+import type { EventPhase, TraceEvent } from '../types/events'
 import { activePath } from './events'
 
 /**
@@ -25,12 +25,34 @@ export interface GraphNode {
   }
 }
 
+/**
+ * A phase the chain hasn't reached yet, drawn dimmed in its column.
+ *
+ * Without these, a run that stopped at its review gate renders as two cards
+ * and two empty columns — indistinguishable from a graph that failed to load.
+ * The placeholder says "not yet run", which is the whole point of a gate.
+ */
+export interface PendingNode {
+  id: string
+  type: 'pending'
+  position: { x: number; y: number }
+  data: {
+    vendorId: string
+    phase: EventPhase
+    /** True when the chain is parked at a review gate rather than mid-flight. */
+    gated: boolean
+  }
+}
+
 export interface GraphEdge {
   id: string
   source: string
   target: string
-  /** `flow` follows execution; `supersedes` links an old event to its replacement. */
-  kind: 'flow' | 'supersedes'
+  /**
+   * `flow` follows execution; `supersedes` links an old event to its
+   * replacement; `pending` leads into a phase that hasn't run.
+   */
+  kind: 'flow' | 'supersedes' | 'pending'
   animated?: boolean
 }
 
@@ -41,9 +63,14 @@ export interface BuildGraphOptions {
 
 export interface Graph {
   nodes: GraphNode[]
+  /** Placeholders for phases the chain hasn't reached — never selectable. */
+  pendingNodes: PendingNode[]
   edges: GraphEdge[]
   vendorIds: string[]
 }
+
+/** Column order of the Perceive → Decide → Act → Observe cycle. */
+export const PHASE_SEQUENCE: EventPhase[] = ['perceive', 'decide', 'act', 'observe']
 
 export function buildGraph(
   events: TraceEvent[],
@@ -51,6 +78,7 @@ export function buildGraph(
 ): Graph {
   const vendorIds = [...new Set(events.map((e) => e.vendorId))]
   const nodes: GraphNode[] = []
+  const pendingNodes: PendingNode[] = []
   const edges: GraphEdge[] = []
 
   vendorIds.forEach((vendorId, row) => {
@@ -74,6 +102,30 @@ export function buildGraph(
         target: live[i]!.id,
         kind: 'flow',
       })
+    }
+
+    // Phases the chain never reached, drawn dimmed so a gate reads as a
+    // stopping point rather than a graph that failed to load.
+    const last = live[live.length - 1]
+    if (last) {
+      let previousId = last.id
+
+      for (const phase of PHASE_SEQUENCE.slice(last.sequence)) {
+        const id = `pending-${vendorId}-${phase}`
+        pendingNodes.push({
+          id,
+          type: 'pending',
+          position: { x: PHASE_SEQUENCE.indexOf(phase) * COLUMN_WIDTH, y },
+          data: { vendorId, phase, gated: last.status === 'blocked' },
+        })
+        edges.push({
+          id: `pending-${previousId}-${id}`,
+          source: previousId,
+          target: id,
+          kind: 'pending',
+        })
+        previousId = id
+      }
     }
 
     if (!showHistory) return
@@ -113,5 +165,5 @@ export function buildGraph(
     }
   })
 
-  return { nodes, edges, vendorIds }
+  return { nodes, pendingNodes, edges, vendorIds }
 }

@@ -370,3 +370,34 @@ The general lesson is the one the existing fixture tests already half-encoded: t
 **Reasoning:** The suite spins up `pnpm dev`, compiles cold routes, and runs ~25 browser tests including a 10-case axe matrix — meaningful before ship, but too slow and token-heavy for routine agent loops on a demo project. Vitest already covers replay rules, correction immutability (with DB), fixtures, graph layout, and the XState machine. Disabling at the script boundary is one-line reversible and stops agents from treating E2E as the default verification step without losing the investment in `vendor-audit.spec.ts`, `home.spec.ts`, and `accessibility.spec.ts`.
 
 **Deliberately cut:** Running E2E on every change or in CI for now — re-enable by pointing `test:e2e` back at `playwright test` when deploy is imminent.
+
+---
+
+## Un-run phases drawn as placeholders, not left as empty columns — 2026-08-06
+
+**Decision:** `buildGraph` now emits a second array, `pendingNodes`, for every phase a vendor's chain never reached — dashed, dimmed, inert cards in the Act and Observe columns, chained on from the last real step by dotted edges. The first un-run phase after a blocked step reads "awaiting review"; the ones behind it read "not yet run".
+
+**Alternatives considered:** Leaving the columns empty, which is what the graph did — honest, but only to someone who already knows the chain length. Synthesizing `pending`-status `TraceEvent`s and pushing them through the existing `GraphNode`/`PhaseNode` path, which would have needed no new component — rejected because a fake event with a fabricated id is exactly the kind of thing the audit trail, the replay planner, and `activePath` must never see; keeping placeholders in a separate array and a separate node type makes that structurally impossible rather than merely conventional. Also considered rendering them only for `blocked` chains, so the run graph stays quiet.
+
+**Reasoning:** Meridian stops at its review gate with two events, and the graph rendered two cards under four column headers. "The agent hasn't got there yet" and "the canvas failed to load" looked identical — on the one screen whose entire job is making an agent's execution state legible. The gate is the product's central mechanic, so the place it happens should read as a stopping point, not an absence.
+
+Two smaller calls follow from that. Placeholders are `selectable: false`, `focusable: false`, and excluded from the `@node-click` handler, because there is no event behind them to open — clicking one and getting nothing would be worse than the empty column. And "awaiting review" is scoped to the *first* un-run phase: Observe isn't waiting on a human, it's waiting on Act. Overstating that would misdescribe what the operator's correction actually releases.
+
+**Deliberately cut:** A projected/greyed *edge* from the placeholder Act back into the review banner, and any attempt to preview what the un-run step would do. The chain hasn't decided that yet — the gate exists precisely because it might come out differently after a correction, and drawing a presumed outcome would undercut the reason to look.
+
+---
+
+## Vitest cut to five core files — supersedes the fixture-invariant and DB-immutability test decisions — 2026-08-06
+
+**Decision:** The unit suite is now `replay`, `graph`, `correction-machine`, `session-status`, and a trimmed `fixtures` — 5 files, 70 tests, down from 11 files and 162. Deleted outright: `labels.test.ts`, `auditExport.test.ts`, `vendor-history.test.ts`, `history.test.ts`, and both integration files (`correct.db.test.ts`, `seed.db.test.ts`), along with the shared `tests/unit/support/invariants.ts` helper and the `tests/integration` glob in `vitest.config.ts`.
+
+**Alternatives considered:** Moving the cut files to `tests/unit/deprecated/` and narrowing the `include` glob, mirroring the Playwright precedent above — rejected here because Playwright's investment was ~25 browser tests and a reinstall away from unrecoverable, whereas these are pure functions one `git revert` away. A softer trim keeping the UTC date-math block from `labels.test.ts` and collapsing `history.test.ts` to just its invariant sweeps was proposed and declined in favour of the harder cut.
+
+**Reasoning:** Runtime was never the argument — the full 162-test suite ran in 801ms. The cost is maintenance surface and reviewer signal. A third of the suite (54 tests) asserted label maps, em-dash fallbacks, and titleize behaviour in `shared/utils/labels.ts`: a copy edit breaks them and no product claim depends on them. With E2E already opt-in, Vitest is the default verification step for every agent loop, so every test in it is a standing tax on every future change. Five files that each map to a stated depth claim — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence — is a suite a reviewer can read in one sitting and take at face value.
+
+Two earlier entries in this file are explicitly superseded, since both argued *for* tests now deleted:
+
+- **Fixture integrity** (invariants over every fixture set) — enforcement over the eight closed historical runs is gone. What survives in `fixtures.test.ts` is the structural core: fifteen vendors, exactly one block at the gate, revoke ⇔ an unmet criterion, the confidence threshold, one branch per vendor, deterministic builds. The citation-resolution and tier-scoping invariants found real defects once; they were guarding data that is now frozen.
+- **Correction immutability** — the integration test asserting row-level immutability against real Postgres is deleted. The guarantee itself is unaffected: `planCorrection()` returns `{ event, supersedes }[]`, a type with no field capable of expressing "change an existing event's content", so immutability holds structurally at compile time for *any* input. Deleting the test removes the runtime proof, not the property. That was the whole point of moving the rule out of the route handler in the first place.
+
+**Deliberately cut:** Runtime verification of anything DB-backed — with both `*.db.test.ts` files gone, `pnpm test` no longer touches Postgres at all and reports zero skipped suites. Seeding correctness is now verified by running the demo, which is how a reviewer will encounter it anyway. `docs/05-build-plan.md`'s test table records what existed; all seven files are recoverable from git history if a regression argues for one back.

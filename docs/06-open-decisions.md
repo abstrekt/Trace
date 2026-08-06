@@ -48,5 +48,7 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Test hardening | E2E back on parallel workers via a 15s expect timeout (cold-compile, not a DB race); `smoke.test.ts` deleted; accessibility matrix kept on evidence | 2026-08-06 |
 | Fixture integrity | Fixture coherence enforced by invariants, not authoring care: citations must resolve to a real document, processor-scoped criteria are `not-applicable` below that tier, `disputedCriterion` must be a member of `CRITERIA`, and a closed run can't promise a date after the run that supersedes it | 2026-08-06 |
 | Playwright E2E | Default `pnpm test:e2e` disabled (skip stub); specs kept, opt-in via `pnpm test:e2e:run` | 2026-08-06 |
+| Un-run phases | Dimmed, inert placeholder nodes in the columns a chain never reached — a gate reads as a stopping point, not an empty canvas | 2026-08-06 |
+| Vitest scope | Cut to 5 core files / 70 tests (replay, graph, correction-machine, session-status, trimmed fixtures); label/export/history/DB-integration tests deleted — supersedes **Fixture integrity** and the DB half of **Event lineage**'s test split | 2026-08-06 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

@@ -54,15 +54,73 @@ describe('buildGraph — layout', () => {
 
   it('connects consecutive steps along the live path', () => {
     const { edges } = buildGraph(chain('v1'))
-    expect(edges).toHaveLength(1)
-    expect(edges[0]).toMatchObject({ source: 'v1-p', target: 'v1-d', kind: 'flow' })
+    const flow = edges.filter((e) => e.kind === 'flow')
+    expect(flow).toHaveLength(1)
+    expect(flow[0]).toMatchObject({ source: 'v1-p', target: 'v1-d', kind: 'flow' })
   })
 
   it('does not connect across vendors', () => {
     const { edges } = buildGraph([...chain('v1'), ...chain('v2')])
+    // Every id — event or placeholder — carries its vendor, so a stray
+    // cross-vendor edge shows up as a prefix mismatch.
+    const vendorOf = (id: string) => id.match(/v\d/)![0]
+
     for (const edge of edges) {
-      expect(edge.source.slice(0, 2)).toBe(edge.target.slice(0, 2))
+      expect(vendorOf(edge.source)).toBe(vendorOf(edge.target))
     }
+  })
+})
+
+describe('buildGraph — un-run phases', () => {
+  it('places a dimmed placeholder in every phase the chain never reached', () => {
+    const { pendingNodes } = buildGraph(chain('v1'))
+
+    expect(pendingNodes.map((n) => n.data.phase)).toEqual(['act', 'observe'])
+    expect(pendingNodes.map((n) => n.position.x)).toEqual([2 * COLUMN_WIDTH, 3 * COLUMN_WIDTH])
+    expect(pendingNodes.every((n) => n.data.vendorId === 'v1')).toBe(true)
+  })
+
+  it('adds none for a chain that ran to completion', () => {
+    const full = [
+      ...chain('v1'),
+      evt({ id: 'v1-a', phase: 'act', sequence: 3 }),
+      evt({ id: 'v1-o', phase: 'observe', sequence: 4 }),
+    ]
+
+    expect(buildGraph(full).pendingNodes).toEqual([])
+  })
+
+  it('chains placeholders on from the last step that ran', () => {
+    const { edges } = buildGraph(chain('v1'))
+    const pending = edges.filter((e) => e.kind === 'pending')
+
+    expect(pending.map((e) => [e.source, e.target])).toEqual([
+      ['v1-d', 'pending-v1-act'],
+      ['pending-v1-act', 'pending-v1-observe'],
+    ])
+  })
+
+  it('marks placeholders gated when the chain stopped at a review gate', () => {
+    const blocked = [
+      evt({ id: 'v1-p', phase: 'perceive', sequence: 1 }),
+      evt({ id: 'v1-d', phase: 'decide', sequence: 2, status: 'blocked' }),
+    ]
+
+    expect(buildGraph(blocked).pendingNodes.every((n) => n.data.gated)).toBe(true)
+    // Still mid-flight, not waiting on a human.
+    expect(buildGraph(chain('v1')).pendingNodes.every((n) => n.data.gated)).toBe(false)
+  })
+
+  it('keeps placeholders on their vendor’s own row', () => {
+    const { pendingNodes } = buildGraph([...chain('v1'), ...chain('v2')])
+
+    expect(pendingNodes.filter((n) => n.data.vendorId === 'v1').every((n) => n.position.y === 0))
+      .toBe(true)
+    expect(
+      pendingNodes
+        .filter((n) => n.data.vendorId === 'v2')
+        .every((n) => n.position.y === ROW_HEIGHT),
+    ).toBe(true)
   })
 })
 

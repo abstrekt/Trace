@@ -3,12 +3,14 @@ import { Background } from '@vue-flow/background'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import type { EventPhase } from '~~/shared/types/events'
 import type { TraceEvent } from '~~/shared/types/events'
-import type { GraphEdge, GraphNode } from '~~/shared/utils/graph'
+import type { GraphEdge, GraphNode, PendingNode } from '~~/shared/utils/graph'
 import { COLUMN_WIDTH, ROW_HEIGHT } from '~~/shared/utils/graph'
 
 const props = withDefaults(
   defineProps<{
     nodes: GraphNode[]
+    /** Placeholders for un-run phases. Rendered, but never selectable. */
+    pendingNodes?: PendingNode[]
     edges: GraphEdge[]
     vendorIds: string[]
     selectedId: string | null
@@ -22,7 +24,7 @@ const props = withDefaults(
      */
     fitView?: boolean
   }>(),
-  { fitView: true },
+  { fitView: true, pendingNodes: () => [] },
 )
 
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
@@ -36,15 +38,23 @@ const PHASE_HEADERS: { phase: EventPhase; label: string }[] = [
   { phase: 'observe', label: 'Observe' },
 ]
 
-const flowNodes = computed(() =>
-  props.nodes.map((n) => ({
+const flowNodes = computed(() => [
+  ...props.nodes.map((n) => ({
     id: n.id,
     type: 'phase',
     position: n.position,
     data: n.data,
     selectable: true,
   })),
-)
+  ...props.pendingNodes.map((n) => ({
+    id: n.id,
+    type: 'pending',
+    position: n.position,
+    data: n.data,
+    selectable: false,
+    focusable: false,
+  })),
+])
 
 /** Animate flow edges only when the target step is actively running. */
 const flowEdges = computed(() => {
@@ -63,9 +73,11 @@ const flowEdges = computed(() => {
       style:
         e.kind === 'supersedes'
           ? { strokeDasharray: '4 4', stroke: 'var(--ui-text-dimmed)' }
-          : animated
-            ? { strokeDasharray: '6 3', animationDuration: '2.5s' }
-            : { stroke: 'var(--ui-border)' },
+          : e.kind === 'pending'
+            ? { strokeDasharray: '2 4', stroke: 'var(--ui-border)', opacity: 0.6 }
+            : animated
+              ? { strokeDasharray: '6 3', animationDuration: '2.5s' }
+              : { stroke: 'var(--ui-border)' },
     }
   })
 })
@@ -73,6 +85,13 @@ const flowEdges = computed(() => {
 /** Keyboard path to every node — the canvas itself isn't tab-navigable. */
 const orderedNodes = computed(() =>
   [...props.nodes].sort(
+    (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
+  ),
+)
+
+/** Un-run phases, listed after the steps that did run, in the same order. */
+const orderedPending = computed(() =>
+  [...props.pendingNodes].sort(
     (a, b) => a.position.y - b.position.y || a.position.x - b.position.x,
   ),
 )
@@ -112,7 +131,7 @@ function vendorLabelStyle(row: number) {
         :max-zoom="1.5"
         :fit-view-on-init="fitView"
         class="h-full"
-        @node-click="({ node }) => emit('select', node.data.event)"
+        @node-click="({ node }) => node.data.event && emit('select', node.data.event)"
       >
         <Background :gap="20" />
         <DebuggerGraphFocus v-if="focusNodeId" :node-id="focusNodeId" />
@@ -123,6 +142,10 @@ function vendorLabelStyle(row: number) {
             :selected="nodeProps.id === selectedId"
           />
         </template>
+
+        <template #node-pending="nodeProps">
+          <DebuggerPendingPhaseNode :data="nodeProps.data" />
+        </template>
       </VueFlow>
 
       <template #fallback>
@@ -131,6 +154,9 @@ function vendorLabelStyle(row: number) {
             {{ n.data.event.vendorId }} · {{ n.data.event.phase }} —
             {{ n.data.event.status }}
             <span v-if="n.data.superseded">(superseded)</span>
+          </li>
+          <li v-for="n in orderedPending" :key="n.id" class="text-muted">
+            {{ n.data.vendorId }} · {{ n.data.phase }} — not yet run
           </li>
         </ul>
       </template>
@@ -171,7 +197,8 @@ function vendorLabelStyle(row: number) {
       href="#node-detail"
       class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-primary focus:px-3 focus:py-1.5 focus:text-sm focus:text-inverted"
     >
-      Skip the {{ orderedNodes.length }}-step graph list, go to selected step detail
+      Skip the {{ orderedNodes.length + orderedPending.length }}-step graph list, go to
+      selected step detail
     </a>
 
     <div class="sr-only">
@@ -183,6 +210,10 @@ function vendorLabelStyle(row: number) {
             {{ n.data.event.status }}
             <template v-if="n.data.superseded">, superseded</template>
           </button>
+        </li>
+        <!-- No button: there's no event behind an un-run phase to open. -->
+        <li v-for="n in orderedPending" :key="n.id">
+          {{ n.data.vendorId }}, {{ n.data.phase }}, not yet run
         </li>
       </ul>
     </div>

@@ -11,7 +11,7 @@ const vendorEvents = computed(() => events.value.filter((e) => e.vendorId === ve
 
 const vendor = vendorById(vendorId)
 
-const { nodes, edges, vendorIds, showHistory } = useExecutionGraph(vendorEvents)
+const { nodes, pendingNodes, edges, vendorIds, showHistory } = useExecutionGraph(vendorEvents)
 const replay = useReplay(sessionId, refresh)
 const { nodeTone } = useStatusTone()
 
@@ -123,6 +123,7 @@ const vendorStatus = computed(() => {
           >
             <DebuggerExecutionGraph
               :nodes="nodes"
+              :pending-nodes="pendingNodes"
               :edges="edges"
               :vendor-ids="vendorIds"
               :selected-id="selected?.id ?? defaultEvent?.id ?? null"

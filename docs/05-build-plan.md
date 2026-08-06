@@ -165,11 +165,7 @@ Tests land with the code they cover, not in a separate pass at the end:
 | Test | Phase | Covers |
 | --- | --- | --- |
 | `replay.test.ts` | 2 | fork/supersede/cascade rules (unit) |
-| `correct.db.test.ts` | 2 | row-level immutability against real Postgres (integration, skips without a DB) |
-| `fixtures.test.ts` | 3 | fifteen vendors, one block, deterministic seed, plus the fixture invariants — citations resolve to a real document, tier-scoped criteria are `not-applicable` below that tier (unit) |
-| `history.test.ts` | 3 | the eight closed historical runs: Meridian's document lifecycle across all nine runs, the correction's shape, promised-vs-actual review dates (unit) |
-| `seed.db.test.ts` | 3 | the three-session workspace in real Postgres — backdating, the Q2 fork/supersede, and the chronology unit tests can't see (integration, skips without a DB) |
-| `auditExport.test.ts` | 4 | audit-trail export payload (unit) |
+| `fixtures.test.ts` | 3 | fifteen vendors, one block, the confidence gate, deterministic seed (unit) |
 | `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |
 | `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
 | `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |

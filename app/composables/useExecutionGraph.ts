@@ -15,6 +15,7 @@ export function useExecutionGraph(events: Ref<TraceEvent[]>) {
   )
 
   const nodes = computed(() => graph.value.nodes)
+  const pendingNodes = computed(() => graph.value.pendingNodes)
   const edges = computed(() => graph.value.edges)
   const vendorIds = computed(() => graph.value.vendorIds)
 
@@ -22,5 +23,5 @@ export function useExecutionGraph(events: Ref<TraceEvent[]>) {
     () => events.value.filter((e) => e.supersededBy !== null).length,
   )
 
-  return { nodes, edges, vendorIds, showHistory, supersededCount }
+  return { nodes, pendingNodes, edges, vendorIds, showHistory, supersededCount }
 }

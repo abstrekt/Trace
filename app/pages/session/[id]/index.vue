@@ -17,7 +17,7 @@ const visibleEvents = computed(() => {
   return events.value.filter((e) => blockedVendorIds.has(e.vendorId))
 })
 
-const { nodes, edges, vendorIds, showHistory, supersededCount } =
+const { nodes, pendingNodes, edges, vendorIds, showHistory, supersededCount } =
   useExecutionGraph(visibleEvents)
 const replay = useReplay(sessionId, refresh)
 const { taskOpen, auditOpen, toggleTask, toggleAudit, gridClass } = usePanelCollapse()
@@ -197,6 +197,7 @@ const correctionAnnouncement = computed(() =>
           <div class="flex-1 min-h-0 rounded-panel border border-default bg-default overflow-hidden">
             <DebuggerExecutionGraph
               :nodes="nodes"
+              :pending-nodes="pendingNodes"
               :edges="edges"
               :vendor-ids="vendorIds"
               :selected-id="effectiveSelectedId"
