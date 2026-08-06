@@ -1,0 +1,49 @@
+<script setup lang="ts">
+/**
+ * Who is running this audit, and how far along it is.
+ *
+ * The table used to carry an "Agent" column repeating the same name on every
+ * row — one fact, restated five times, taking width the vendor summary needed.
+ * It's a property of the run, so it's stated once, here.
+ */
+defineProps<{
+  vendorCount: number
+  attentionCount: number
+  lastRunAt?: string | Date
+}>()
+</script>
+
+<template>
+  <section class="rounded-panel border border-default bg-default p-4 space-y-3">
+    <div class="space-y-1">
+      <h2 class="text-base font-semibold">Vendor Access Audit</h2>
+      <p class="flex items-center gap-1.5 text-xs text-muted">
+        <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ AGENT_NAME }}
+      </p>
+    </div>
+
+    <p class="text-sm text-muted">
+      Quarterly review of vendor compliance documentation — SOC 2, DPA, and tax filings —
+      for continued processor-tier access. The agent runs the review and pauses for you
+      when its own confidence drops.
+    </p>
+
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+      <div>
+        <dt class="text-xs text-muted">Vendors</dt>
+        <dd class="font-medium">{{ vendorCount }}</dd>
+      </div>
+      <div>
+        <dt class="text-xs text-muted">Needs attention</dt>
+        <dd class="font-medium" :class="attentionCount ? 'text-error' : ''">
+          {{ attentionCount }}
+        </dd>
+      </div>
+      <div v-if="lastRunAt" class="col-span-2">
+        <dt class="text-xs text-muted">Last run</dt>
+        <dd class="font-medium">{{ formatDay(lastRunAt) }}</dd>
+      </div>
+    </dl>
+  </section>
+</template>
