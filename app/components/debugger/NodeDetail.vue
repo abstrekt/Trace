@@ -12,8 +12,15 @@ const props = defineProps<{
 
 const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
 
-const correctable = computed(
+const needsReview = computed(
   () => props.event?.phase === 'decide' && props.event.status === 'blocked',
+)
+
+// Any decide event not already replaced by a later correction can be
+// challenged, regardless of confidence or status — the server enforces only
+// phase and not-already-superseded (see planCorrection in shared/utils/replay.ts).
+const challengeable = computed(
+  () => props.event?.phase === 'decide' && !props.event.supersededBy,
 )
 
 const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
@@ -55,7 +62,7 @@ const highlightedDoc = ref<string | null>(null)
 watch(
   () => props.event?.id,
   () => {
-    documentsOpen.value = correctable.value
+    documentsOpen.value = needsReview.value
     highlightedDoc.value = null
   },
   { immediate: true },
@@ -110,7 +117,7 @@ const { slideUp } = useMotionPresets()
 
     <template v-else>
       <div
-        v-if="correctable"
+        v-if="needsReview"
         data-testid="review-banner"
         class="rounded-panel border border-error bg-red-50 dark:bg-red-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
       >
@@ -174,13 +181,24 @@ const { slideUp } = useMotionPresets()
           <div class="flex flex-wrap gap-2 items-baseline">
             <span class="font-semibold">{{ decisionHeadline }}</span>
             <UiStatusBadge
-              v-if="confidence && !correctable"
+              v-if="confidence && !needsReview"
               data-testid="confidence-badge"
               variant="plain"
               :label="confidence"
               :status="event.status === 'blocked' ? 'blocked' : 'done'"
               :tone="event.status === 'blocked' ? undefined : 'text-muted'"
             />
+            <UButton
+              v-if="challengeable && !needsReview && !replay.isEditing.value"
+              data-testid="start-challenge"
+              variant="ghost"
+              color="neutral"
+              size="xs"
+              icon="i-lucide-pencil"
+              @click="startEditing"
+            >
+              Challenge this decision
+            </UButton>
           </div>
 
           <p>{{ output.reasoning }}</p>
@@ -300,7 +318,7 @@ const { slideUp } = useMotionPresets()
           <pre class="text-xs whitespace-pre-wrap mt-2">{{ event.input }}</pre>
         </details>
 
-        <div v-if="correctable && replay.isEditing.value" class="border-t pt-3 space-y-2">
+        <div v-if="challengeable && replay.isEditing.value" class="border-t pt-3 space-y-2">
           <div class="space-y-2">
             <label v-if="disputedCriterionOptions.length > 1" class="block">
               <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
