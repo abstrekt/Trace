@@ -49,6 +49,11 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Fixture integrity | Fixture coherence enforced by invariants, not authoring care: citations must resolve to a real document, processor-scoped criteria are `not-applicable` below that tier, `disputedCriterion` must be a member of `CRITERIA`, and a closed run can't promise a date after the run that supersedes it | 2026-08-06 |
 | Playwright E2E | Default `pnpm test:e2e` disabled (skip stub); specs kept, opt-in via `pnpm test:e2e:run` | 2026-08-06 |
 | Un-run phases | Dimmed, inert placeholder nodes in the columns a chain never reached — a gate reads as a stopping point, not an empty canvas | 2026-08-06 |
+| Attention queue | Four vendors at the gate, each for a structurally different reason (ignored mitigation / all-met-but-unsure / wrong tier classification / absent evidence); session holds `blocked` until the queue drains — reverses the earlier "exactly one vendor needs a human" invariant | 2026-08-06 |
+| Vitest scope | Cut to five core files (`replay`, `graph`, `correction-machine`, `session-status`, `fixtures`) — supersedes the fixture-invariant and DB-immutability rows above | 2026-08-06 |
+| Back navigation | Vendor view returns to the worklist at `/?vendor=<id>`; selection carried in the URL, run graph a separate action | 2026-08-06 |
+| Browser automation | `agent-browser` CLI over Bash; Chrome MCP tools only for flows needing the user's logged-in session | 2026-08-06 |
 | Vitest scope | Cut to 5 core files / 70 tests (replay, graph, correction-machine, session-status, trimmed fixtures); label/export/history/DB-integration tests deleted — supersedes **Fixture integrity** and the DB half of **Event lineage**'s test split | 2026-08-06 |
+| Navigation | Vendor debug view returns to the worklist it is entered from, with the selection carried in `?vendor=` — not `/session/:id`, and not `router.back()` | 2026-08-06 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

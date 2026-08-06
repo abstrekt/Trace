@@ -41,7 +41,7 @@ pnpm setup   # install deps + start Postgres + seed demo data
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — the homepage shows the vendor audit worklist with one blocked case ready to correct.
+Open [http://localhost:3000](http://localhost:3000) — the homepage shows the vendor audit worklist with four blocked cases ready to correct — each stopped at the review gate for a different reason.
 
 | Command | Purpose |
 |---------|---------|

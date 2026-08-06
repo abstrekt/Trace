@@ -13,9 +13,12 @@ export function useAgentSession(sessionId: string) {
   const status = computed(() => deriveSessionStatus(events.value))
   const vendors = computed(() => vendorProgress(events.value))
 
-  const blockedEvent = computed(() =>
-    activePath(events.value).find((e) => e.status === 'blocked'),
+  /** Every decision waiting on a human, in graph order. */
+  const blockedEvents = computed(() =>
+    activePath(events.value).filter((e) => e.status === 'blocked'),
   )
+  /** The head of that queue — what auto-select and the detail fallback want. */
+  const blockedEvent = computed(() => blockedEvents.value[0])
 
-  return { events, status, vendors, blockedEvent, refresh, pending, error }
+  return { events, status, vendors, blockedEvent, blockedEvents, refresh, pending, error }
 }

@@ -3,6 +3,7 @@ import { buildSessionEvents } from '../../fixtures/orchestrator'
 import type { CriterionResult } from '../../shared/types/events'
 import {
   BLOCKED_VENDOR_ID,
+  BLOCKED_VENDOR_IDS,
   continuationFor,
   REVIEW_THRESHOLD,
   vendorById,
@@ -17,22 +18,23 @@ describe('vendor fixtures', () => {
     expect(new Set(vendors.map((v) => v.id)).size).toBe(15)
   })
 
-  it('blocks exactly one vendor, and it is the declared one', () => {
+  it('blocks exactly the declared vendors', () => {
     const blocked = vendors.filter((v) =>
       v.chain.some((e) => e.phase === 'decide' && e.status === 'blocked'),
     )
 
-    expect(blocked).toHaveLength(1)
-    expect(blocked[0]!.id).toBe(BLOCKED_VENDOR_ID)
+    expect(blocked.map((v) => v.id).sort()).toEqual([...BLOCKED_VENDOR_IDS].sort())
   })
 
-  it('stops the blocked vendor at the review gate — act and observe never ran', () => {
-    const blocked = vendorById(BLOCKED_VENDOR_ID)!
-    expect(blocked.chain.map((e) => e.phase)).toEqual(['perceive', 'decide'])
+  it('stops every blocked vendor at the review gate — act and observe never ran', () => {
+    for (const id of BLOCKED_VENDOR_IDS) {
+      const blocked = vendorById(id)!
+      expect(blocked.chain.map((e) => e.phase), id).toEqual(['perceive', 'decide'])
+    }
   })
 
   it('runs every other vendor through the full loop', () => {
-    for (const vendor of vendors.filter((v) => v.id !== BLOCKED_VENDOR_ID)) {
+    for (const vendor of vendors.filter((v) => !BLOCKED_VENDOR_IDS.includes(v.id))) {
       expect(vendor.chain.map((e) => e.phase), vendor.id).toEqual([
         'perceive',
         'decide',
@@ -67,9 +69,10 @@ describe('vendor fixtures', () => {
   })
 
   it('only pauses a decision the agent was unsure about', () => {
-    // The gate engages on confidence, not on which way the decision went —
-    // which is why Orillion's correct revoke completed while Meridian's
-    // low-confidence revoke stopped.
+    // The gate engages on confidence — not on which way the decision went,
+    // and not on whether a check failed. Orillion's correct revoke completed
+    // while Meridian's low-confidence revoke stopped; Ledgerline stopped with
+    // every criterion met.
     for (const vendor of vendors) {
       const decide = vendor.chain.find((e) => e.phase === 'decide')!
       const { confidence } = decide.output as { confidence: number }
@@ -110,10 +113,9 @@ describe('buildSessionEvents', () => {
     expect(new Set(allBranches).size).toBe(vendors.length)
   })
 
-  it('seeds exactly one blocked decide across the whole session', () => {
+  it('seeds one blocked decide per declared vendor and no others', () => {
     const blocked = events.filter((e) => e.phase === 'decide' && e.status === 'blocked')
-    expect(blocked).toHaveLength(1)
-    expect(blocked[0]!.vendorId).toBe(BLOCKED_VENDOR_ID)
+    expect(blocked.map((e) => e.vendorId).sort()).toEqual([...BLOCKED_VENDOR_IDS].sort())
   })
 
   it('is deterministic — repeated builds differ only by branch id', () => {

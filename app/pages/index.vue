@@ -28,13 +28,30 @@ const {
   lastRunAt,
 } = useAuditRows(vendors)
 
+const route = useRoute()
+const router = useRouter()
+
 const selectedVendorId = ref<string | null>(null)
 const selectedVendor = computed(
   () => rows.value.find((r) => r.vendorId === selectedVendorId.value) ?? null,
 )
 
+/**
+ * The selection lives in `?vendor=`, not just in memory, so returning from a
+ * vendor's debug view reopens the row you left from. `replace`, not `push` —
+ * clicking down a list of vendors is browsing one page, not visiting six, and
+ * each one landing in history would make Back mean "the previous row I
+ * glanced at" instead of "the page before this one".
+ */
 function select(vendorId: string) {
   selectedVendorId.value = vendorId
+  router.replace({ query: { ...route.query, vendor: vendorId } })
+}
+
+function clearSelection() {
+  selectedVendorId.value = null
+  const { vendor: _vendor, ...rest } = route.query
+  router.replace({ query: rest })
 }
 
 // The filter panel never mutates what it's given — it hands back a whole new
@@ -70,12 +87,34 @@ const selectedHistory = computed(() =>
 const hydrated = ref(false)
 onMounted(() => {
   hydrated.value = true
-  // Opening on the vendor that needs a human is the whole point of the page,
-  // but only *after* hydration: a default chosen during SSR would put the
-  // server's idea of the selection into markup the client then has to agree
-  // with. Doing it here means there's one selection, made once, on the client.
-  selectedVendorId.value = rows.value.find((r) => r.status === 'blocked')?.vendorId ?? null
 })
+
+/**
+ * Opening on the vendor that needs a human is the whole point of the page,
+ * but only *after* hydration: a default chosen during SSR would put the
+ * server's idea of the selection into markup the client then has to agree
+ * with. An explicit `?vendor=` wins over that default — that's someone coming
+ * back from a vendor's debug view, and dropping them on a different row would
+ * lose the place they were keeping.
+ *
+ * Watched rather than done once in `onMounted`, because arriving here by
+ * client-side navigation mounts the page before `useAgentSession` has
+ * answered — at which point there are no rows to choose from and a
+ * mount-time pick silently resolves to nothing.
+ */
+watch(
+  [hydrated, rows],
+  () => {
+    if (!hydrated.value || selectedVendorId.value || rows.value.length === 0) return
+
+    const asked = typeof route.query.vendor === 'string' ? route.query.vendor : null
+    const requested = asked && rows.value.some((r) => r.vendorId === asked) ? asked : null
+
+    selectedVendorId.value =
+      requested ?? rows.value.find((r) => r.status === 'blocked')?.vendorId ?? null
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -170,7 +209,7 @@ onMounted(() => {
           :history="selectedHistory"
           :history-pending="historyPending"
           :session-id="sessionId"
-          @close="selectedVendorId = null"
+          @close="clearSelection"
         />
       </aside>
     </div>

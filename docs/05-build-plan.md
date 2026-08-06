@@ -104,7 +104,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** Turn one hardcoded vendor into the full deterministic demo dataset.
 
-**Build:** Fixture orchestrator. All 15 vendors. The deliberate Meridian failure. Seed script producing a session pre-parked at `blocked`.
+**Build:** Fixture orchestrator. All 15 vendors. Four deliberate failures at the review gate — Meridian, Ledgerline, Ferrous, Solstice — each a different kind. Seed script producing a session pre-parked at `blocked`.
 
 **Exit criteria:**
 - A fresh DB + seed lands the demo at the blocked state deterministically and repeatably

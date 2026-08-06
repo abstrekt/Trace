@@ -17,7 +17,17 @@ async function seedCurrentRun(tx: any): Promise<Session> {
     throw new Error('Session insert returned no row')
   }
 
-  await tx.insert(agentEvents).values(buildSessionEvents(session.id))
+  // Staggered a second apart, as the historical seed already does. All events
+  // in a run would otherwise share one `createdAt`, leaving ties for the
+  // database to break however it likes — and with several vendors stopped at
+  // the same gate, which decision the session leads with would vary run to
+  // run. Stepping through `buildSessionEvents` in order pins the whole session
+  // to the vendor register's order.
+  const events = buildSessionEvents(session.id).map((event, i) => ({
+    ...event,
+    createdAt: new Date(session.createdAt.getTime() + i * 1000),
+  }))
+  await tx.insert(agentEvents).values(events)
 
   return session as Session
 }

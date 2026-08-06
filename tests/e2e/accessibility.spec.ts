@@ -86,7 +86,10 @@ for (const mode of COLOR_MODES) {
       await page.goto(`/session/${sessionId}`)
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 
-      // Select the now-superseded original decision from the audit trail.
+      // Three vendors are still at the gate, so the session auto-selects one
+      // of those and scopes the audit trail to it. Select the corrected vendor
+      // to bring its superseded original back into the trail.
+      await page.getByTestId(`vendor-${blocked.vendorId}`).click()
       await page.getByText(/replaced by a later correction/i).first().click()
       await expect(page.getByText('Superseded', { exact: true })).toBeVisible()
 
@@ -109,8 +112,9 @@ for (const mode of COLOR_MODES) {
       await page.goto(`/session/${sessionId}`)
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
       await page.getByRole('checkbox', { name: /show superseded history/i }).check()
-      // 60 live events after the correction (56 untouched + 4 for the corrected
-      // vendor) plus the 1 superseded decision now shown.
+      // 55 live events after the correction (51 untouched + 4 for the corrected
+      // vendor), the 1 superseded decision now shown, and 6 pending
+      // placeholders for the three vendors still at the gate.
       await expect(page.locator('.vue-flow__node')).toHaveCount(61)
 
       const results = await runAxe(page)

@@ -28,28 +28,43 @@ async function openSession(page: import('@playwright/test').Page, id: string) {
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 }
 
+/** The vendor whose gated decision the session auto-selects — the first
+ *  blocked decision in vendor-register order, which is how the seed timestamps
+ *  events and therefore how the API returns them. */
+const LEAD_GATE = 'meridian-data-services'
+
 test('blocked state is legible before any interaction', async ({ page, request }) => {
   await openSession(page, await freshSession(request))
 
   // Status without clicking anything.
   await expect(page.getByTestId('session-status')).toHaveText('Needs attention')
 
-  // Blocked decision is auto-selected across panels on arrival.
+  // The head of the attention queue is auto-selected across panels on arrival:
+  // the first gated decision in register order, so the operator lands on a
+  // decision rather than an empty canvas.
   await expect(page.getByTestId('review-banner')).toBeVisible()
-  await expect(page.getByTestId('vendor-meridian-data-services').locator('..')).toHaveClass(
+  await expect(page.getByTestId(`vendor-${LEAD_GATE}`).locator('..')).toHaveClass(
     /ring-primary/,
   )
 
-  // Every vendor is represented in the task panel.
-  await expect(page.getByTestId('vendor-meridian-data-services')).toBeVisible()
+  // All four gates are in the queue, alongside the vendors that completed.
+  for (const id of [
+    'ferrous-distribution',
+    'ledgerline-analytics',
+    'meridian-data-services',
+    'solstice-crm',
+  ]) {
+    await expect(page.getByTestId(`vendor-${id}`)).toBeVisible()
+  }
   await expect(page.getByTestId('vendor-orillion-cloud')).toBeVisible()
 
   // The graph rendered client-side — a node is on the canvas, not just the
   // SSR fallback list.
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
   const nodeCount = await page.locator('.vue-flow__node').count()
-  // 14 vendors × 4 phases + the blocked vendor's 2 = 58 live events.
-  expect(nodeCount).toBe(58)
+  // 52 live events (11 vendors × 4 phases + 4 gated vendors × 2), plus the
+  // two pending placeholders each gated vendor shows for act and observe.
+  expect(nodeCount).toBe(60)
 })
 
 test('manual node selection does not recenter the graph viewport', async ({
@@ -89,8 +104,8 @@ test('correcting the agent completes the chain without a page reload', async ({
   )
   expect(sentinel).toBeTruthy()
 
-  // The blocked decision is already in the detail panel on arrival — the
-  // operator doesn't have to hunt for it.
+  // Four decisions are at the gate, and Meridian's leads the queue — already
+  // in the detail panel on arrival, so the operator doesn't have to hunt.
   await expect(page.getByText(/SOC 2 Type II expired/)).toBeVisible()
   await expect(page.getByText(/Low confidence · 61%/)).toBeVisible()
 
@@ -104,13 +119,15 @@ test('correcting the agent completes the chain without a page reload', async ({
 
   await page.getByRole('button', { name: /correct and replay/i }).click()
 
-  // The corrected chain completes: audit trail grows 58 → 61 with one superseded.
-  await expect(page.getByTestId('audit-summary')).toHaveText(/61 events · 1 superseded/, {
+  // The corrected chain completes: audit trail grows 52 → 55 with one superseded.
+  await expect(page.getByTestId('audit-summary')).toHaveText(/55 events · 1 superseded/, {
     timeout: 15_000,
   })
 
-  // Derived status flipped.
-  await expect(page.getByTestId('session-status')).toHaveText('done')
+  // Meridian is resolved, but three vendors are still at the gate — the
+  // session holds rather than flipping to done on the first correction.
+  await expect(page.getByTestId('session-status')).toHaveText('Needs attention')
+  await expect(page.getByText('12/15 vendors resolved')).toBeVisible()
 
   // And the page never reloaded.
   const after = await page.evaluate(
@@ -127,14 +144,20 @@ test('superseded history is hidden by default and revealed on demand', async ({
 
   // Correct through the API so this test focuses on the toggle.
   const { events } = await (await request.get(`/api/sessions/${sessionId}`)).json()
-  const blocked = events.find((e: { status: string }) => e.status === 'blocked')
+  // Four decisions are at the gate; correct Meridian's so the reasoning below
+  // matches the record it is overriding.
+  const blocked = events.find(
+    (e: { status: string; vendorId: string }) =>
+      e.status === 'blocked' && e.vendorId === 'meridian-data-services',
+  )
   await request.post(`/api/sessions/${sessionId}/events/${blocked.id}/correct`, {
     data: { recommendation: 'retain', reasoning: 'Attestation covers the renewal window.' },
   })
 
   await openSession(page, sessionId)
 
-  // Default: live path only — 60 live events, no superseded node on the canvas.
+  // Default: live path only — 55 live events, less the superseded decision
+  // now hidden, plus 6 pending placeholders for the three vendors still gated.
   const liveOnly = await page.locator('.vue-flow__node').count()
   expect(liveOnly).toBe(60)
 
@@ -184,7 +207,7 @@ test('the correction flow is completable with the keyboard alone', async ({
   await submit.focus()
   await page.keyboard.press('Enter')
 
-  await expect(page.getByTestId('audit-summary')).toHaveText(/61 events · 1 superseded/, {
+  await expect(page.getByTestId('audit-summary')).toHaveText(/55 events · 1 superseded/, {
     timeout: 15_000,
   })
 })
@@ -195,13 +218,14 @@ test('the needs-attention filter narrows the graph to blocked vendors', async ({
 }) => {
   await openSession(page, await freshSession(request))
 
-  expect(await page.locator('.vue-flow__node').count()).toBe(58)
+  expect(await page.locator('.vue-flow__node').count()).toBe(60)
+
+  // Four vendors at the gate: two ran phases and two pending placeholders each.
+  await page.getByTestId('attention-only-filter').click()
+  await expect(page.locator('.vue-flow__node')).toHaveCount(16)
 
   await page.getByTestId('attention-only-filter').click()
-  await expect(page.locator('.vue-flow__node')).toHaveCount(2)
-
-  await page.getByTestId('attention-only-filter').click()
-  await expect(page.locator('.vue-flow__node')).toHaveCount(58)
+  await expect(page.locator('.vue-flow__node')).toHaveCount(60)
 })
 
 test('a vendor job view scopes the graph and audit trail to one vendor', async ({
@@ -212,8 +236,9 @@ test('a vendor job view scopes the graph and audit trail to one vendor', async (
   await page.goto(`/session/${sessionId}/vendor/meridian-data-services`)
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 
-  // Just this vendor's chain — perceive + the blocked decide, not all 58.
-  expect(await page.locator('.vue-flow__node').count()).toBe(2)
+  // Just this vendor's chain — perceive + the blocked decide, plus its two
+  // pending placeholders. Not all 60.
+  expect(await page.locator('.vue-flow__node').count()).toBe(4)
   await expect(page.getByTestId('start-correction')).toBeVisible()
 })
 
@@ -223,7 +248,7 @@ test('selecting a vendor changes what the detail panel shows', async ({
 }) => {
   await openSession(page, await freshSession(request))
 
-  // Arrives showing the blocked decision.
+  // Arrives showing the blocked decision at the head of the queue.
   await expect(page.locator('h2').nth(1)).toHaveText(/decide · needs attention/i)
 
   await page.getByTestId('vendor-orillion-cloud').click()

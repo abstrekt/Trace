@@ -11,6 +11,17 @@ const vendorEvents = computed(() => events.value.filter((e) => e.vendorId === ve
 
 const vendor = vendorById(vendorId)
 
+/**
+ * Every route into this page comes from the vendor worklist — "Debug this
+ * run" in the table, the detail card, or a historical run in that card's
+ * audit history. So back goes *there*, carrying the vendor so the worklist
+ * reopens on the row you left from rather than resetting to whatever needs
+ * attention. It used to point at `/session/:id`, a page nothing links here
+ * from — and from a historical run it landed you in an old run's full graph,
+ * further from where you started, not back toward it.
+ */
+const backToVendors = computed(() => ({ path: '/', query: { vendor: vendorId } }))
+
 const { nodes, pendingNodes, edges, vendorIds, showHistory } = useExecutionGraph(vendorEvents)
 const replay = useReplay(sessionId, refresh)
 const { nodeTone } = useStatusTone()
@@ -55,11 +66,11 @@ const vendorStatus = computed(() => {
     <header class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4">
       <div class="flex flex-wrap items-center gap-3 min-w-0">
         <NuxtLink
-          :to="`/session/${sessionId}`"
+          :to="backToVendors"
           class="inline-flex items-center gap-1 text-sm text-muted hover:text-default transition-colors duration-200"
         >
           <UIcon name="i-lucide-arrow-left" class="size-3.5" aria-hidden="true" />
-          Back to run
+          Back to vendors
         </NuxtLink>
         <template v-if="!error && !pending && vendor">
           <h1 class="font-semibold truncate">{{ vendor.name }}</h1>
@@ -72,6 +83,17 @@ const vendorStatus = computed(() => {
       </div>
       <div class="flex items-center gap-2">
         <UCheckbox v-if="!error && !pending" v-model="showHistory" label="Show superseded history" />
+        <!-- The run this vendor belongs to is a sideways move, not a way back —
+             it's reachable from here, but it isn't where you came from. -->
+        <UButton
+          v-if="!error && !pending"
+          :to="`/session/${sessionId}`"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-network"
+        >
+          View full run
+        </UButton>
         <UiColorModeToggle />
       </div>
     </header>
@@ -98,8 +120,8 @@ const vendorStatus = computed(() => {
       >
         <div class="max-w-sm text-center space-y-3">
           <h2 class="font-semibold">No record of this vendor in this run</h2>
-          <UButton :to="`/session/${sessionId}`" variant="subtle" icon="i-lucide-arrow-left">
-            Back to run
+          <UButton to="/" variant="subtle" icon="i-lucide-arrow-left">
+            Back to vendors
           </UButton>
         </div>
       </div>

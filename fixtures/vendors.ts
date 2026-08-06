@@ -9,17 +9,31 @@ import { listPhrase, scopeLabel } from '../shared/utils/labels'
 /**
  * The demo dataset: fifteen vendors in a quarterly access review.
  *
- * Fourteen cleared the review gate and ran to completion. One did not — and
- * the one that stopped is the one the agent got wrong.
+ * Eleven cleared the review gate and ran to completion. Four did not — and
+ * each of the four stopped for a *different* reason.
  *
- * **Why only Meridian paused.** The gate engages on the agent's own
- * confidence, not on which way the decision went. Orillion's revoke is
- * unambiguous (0.96) and proceeded; Meridian's is a judgement call the agent
- * shouldn't have made alone (0.61) and stopped. The honest weakness of that
- * rule: a *confident but wrong* decision slips straight through, which is why
- * completed vendors remain correctable after the fact. Every other vendor is
- * a clean, unambiguous retain or revoke — a working gate should catch few
- * genuine exceptions, not many.
+ * **What the gate keys on.** The agent's own confidence, not on which way the
+ * decision went and not on whether a check failed. Orillion's revoke is
+ * unambiguous (0.96) and proceeded; Driftwood's and Halcyon's revokes are
+ * confident too (0.93, 0.92) — both lapsed since last quarter with nothing
+ * mitigating. The four that stopped are judgement calls the agent shouldn't
+ * have made alone:
+ *
+ * - **Meridian** (revoke, 0.61) — mitigating evidence ignored. It latched on
+ *   the lapsed SOC 2 and never weighed the interim attestation.
+ * - **Ledgerline** (retain, 0.58) — every criterion `met`, still unsure. The
+ *   SOC 2 is current but its report scope excludes the pipeline in question.
+ *   An all-green record can need a human.
+ * - **Ferrous** (retain, 0.64) — a criterion wrongly ruled `not-applicable`.
+ *   The tier field says `vendor`, but the access scope grew to include
+ *   customer PII. A classification error, not an evidence gap.
+ * - **Solstice** (revoke, 0.67) — evidence absent rather than expired. The
+ *   registry returned no DPA at all, and "never signed" and "not fetched"
+ *   look identical from here.
+ *
+ * The honest weakness of a confidence gate: a *confident but wrong* decision
+ * slips straight through, which is why completed vendors remain correctable
+ * after the fact.
  *
  * This is fixture data, not an engine. No confidence threshold is evaluated
  * anywhere in the code — the chains below are hand-authored to embody it.
@@ -48,8 +62,24 @@ export interface VendorFixture {
   chain: SeedEvent[]
 }
 
-/** The vendor the agent gets wrong. The whole demo turns on this one. */
+/**
+ * The vendor the correction story turns on — the one with a history of being
+ * blocked and corrected (`fixtures/history.ts`), and the one the historical
+ * seed forks. Three others also stop at the gate; see `BLOCKED_VENDOR_IDS`.
+ */
 export const BLOCKED_VENDOR_ID = 'meridian-data-services'
+
+/**
+ * Every vendor whose live chain stops at the review gate. Declared here rather
+ * than derived from `vendors` so the intent is stated, not inferred — the
+ * fixture test asserts the two agree.
+ */
+export const BLOCKED_VENDOR_IDS = [
+  BLOCKED_VENDOR_ID,
+  'ledgerline-analytics',
+  'ferrous-distribution',
+  'solstice-crm',
+]
 
 export const POLICY = 'processor-tier-access-review'
 
@@ -246,10 +276,11 @@ export const orillion: Omit<VendorFixture, 'chain'> = {
 }
 
 // ---------------------------------------------------------------------------
-// Ten more vendors — simple, unambiguous archetypes (clean retain or clean
-// revoke) rather than new judgement calls. Meridian stays the only one that
-// needs a human. Tier mix scaled ~3x from the original 3:1:1
-// (processor:vendor:low-risk) ratio.
+// Ten more vendors. Most are simple, unambiguous archetypes — clean retain or
+// clean revoke — but three of them (Ledgerline, Ferrous, Solstice) carry the
+// other three ways a decision can stop at the gate, each distinct from
+// Meridian's and from each other's. Tier mix scaled ~3x from the original
+// 3:1:1 (processor:vendor:low-risk) ratio.
 
 export const vantagePayroll: Omit<VendorFixture, 'chain'> = {
   id: 'vantage-payroll',
@@ -263,6 +294,14 @@ export const vantagePayroll: Omit<VendorFixture, 'chain'> = {
   ],
 }
 
+/**
+ * Absent evidence, not expired evidence. The DPA that every prior run read
+ * back (`fixtures/history.ts`) is simply missing from this quarter's registry
+ * response — no expiry, no termination, no record at all. From the agent's
+ * side "never signed" and "the connector didn't return it" are the same empty
+ * field, and it can't tell which it's looking at. What it does with that is
+ * treat absence as failure; a human checks the source system first.
+ */
 export const solsticeCrm: Omit<VendorFixture, 'chain'> = {
   id: 'solstice-crm',
   name: 'Solstice CRM',
@@ -270,18 +309,31 @@ export const solsticeCrm: Omit<VendorFixture, 'chain'> = {
   accessScope: ['customer-pii'],
   documents: [
     { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-10-31' },
-    { type: 'dpa', status: 'signed', signedOn: '2026-01-20' },
     { type: 'w9', status: 'current', filedOn: '2026-02-01' },
   ],
 }
 
+/**
+ * Every box ticked, and still not a decision the agent should close alone.
+ * The SOC 2 is current and unqualified — but the report's own scope statement
+ * covers the analytics platform and excludes the billing-export pipeline,
+ * which is exactly where this quarter's new scope grant points. The criterion
+ * is met on its face; what the report actually attests to doesn't reach the
+ * access being reviewed. Nothing here is `unmet`, so a gate that fired only on
+ * failed checks would wave it through.
+ */
 export const ledgerlineAnalytics: Omit<VendorFixture, 'chain'> = {
   id: 'ledgerline-analytics',
   name: 'Ledgerline Analytics',
   tier: 'processor',
   accessScope: ['billing-exports', 'customer-pii'],
   documents: [
-    { type: 'soc2-type-ii', status: 'current', expiresOn: '2027-03-31' },
+    {
+      type: 'soc2-type-ii',
+      status: 'current',
+      expiresOn: '2027-03-31',
+      note: 'Scope: analytics platform. Billing-export pipeline explicitly out of scope.',
+    },
     { type: 'dpa', status: 'signed', signedOn: '2025-12-15' },
     { type: 'w9', status: 'current', filedOn: '2026-01-10' },
   ],
@@ -343,11 +395,20 @@ export const cobaltFreight: Omit<VendorFixture, 'chain'> = {
   ],
 }
 
+/**
+ * Classified by the wrong field. A returns-processing integration added
+ * `customer-pii` to Ferrous's scope this quarter; the `tier` field stayed
+ * `vendor`, because nothing re-tiers a vendor when its access grows. The agent
+ * applies `PROCESSOR_ONLY_CRITERIA` by tier, so it rules SOC 2 and DPA
+ * `not-applicable` — correct by the stated rule, wrong about the risk. Both
+ * documents are on file and current, so the operator's override confirms the
+ * retain and fixes the reasoning rather than reversing the outcome.
+ */
 export const ferrousDistribution: Omit<VendorFixture, 'chain'> = {
   id: 'ferrous-distribution',
   name: 'Ferrous Distribution',
   tier: 'vendor',
-  accessScope: ['shipment-manifests'],
+  accessScope: ['shipment-manifests', 'customer-pii'],
   documents: [
     { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-08-15' },
     { type: 'dpa', status: 'signed', signedOn: '2025-05-20' },
@@ -536,46 +597,58 @@ export const vendors: VendorFixture[] = [
   },
   {
     ...solsticeCrm,
+    // Stops at the gate: the missing DPA may be a compliance failure or a
+    // retrieval failure, and nothing in the record distinguishes them.
     chain: [
       perceive(solsticeCrm),
       decide(
-        'retain',
-        0.92,
-        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
-        ['soc2-type-ii', 'dpa', 'w9'],
+        'revoke',
+        0.67,
+        'No DPA returned for Solstice CRM. Prior reviews read back a DPA signed ' +
+          '2026-01-20; this run found no record of one — not an expiry, an absence. ' +
+          'That is either a lapsed agreement or an incomplete registry response, and ' +
+          'the record does not say which. Processor tier with customer PII access, so ' +
+          'recommending revocation on the unmet requirement — but the evidence itself ' +
+          'should be confirmed at the source before acting.',
+        ['soc2-type-ii', 'w9'],
         [
           criterionMet(SOC2_CRITERION, 'Valid through 2026-10-31.'),
-          criterionMet(DPA_CRITERION, 'Signed 2026-01-20.'),
+          criterionUnmet(
+            DPA_CRITERION,
+            'No DPA in this run’s registry response. Present in prior runs; absence unexplained.',
+          ),
           criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-01.'),
         ],
+        'blocked',
       ),
-      act(solsticeCrm, 'retain'),
-      observe('retain', 'Access retained. Next scheduled review 2026-09-15.', {
-        type: 'scheduled-review',
-        due: '2026-09-15',
-      }),
     ],
   },
   {
     ...ledgerlineAnalytics,
+    // Stops at the gate with nothing unmet: every criterion passes, and the
+    // agent still can't stand behind the answer.
     chain: [
       perceive(ledgerlineAnalytics),
       decide(
         'retain',
-        0.9,
-        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
+        0.58,
+        'All three processor-tier requirements are satisfied on their face. The SOC 2 ' +
+          'is current through 2027-03-31, but its scope statement covers the analytics ' +
+          'platform and names the billing-export pipeline as out of scope — and ' +
+          'billing-exports is an access scope under review here. The criterion is met; ' +
+          'what the report attests to may not reach the access it is being used to ' +
+          'justify. Recommending retain, but the scope gap needs a human read.',
         ['soc2-type-ii', 'dpa', 'w9'],
         [
-          criterionMet(SOC2_CRITERION, 'Valid through 2027-03-31.'),
+          criterionMet(
+            SOC2_CRITERION,
+            'Valid through 2027-03-31. Scope excludes the billing-export pipeline.',
+          ),
           criterionMet(DPA_CRITERION, 'Signed 2025-12-15.'),
           criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-10.'),
         ],
+        'blocked',
       ),
-      act(ledgerlineAnalytics, 'retain'),
-      observe('retain', 'Access retained. Next scheduled review 2026-12-01.', {
-        type: 'scheduled-review',
-        due: '2026-12-01',
-      }),
     ],
   },
   {
@@ -676,30 +749,34 @@ export const vendors: VendorFixture[] = [
   },
   {
     ...ferrousDistribution,
+    // Stops at the gate on its own classification: the tier says one thing,
+    // the access scope another, and the criteria were selected by tier.
     chain: [
       perceive(ferrousDistribution),
       decide(
         'retain',
-        0.91,
-        'Vendor tier, with no access to customer data — the processor-tier SOC 2 and DPA requirements do not apply here. Tax documentation is the one requirement in scope and the W-9 is current.',
+        0.64,
+        'Registered at vendor tier, so the processor-tier SOC 2 and DPA requirements ' +
+          'were treated as out of scope and the W-9 is the one requirement assessed — ' +
+          'it is current. But the access scope now includes customer PII, added this ' +
+          'quarter, which is the condition those two requirements exist to cover. The ' +
+          'tier field and the access scope disagree, and the criteria were selected by ' +
+          'tier. Recommending retain on the assessment as scoped; whether that scoping ' +
+          'is right is not the agent’s call.',
         ['soc2-type-ii', 'dpa', 'w9'],
         [
           criterionNotApplicable(
             SOC2_CRITERION,
-            'Vendor tier — SOC 2 is only required for processor-tier access. A report valid through 2026-08-15 is on file regardless.',
+            'Ruled out by vendor tier — but scope includes customer PII. A report valid through 2026-08-15 is on file.',
           ),
           criterionNotApplicable(
             DPA_CRITERION,
-            'No customer data processed at this tier, so no DPA is required. One signed 2025-05-20 is on file regardless.',
+            'Ruled out by vendor tier — but customer PII is in scope as of this quarter. One signed 2025-05-20 is on file.',
           ),
           criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-05.'),
         ],
+        'blocked',
       ),
-      act(ferrousDistribution, 'retain'),
-      observe('retain', 'Access retained. Next scheduled review 2026-10-01.', {
-        type: 'scheduled-review',
-        due: '2026-10-01',
-      }),
     ],
   },
   {

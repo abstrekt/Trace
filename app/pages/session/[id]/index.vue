@@ -4,7 +4,7 @@ import type { TraceEvent } from '~~/shared/types/events'
 const route = useRoute()
 const sessionId = route.params.id as string
 
-const { events, status, vendors, blockedEvent, refresh, pending, error } =
+const { events, status, vendors, blockedEvent, blockedEvents, refresh, pending, error } =
   useAgentSession(sessionId)
 
 const attentionOnly = ref(false)
@@ -86,8 +86,9 @@ function select(event: TraceEvent) {
 const announcement = computed(() => {
   if (pending.value) return ''
   if (error.value) return 'Could not load this session.'
+  const waiting = blockedEvents.value.length
   return status.value === 'blocked'
-    ? 'One decision needs attention and review.'
+    ? `${waiting} decision${waiting === 1 ? '' : 's'} need${waiting === 1 ? 's' : ''} attention and review.`
     : status.value === 'done'
       ? 'All vendors resolved.'
       : `Session ${status.value}.`

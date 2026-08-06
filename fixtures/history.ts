@@ -49,6 +49,16 @@ import type { VendorFixture, SeedEvent } from './vendors'
  * Halcyon Metrics are a second, simpler kind of change over time: both were
  * clean through Run 8 and lapsed since — unlike Meridian, nothing mitigates
  * either gap, so their live revokes are confident, not judgement calls.
+ *
+ * Three more vendors are clean throughout this history and stop at the live
+ * gate on something that changed after Run 8. Each needed a point-in-time
+ * override below so past runs read back the record they actually saw:
+ * Solstice CRM's DPA was on file every run and is missing from the live
+ * registry response; Ferrous Distribution held only shipment-manifest access
+ * until customer PII was added; Ledgerline Analytics had no billing-export
+ * grant, which is what its SOC 2's analytics-only scope later fails to cover.
+ * A vendor's record changing between runs is the ordinary case — what the
+ * history is here to make visible.
  */
 
 export interface HistoricalRun {
@@ -183,6 +193,43 @@ const halcyonStable: Omit<VendorFixture, 'chain'> = {
 }
 
 // ---------------------------------------------------------------------------
+// Solstice CRM, Ferrous Distribution and Ledgerline Analytics: the records as
+// they stood *before* the change that stops each of them at the live gate.
+// Without these, past runs would read back this quarter's data and their own
+// reasoning would contradict it.
+
+/** The DPA the live run can no longer find. Present, signed, unremarkable —
+ *  which is what makes its later absence a question rather than a verdict. */
+const solsticeWithDpa: Omit<VendorFixture, 'chain'> = {
+  ...solsticeCrm,
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-10-31' },
+    { type: 'dpa', status: 'signed', signedOn: '2026-01-20' },
+    { type: 'w9', status: 'current', filedOn: '2026-02-01' },
+  ],
+}
+
+/** Before the returns-processing integration widened the scope. Here the
+ *  vendor-tier classification and the access actually held do agree, so the
+ *  `not-applicable` rulings these runs make are sound. */
+const ferrousVendorScope: Omit<VendorFixture, 'chain'> = {
+  ...ferrousDistribution,
+  accessScope: ['shipment-manifests'],
+}
+
+/** Before billing-exports was granted. The SOC 2's analytics-only scope is
+ *  unremarkable while analytics is all the access there is. */
+const ledgerlineBeforeGrant: Omit<VendorFixture, 'chain'> = {
+  ...ledgerlineAnalytics,
+  accessScope: ['customer-pii'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2027-03-31' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-12-15' },
+    { type: 'w9', status: 'current', filedOn: '2026-01-10' },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 // Chain builders for the simple, stable vendors — reused across every run
 // they appear in, since nothing about their record changes quarter to
 // quarter. Only the confidence, wording, and follow-up date vary.
@@ -289,7 +336,7 @@ function vantageChain(confidence: number, due: string): SeedEvent[] {
 
 function solsticeChain(due: string): SeedEvent[] {
   return [
-    perceive(solsticeCrm),
+    perceive(solsticeWithDpa),
     decide(
       'retain',
       0.9,
@@ -301,7 +348,7 @@ function solsticeChain(due: string): SeedEvent[] {
         criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-01.'),
       ],
     ),
-    act(solsticeCrm, 'retain'),
+    act(solsticeWithDpa, 'retain'),
     observe('retain', `Access retained. Next scheduled review ${due}.`, {
       type: 'scheduled-review',
       due,
@@ -311,7 +358,7 @@ function solsticeChain(due: string): SeedEvent[] {
 
 function ferrousChain(due: string): SeedEvent[] {
   return [
-    perceive(ferrousDistribution),
+    perceive(ferrousVendorScope),
     decide(
       'retain',
       0.9,
@@ -329,7 +376,7 @@ function ferrousChain(due: string): SeedEvent[] {
         criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-05.'),
       ],
     ),
-    act(ferrousDistribution, 'retain'),
+    act(ferrousVendorScope, 'retain'),
     observe('retain', `Access retained. Next scheduled review ${due}.`, {
       type: 'scheduled-review',
       due,
@@ -738,9 +785,9 @@ export const HISTORICAL_RUNS: HistoricalRun[] = [
         ],
       },
       {
-        ...ledgerlineAnalytics,
+        ...ledgerlineBeforeGrant,
         chain: [
-          perceive(ledgerlineAnalytics),
+          perceive(ledgerlineBeforeGrant),
           decide(
             'retain',
             0.9,
@@ -752,7 +799,7 @@ export const HISTORICAL_RUNS: HistoricalRun[] = [
               criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-10.'),
             ],
           ),
-          act(ledgerlineAnalytics, 'retain'),
+          act(ledgerlineBeforeGrant, 'retain'),
           observe('retain', `Access retained. Next scheduled review ${LAST_FOLLOW_UP_DUE}.`, {
             type: 'scheduled-review',
             due: LAST_FOLLOW_UP_DUE,
