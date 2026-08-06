@@ -36,7 +36,15 @@ defineProps<{
       </div>
       <div>
         <dt class="text-xs text-muted">Needs attention</dt>
-        <dd class="font-medium" :class="attentionCount ? 'text-error' : ''">
+        <dd
+          class="flex items-center gap-1 font-medium"
+          :class="attentionCount ? 'text-error' : 'text-success'"
+        >
+          <UIcon
+            :name="attentionCount ? 'i-lucide-circle-alert' : 'i-lucide-circle-check-big'"
+            class="size-3.5 shrink-0"
+            aria-hidden="true"
+          />
           {{ attentionCount }}
         </dd>
       </div>
