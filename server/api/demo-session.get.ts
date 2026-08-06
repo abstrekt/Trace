@@ -1,7 +1,14 @@
-import { desc } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
 import { useDb } from '../db'
 import { sessions } from '../db/schema'
 import { seedDemoWorkspace } from '../utils/seed'
+
+/**
+ * Arbitrary constant, scoped to seeding. Any concurrent request that reaches
+ * the seed path takes this same lock, so "is the workspace empty" and "seed
+ * it" happen as one indivisible step.
+ */
+const SEED_LOCK_KEY = 8317
 
 /**
  * The demo's entry point: returns the newest session, seeding one if the
@@ -17,6 +24,8 @@ import { seedDemoWorkspace } from '../utils/seed'
 export default defineEventHandler(async () => {
   const db = useDb()
 
+  // Unlocked fast path. Once seeded — which is every request after the first
+  // — this is a plain read, so the steady state costs nothing.
   const [latest] = await db
     .select()
     .from(sessions)
@@ -29,9 +38,35 @@ export default defineEventHandler(async () => {
     return { id: latest.id, seeded: false }
   }
 
-  // Seeds the whole workspace (today's live run plus two closed historical
-  // ones), not just the session this endpoint links into — the homepage's
-  // vendor-history panel needs Q1/Q2 to exist from the first cold visit too.
-  const { current } = await seedDemoWorkspace(db)
-  return { id: current.id, seeded: true }
+  // Empty database: re-check under an advisory lock. Without it, two cold
+  // requests can both read zero sessions and both seed, leaving a reviewer
+  // with two full workspaces — nine audit runs each — and a vendor-history
+  // panel showing every run twice. Nothing in the schema rejects that
+  // duplicate: multiple runs over the same vendors is the intended model, so
+  // the database cannot tell a doubled seed from a legitimate next quarter.
+  //
+  // A transaction-scoped lock releases on commit *or* rollback, so a failed
+  // seed can't strand it and leave the endpoint deadlocked for good.
+  return await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${SEED_LOCK_KEY})`)
+
+    // The loser of the race arrives here after the winner committed, and
+    // takes this branch instead of seeding a second workspace.
+    const [existing] = await tx
+      .select()
+      .from(sessions)
+      .orderBy(desc(sessions.createdAt))
+      .limit(1)
+
+    if (existing) {
+      return { id: existing.id, seeded: false }
+    }
+
+    // Seeds the whole workspace (today's live run plus every closed
+    // historical one), not just the session this endpoint links into — the
+    // homepage's vendor-history panel needs the back-quarters to exist from
+    // the first cold visit too.
+    const { current } = await seedDemoWorkspace(tx)
+    return { id: current.id, seeded: true }
+  })
 })

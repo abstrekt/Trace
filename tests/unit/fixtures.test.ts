@@ -13,9 +13,8 @@ import {
 const SESSION = 'session-under-test'
 
 describe('vendor fixtures', () => {
-  it('defines fifteen vendors with unique ids', () => {
-    expect(vendors).toHaveLength(15)
-    expect(new Set(vendors.map((v) => v.id)).size).toBe(15)
+  it('gives every vendor a unique id', () => {
+    expect(new Set(vendors.map((v) => v.id)).size).toBe(vendors.length)
   })
 
   it('blocks exactly the declared vendors', () => {

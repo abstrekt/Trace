@@ -431,3 +431,53 @@ The distinctness is the actual content. A gate that only ever fires on "a requir
 Session status needed no code change — `deriveSessionStatus` already returns `blocked` if any active-path event is blocked, so the queue drains one correction at a time on its own. Two supporting changes were needed. Three vendors got point-in-time overrides in `fixtures/history.ts` (following the existing `driftwoodStable` pattern) so past runs read back the record they actually saw rather than this quarter's; without them, each vendor's history contradicted its own reasoning. And `seedCurrentRun` now staggers `createdAt` a second apart, as the historical seeder already did — every event in a run previously shared one timestamp, which was harmless with a single gate and non-deterministic with four, since which decision the session led with was left to the database's tie-break.
 
 **Deliberately cut:** Any ordering of the attention queue by severity, confidence, or age — it is register order, the same order everything else uses, and a "most urgent first" rule would need a definition of urgent that the fixture set doesn't have. Also cut: distinct affordances per failure mode. Ferrous's correction confirms an outcome while Meridian's reverses one, and Solstice's real resolution is "re-fetch and re-run" rather than a decision at all — the correction form treats all three identically, which understates two of them. A "verify at source" action for evidence-quality gates is the strongest thing left unbuilt here.
+
+---
+
+## The homepage is a review queue, not a filterable table — 2026-08-06
+
+**Decision:** The worklist now leads with the run's state and treats the four gated vendors as a queue with a position and a handoff. The header carries a `StatusBadge` plus "Paused — 4 vendors need your review" and a `Review 4` action; rows default to attention order rather than fixture order; gated rows keep a left accent rule whether or not they're selected; the detail card states "3 of 4 at the review gate" and offers "Next: <vendor>"; the empty state names the queue instead of the widget. Table rows became real controls — `tabindex`, `aria-selected`, Enter/Space, and ↑/↓ roving focus.
+
+**Alternatives considered:** Leaving order to the fixture and relying on the "Needs attention" filter to surface the queue — rejected because it makes seeing the work conditional on knowing to filter for it. Sorting the queue by severity or confidence, which the previous entry already ruled out and this doesn't reopen: attention-first is a status partition, and within `blocked` the register order stands. Auto-advancing to the next gated vendor after a correction — rejected as too clever; the operator should choose when to move on, and an automatic jump would steal the confirmation they just earned.
+
+**Reasoning:** Four vendors stop at the gate, at fixture positions 3, 7, 8 and 13 of 15 — so the queue existed in the data and nowhere in the interface. Ferrous sat below the fold, and after correcting Meridian nothing pointed at what was left. That is the difference between a page that shows an agent's state and one that hands you the work: the reviewer journey is meant to be *complete a core flow in under three minutes*, and reconstructing the queue by eye from a fifteen-row table is where that time went.
+
+Making rows focusable closed a gap the axe suite structurally couldn't catch: a `<tr>` with `cursor-pointer` and a click handler makes no ARIA claim to audit, so the checker had nothing to fail. The detail card was mouse-only and passing.
+
+The queue is derived from row status, not from `BLOCKED_VENDOR_IDS`. The fixture constant states authoring intent so the fixture test can assert the two agree; a component reading it would keep calling a vendor gated after an operator cleared it.
+
+Two things the pass exposed rather than introduced. The table clipped its own Tier and Debug columns at 1440px — a hidden control, not a tight one — now a `min-w` plus honest horizontal scroll. And `lastRunAt` was `rows[0].decidedAt`, the first fixture row's decision time labelled "Last run"; it is now the maximum.
+
+**Deliberately cut:** The per-vendor filter checkboxes and the timeframe radio group. Fifteen checkboxes made a control taller than the table it narrowed, and every row in a single run is decided within that run, so "Last 7d" partitioned nothing — replaced by one search input. Also cut: the summary column's tooltip, which was unreachable by keyboard on a non-focusable cell (now two clamped lines), and the access-scope badges repeated down every row, which the detail card already states in full.
+
+## Seeding is idempotent under concurrency — the cold-start race was real — 2026-08-06
+
+**Decision:** `GET /api/demo-session` now re-checks for an existing session inside a transaction holding `pg_advisory_xact_lock`, and seeds only if it still finds none. The unlocked read stays as a fast path, so the steady state — every request after the first — is unchanged. Separately, the Playwright run gained a `globalTeardown` that re-runs `scripts/seed.ts`, and `pnpm db:reset` was added as a named alias for the same reset.
+
+**Reasoning:** Measured, not theorised. Eight concurrent requests against an empty database produced **72 sessions and 1672 events** — eight complete workspaces — because every request read zero sessions before any of them had committed. The fix brings the same test to 9 sessions and 209 events, with exactly one response reporting `seeded: true`.
+
+This is worse than an ordinary duplicate-insert bug because nothing downstream can detect it. A session carries only an id and a timestamp, and `vendorHistory()` groups by `sessionId` — so a doubled seed renders as eighteen legitimate-looking quarterly audit runs. The schema cannot object: multiple runs over the same vendors is the intended model, which is exactly why it can't distinguish a second seed from a next quarter. There is no constraint to add here that wouldn't also forbid the real thing.
+
+The lock is transaction-scoped rather than session-scoped so it releases on rollback as well as commit — a seed that throws must not leave the endpoint permanently deadlocked for every later visitor.
+
+**Alternatives considered:** A unique constraint or partial index — rejected per the above; it would have to encode "only one workspace ever," contradicting `HISTORICAL_RUNS`. Relying on `postgres({ max: 1 })` to serialise — it does serialise queries, but not a read-then-write straddling two awaits; the 72-session measurement is with `max: 1` already in force. An in-process guard (a module-scoped promise) — correct for one Node instance and useless across serverless instances, which is the deploy target.
+
+**Note on scope:** `POST /api/sessions` still creates a session per call, unchanged. That is its purpose and three E2E specs depend on it for isolation. Those sessions were the other duplicate source — an append-only schema never reclaims them, so each run left extra "audit runs" in the vendor-history panel. The teardown handles them by restoring the canonical workspace after the suite, pass or fail.
+
+This revises `docs/03-architecture.md`'s "multi-session concurrency / locking — not a concern at this scale". It was, at exactly this scale: one cold URL and a couple of simultaneous visitors.
+
+---
+
+## Confidence replaces the Time column; filters move onto the table — 2026-08-06
+
+**Decision:** The audit table's Time column is gone, replaced by Confidence (band + percent, toned red below `REVIEW_THRESHOLD`). The five-group sidebar filter panel is gone too, replaced by a toolbar directly above the table: search, Status/Tier/Scope popovers, an "n of 15" count, and Clear. `FilterPanel.vue` is deleted; `TableToolbar.vue` replaces it. The Tier column also came out. The table gained an empty state, and `confidenceBand()` was split out of `confidenceLabel()` so the table and the detail card can't drift apart on where the bands sit.
+
+**Alternatives considered:** Keeping Time and adding Confidence as an eighth column — rejected once measured: seven columns already overflowed the middle track at 1280px, and the first attempt at this pass pushed Status itself off-screen, which is worse than any column being absent. Rendering confidence as a meter with a tick at the 0.75 gate, which shows the threshold rather than implying it — deferred; it needs its own contrast work and the band label already carries the actionable part. Leaving the filter groups in the sidebar and only lifting search up, which was the smaller diff but keeps a control column taller than the table it filters.
+
+**Reasoning:** Time was dead weight and the user called it: all fifteen decisions in a run land the same day, so the column rendered one identical date fifteen times and sorting by it reproduced seed order. Confidence is the opposite — it's the variable the gate actually keys on, and it separates cleanly (four gated vendors at 0.58–0.67, eleven done at 0.86–0.96). The agent card's own copy said the agent "pauses for you when its own confidence drops" while the page never showed the number; the run's central mechanic was asserted in prose and withheld as data.
+
+Dropping Tier follows the same test and fails it the other way: three values repeated down fifteen rows, already stated in the detail card and available as a filter. The freed width is what let Status stay on screen next to the new column.
+
+Moving filters onto the table is about adjacency as much as space. A filter in a side panel acts on a table a column away, and nothing told you how much was being hidden — hence the "n of 15" count, shown only when it's actually a fraction. The state ownership is unchanged: the toolbar never mutates `filters`, it emits a whole new object, which was the point of the panel's original design.
+
+**Deliberately cut:** Per-criterion verdicts in the detail card. `criteriaResults` is rendered in full in the vendor debug view, and duplicating it would make the card compete with the page it exists to link into. Also cut: `decidedAt` as a *column*, not as data — the detail card still states "Decided …" and the history list still needs it, since across runs the dates genuinely differ.

@@ -45,7 +45,8 @@ Open [http://localhost:3000](http://localhost:3000) — the homepage shows the v
 
 | Command | Purpose |
 |---------|---------|
-| `pnpm db:seed` | Reset demo data (truncate + reseed) |
+| `pnpm db:seed` | Reset demo data (delete + reseed) |
+| `pnpm db:reset` | Alias for `db:seed`. Use after ad-hoc `POST /api/sessions` calls leave extra audit runs behind |
 | `pnpm db:fresh` | Wipe Postgres volume and reseed from scratch |
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |

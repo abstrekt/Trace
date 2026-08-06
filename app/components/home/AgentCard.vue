@@ -11,6 +11,9 @@ defineProps<{
   attentionCount: number
   lastRunAt?: string | Date
 }>()
+
+/** The count named an urgent thing without being able to take you to it. */
+defineEmits<{ 'open-queue': [] }>()
 </script>
 
 <template>
@@ -36,20 +39,30 @@ defineProps<{
       </div>
       <div>
         <dt class="text-xs text-muted">Needs attention</dt>
-        <dd
-          class="flex items-center gap-1 font-medium"
-          :class="attentionCount ? 'text-error' : 'text-success'"
-        >
-          <UIcon
-            :name="attentionCount ? 'i-lucide-circle-alert' : 'i-lucide-circle-check-big'"
-            class="size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-          {{ attentionCount }}
+        <dd :class="attentionCount ? 'text-error' : 'text-success'">
+          <component
+            :is="attentionCount ? 'button' : 'span'"
+            :type="attentionCount ? 'button' : undefined"
+            class="flex items-center gap-1 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :class="attentionCount ? 'hover:underline' : ''"
+            :aria-label="
+              attentionCount ? `Go to the ${attentionCount} vendors needing review` : undefined
+            "
+            @click="attentionCount && $emit('open-queue')"
+          >
+            <UIcon
+              :name="attentionCount ? 'i-lucide-circle-alert' : 'i-lucide-circle-check-big'"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {{ attentionCount }}
+          </component>
         </dd>
       </div>
       <div v-if="lastRunAt" class="col-span-2">
-        <dt class="text-xs text-muted">Last run</dt>
+        <!-- "Last run" read as the *previous* run; this is the date of the
+             one on screen. -->
+        <dt class="text-xs text-muted">Run date</dt>
         <dd class="font-medium">{{ formatDay(lastRunAt) }}</dd>
       </div>
     </dl>

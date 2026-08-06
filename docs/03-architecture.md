@@ -167,6 +167,21 @@ sequenceDiagram
 
 No separate "replay" endpoint for the MVP — correcting a decision and replaying from it is one operator action, so it's one API call. A general-purpose `/replay` endpoint (replay from an arbitrary superseded event, not just the current block) is explicitly out of scope; see [`02-requirements.md`](./02-requirements.md#out-of-scope-deliberately-cut).
 
+## Seeding
+
+`GET /api/demo-session` seeds the full workspace when the database is empty, so a cold URL never shows a reviewer an empty page. Because a session row carries no identity beyond a timestamp, a *second* seed is indistinguishable from a legitimate next quarter — it renders as another set of audit runs in the vendor-history panel, and no constraint can reject it without also rejecting `HISTORICAL_RUNS`.
+
+So the check and the insert are made atomic rather than validated after the fact:
+
+1. Unlocked read for an existing session — the fast path, taken by every request after the first
+2. If none, open a transaction and take `pg_advisory_xact_lock`
+3. Re-read inside the lock; the loser of a race finds the winner's session and returns it
+4. Seed only if still empty
+
+The lock is transaction-scoped, so it releases on rollback as well as commit — a failed seed can't strand it. Measured: eight concurrent cold requests produced eight full workspaces (72 sessions) before this, one after.
+
+`POST /api/sessions` is unguarded by design — creating a session per call is its purpose, and the E2E specs rely on it for isolation. Those accumulate, so the Playwright run resets the database in `globalTeardown`; `pnpm db:reset` does the same by hand.
+
 ## Session status
 
 Derived from the events, never stored — `deriveSessionStatus()` in `shared/utils/session.ts`. See the reconstruction rule above; the same objection that ruled out an `is_active` flag applies to a `sessions.status` column.
@@ -218,6 +233,6 @@ Each failure is its own state because each needs different recovery. `conflict` 
 
 ## Deliberately not designed yet
 
-- Multi-session concurrency / locking — single demo session, not a concern at this scale
+- Multi-session concurrency / locking beyond seeding — corrections already resolve concurrently via the `409` path, and seeding is now guarded (see [Seeding](#seeding)). Nothing else contends.
 - Migration strategy beyond `drizzle-kit` (or equivalent) generate/push for a single-environment demo deploy
 - Any schema support for multi-agent or cross-session branching — out of scope per requirements

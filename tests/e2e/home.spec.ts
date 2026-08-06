@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { vendors } from '../../fixtures/vendors'
 
 /**
  * The homepage: the audit table, its filters and sorting, the vendor detail
@@ -7,7 +8,7 @@ import { expect, test } from '@playwright/test'
  *
  * The homepage always renders whichever session is currently "latest" (see
  * `/api/demo-session`), not a session this file creates itself — every
- * session, whoever creates it, seeds the same fixed fifteen vendors with the
+ * session, whoever creates it, seeds the same fixed vendor set with the
  * same recommendations and statuses (see `server/utils/seed.ts`), so the
  * content asserted on here is stable even though other spec files are
  * concurrently creating their own throwaway sessions against the same dev
@@ -26,7 +27,7 @@ test('the cold entry point seeds a workspace and the homepage table links into a
 }) => {
   await openHome(page)
 
-  // The current run's fifteen vendors, as table rows — not a single button.
+  // The current run's vendors, as table rows — not a single button.
   await expect(page.getByTestId('audit-row-meridian-data-services')).toBeVisible()
   await expect(page.getByTestId('audit-row-orillion-cloud')).toBeVisible()
 
@@ -74,7 +75,11 @@ test('selecting a filter narrows the table, and Clear resets it', async ({ page 
   // and the homepage always renders whichever session is currently latest.
   // Orillion and Meridian are both processor-tier, so they drop out of a
   // vendor-tier filter regardless of how many other vendor-tier rows exist.
+  // The tier facet lives in a toolbar popover above the table, so it has to be
+  // opened before its checkboxes exist.
+  await page.getByRole('button', { name: /^tier/i }).click()
   await page.getByRole('checkbox', { name: /vendor tier/i }).click()
+  await page.keyboard.press('Escape')
 
   await expect(page.getByTestId('audit-row-northwind-logistics')).toBeVisible()
   await expect(page.getByTestId('audit-row-orillion-cloud')).not.toBeVisible()
@@ -109,6 +114,7 @@ test('the Decision column renders separately from Summary, colour+icon coded', a
   // Summary is a separate cell carrying the reasoning sentence — not a
   // restatement of the recommendation label.
   const revokeSummary = revokeRow.locator('td').nth(4)
+  // Columns: Vendor, Decision, Confidence, Status, Summary, Actions.
   await expect(revokeSummary).not.toHaveText(/revoke access/i)
   await expect(revokeSummary).toContainText(/no dpa on file/i)
 
@@ -125,7 +131,7 @@ test('sorting a column header re-orders the table, and re-sorts in reverse on a 
   await openHome(page)
 
   const rows = page.locator('tbody tr')
-  await expect(rows).toHaveCount(15)
+  await expect(rows).toHaveCount(vendors.length)
 
   await page.getByRole('button', { name: 'Sort by Vendor' }).click()
   await expect(rows.first()).toHaveAttribute('data-testid', 'audit-row-bellhaven-print')
@@ -176,12 +182,19 @@ test('the agent card renders vendor and attention counts', async ({ page, reques
       .getAttribute('href')
     const sessionId = graphLinkHref?.split('/').pop()
     const { events } = await (await request.get(`/api/sessions/${sessionId}`)).json()
+    // Active path only. A correction supersedes the blocked decide event
+    // rather than deleting it, so counting every blocked row in the log keeps
+    // claiming a vendor needs attention after an operator has cleared it —
+    // which is what the card, correctly, stops saying.
     const expectedAttentionCount = events.filter(
-      (e: { phase: string; status: string }) => e.phase === 'decide' && e.status === 'blocked',
+      (e: { phase: string; status: string; supersededBy: string | null }) =>
+        e.phase === 'decide' && e.status === 'blocked' && !e.supersededBy,
     ).length
 
     await expect(agentCard.getByText('Vendors', { exact: true })).toBeVisible()
-    expect((await agentCard.locator('dd').nth(0).textContent())?.trim()).toBe('15')
+    expect((await agentCard.locator('dd').nth(0).textContent())?.trim()).toBe(
+      String(vendors.length),
+    )
     await expect(agentCard.getByText('Needs attention', { exact: true })).toBeVisible()
     expect((await agentCard.locator('dd').nth(1).textContent())?.trim()).toBe(
       String(expectedAttentionCount),
@@ -210,7 +223,9 @@ test('detail card: a history row body swaps the "This run" preview in place; its
   await expect(page.getByText(/^Run from /)).toBeVisible()
   await expect(page.getByText('This run', { exact: true })).not.toBeVisible()
   await expect(page.getByRole('button', { name: 'Back to current' })).toBeVisible()
-  await expect(page).toHaveURL('/')
+  // Still on the homepage — the query carries the row selection (see the
+  // page's `select()`), so assert the path rather than the whole URL.
+  await expect(page).toHaveURL(/^[^?]*\/(\?vendor=meridian-data-services)?$/)
 
   await page.getByRole('button', { name: 'Back to current' }).click()
   await expect(page.getByText('This run', { exact: true })).toBeVisible()

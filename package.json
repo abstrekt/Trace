@@ -16,6 +16,7 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
+    "db:reset": "pnpm db:seed",
     "db:fresh": "docker compose down -v && docker compose up -d && tsx --env-file-if-exists=.env scripts/wait-for-postgres.ts && drizzle-kit push && tsx --env-file-if-exists=.env scripts/seed.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",

@@ -3,6 +3,12 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './tests/e2e',
+  /**
+   * Resets the database afterwards. The specs each create their own session,
+   * and an append-only schema never reclaims them — so without this every run
+   * leaves extra "audit runs" in the vendor-history panel.
+   */
+  globalTeardown: './tests/e2e/global-teardown.ts',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

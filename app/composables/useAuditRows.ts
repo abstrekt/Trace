@@ -40,6 +40,12 @@ export interface VendorRow {
   status: 'blocked' | 'done' | 'running'
   recommendation?: string
   reasoning?: string
+  /** How sure the agent was. This is what the review gate keys on, so it's
+   *  the one number that explains why a row is gated — see `REVIEW_THRESHOLD`. */
+  confidence?: number
+  /** Not a table column: every decision in a run shares a day, so the column
+   *  read identically fifteen times. Kept for the detail card's "Decided …"
+   *  and the history list, where runs genuinely differ. */
   decidedAt?: string | Date
   /** The `decide` event this row summarises — the handle anything that needs
    *  to address the decision itself (challenge, deep link) hangs off. */
@@ -55,11 +61,12 @@ export interface VendorRow {
  * nothing" — the natural reading of an untouched multi-select.
  */
 export interface VendorFilters {
-  vendorIds: string[]
+  /** Free-text match on vendor name. Replaces the per-vendor checkbox list:
+   *  fifteen checkboxes is a taller control than the table it narrows. */
+  query: string
   statuses: VendorRow['status'][]
   tiers: string[]
   scopes: string[]
-  timeframe: 'all' | '7d' | '30d' | '90d'
 }
 
 /** One selectable filter value with the number of rows behind it. */
@@ -70,34 +77,27 @@ export interface FilterFacet<T = string> {
 }
 
 export interface FilterFacets {
-  vendors: FilterFacet[]
   tiers: FilterFacet[]
   scopes: FilterFacet[]
   statuses: FilterFacet<VendorRow['status']>[]
 }
 
-const DAY_MS = 86_400_000
-
-const TIMEFRAME_DAYS: Record<Exclude<VendorFilters['timeframe'], 'all'>, number> = {
-  '7d': 7,
-  '30d': 30,
-  '90d': 90,
-}
-
 function emptyFilters(): VendorFilters {
-  return { vendorIds: [], statuses: [], tiers: [], scopes: [], timeframe: 'all' }
+  return { query: '', statuses: [], tiers: [], scopes: [] }
 }
 
 /**
- * `'all'` short-circuits *before* `Date.now()` is read. That ordering is the
- * point: the default is `'all'`, so no wall-clock value participates in the
- * server-rendered output, and the markup the client hydrates against can't
- * disagree with it because a few milliseconds elapsed in between.
+ * Rank for the default ordering: whoever needs a human comes first.
+ *
+ * The gated vendors sit at scattered positions in `fixtures/vendors.ts`, so
+ * fixture order buries some of them below the fold. Ordering by attention
+ * makes "these are waiting on you" a property of the table rather than an
+ * accident of how the fixture was authored.
  */
-function withinTimeframe(row: VendorRow, timeframe: VendorFilters['timeframe']): boolean {
-  if (timeframe === 'all') return true
-  if (!row.decidedAt) return false
-  return Date.now() - new Date(row.decidedAt).getTime() <= TIMEFRAME_DAYS[timeframe] * DAY_MS
+export const STATUS_RANK: Record<VendorRow['status'], number> = {
+  blocked: 0,
+  running: 1,
+  done: 2,
 }
 
 /** Counts occurrences in source order, so facets don't shuffle between runs. */
@@ -114,7 +114,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     toValue(vendors).map((v) => {
       const identity = vendorById(v.vendorId)
       const output = v.decision?.output as
-        | { recommendation?: string; reasoning?: string }
+        | { recommendation?: string; reasoning?: string; confidence?: number }
         | undefined
       return {
         vendorId: v.vendorId,
@@ -124,6 +124,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
         status: v.status,
         recommendation: output?.recommendation,
         reasoning: output?.reasoning,
+        confidence: output?.confidence,
         decidedAt: v.decision?.createdAt,
         decisionEventId: v.decision?.id,
       }
@@ -134,12 +135,13 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
 
   const filteredRows = computed(() => {
     const f = filters.value
+    const query = f.query.trim().toLowerCase()
     return rows.value.filter((row) => {
-      if (f.vendorIds.length && !f.vendorIds.includes(row.vendorId)) return false
+      if (query && !row.name.toLowerCase().includes(query)) return false
       if (f.statuses.length && !f.statuses.includes(row.status)) return false
       if (f.tiers.length && !f.tiers.includes(row.tier)) return false
       if (f.scopes.length && !row.accessScope.some((s) => f.scopes.includes(s))) return false
-      return withinTimeframe(row, f.timeframe)
+      return true
     })
   })
 
@@ -156,7 +158,6 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     const statuses = tally(list.map((r) => r.status))
 
     return {
-      vendors: list.map((r) => ({ value: r.vendorId, label: r.name, count: 1 })),
       tiers: [...tiers].map(([value, count]) => ({ value, label: tierLabel(value), count })),
       scopes: [...scopes].map(([value, count]) => ({ value, label: scopeLabel(value), count })),
       statuses: [...statuses].map(([value, count]) => ({
@@ -171,11 +172,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
   const activeFilterCount = computed(() => {
     const f = filters.value
     return (
-      f.vendorIds.length +
-      f.statuses.length +
-      f.tiers.length +
-      f.scopes.length +
-      (f.timeframe === 'all' ? 0 : 1)
+      (f.query.trim() ? 1 : 0) + f.statuses.length + f.tiers.length + f.scopes.length
     )
   })
 
@@ -183,10 +180,40 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     filters.value = emptyFilters()
   }
 
+  /**
+   * Everyone waiting on a human, in the order the table shows them.
+   *
+   * Derived from row status — the event log — not from `BLOCKED_VENDOR_IDS`.
+   * The fixture constant states intent so the fixture test can assert the two
+   * agree; a component reading it directly would go on claiming a vendor is
+   * gated after an operator has cleared it.
+   */
+  const attentionQueue = computed(() => rows.value.filter((r) => r.status === 'blocked'))
+
   // Deliberately off `rows`, not `filteredRows`: the summary card states what
   // the run contains, and a total that moves when you filter isn't a total.
-  const attentionCount = computed(() => rows.value.filter((r) => r.status === 'blocked').length)
-  const lastRunAt = computed(() => rows.value[0]?.decidedAt)
+  const attentionCount = computed(() => attentionQueue.value.length)
+
+  /** What the agent is doing, as one word. Blocked outranks running: a run
+   *  still working through other vendors is not the headline when four are
+   *  parked at the gate. */
+  const runState = computed<VendorRow['status']>(() => {
+    if (attentionCount.value > 0) return 'blocked'
+    return rows.value.some((r) => r.status === 'running') ? 'running' : 'done'
+  })
+
+  /** The most recent decision in the run — not `rows[0]`'s, which is just
+   *  whichever vendor the fixture happens to list first. */
+  const lastRunAt = computed(() => {
+    let latest: Date | undefined
+    for (const row of rows.value) {
+      if (!row.decidedAt) continue
+      const at = new Date(row.decidedAt)
+      if (Number.isNaN(at.getTime())) continue
+      if (!latest || at > latest) latest = at
+    }
+    return latest
+  })
 
   return {
     rows,
@@ -195,7 +222,9 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     facets,
     activeFilterCount,
     resetFilters,
+    attentionQueue,
     attentionCount,
+    runState,
     lastRunAt,
   }
 }

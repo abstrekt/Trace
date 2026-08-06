@@ -24,9 +24,28 @@ const {
   facets,
   activeFilterCount,
   resetFilters,
+  attentionQueue,
   attentionCount,
+  runState,
   lastRunAt,
 } = useAuditRows(vendors)
+
+const { nodeTone } = useStatusTone()
+
+/**
+ * What the agent is doing, in the operator's words. The header used to carry
+ * only the product name and a tagline, which left the run's state — the one
+ * thing an execution debugger has to lead with — as a number in a sidebar
+ * card.
+ */
+const runSummary = computed(() => {
+  if (attentionCount.value > 0) {
+    const noun = attentionCount.value === 1 ? 'vendor needs' : 'vendors need'
+    return `Paused — ${attentionCount.value} ${noun} your review`
+  }
+  if (runState.value === 'running') return 'Working through the vendor list'
+  return 'Review complete — every vendor decided'
+})
 
 const route = useRoute()
 const router = useRouter()
@@ -46,6 +65,13 @@ const selectedVendor = computed(
 function select(vendorId: string) {
   selectedVendorId.value = vendorId
   router.replace({ query: { ...route.query, vendor: vendorId } })
+}
+
+/** Jump to the head of the review queue — used by the header's primary
+ *  action and the agent card's attention count. */
+function openQueue() {
+  const first = attentionQueue.value[0]
+  if (first) select(first.vendorId)
 }
 
 function clearSelection() {
@@ -110,8 +136,7 @@ watch(
     const asked = typeof route.query.vendor === 'string' ? route.query.vendor : null
     const requested = asked && rows.value.some((r) => r.vendorId === asked) ? asked : null
 
-    selectedVendorId.value =
-      requested ?? rows.value.find((r) => r.status === 'blocked')?.vendorId ?? null
+    selectedVendorId.value = requested ?? attentionQueue.value[0]?.vendorId ?? null
   },
   { immediate: true },
 )
@@ -124,14 +149,31 @@ watch(
     :data-hydrated="hydrated"
   >
     <header class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4">
-      <div class="flex items-baseline gap-3">
-        <h1 class="text-2xl font-bold">Trace</h1>
-        <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-          Agent execution debugger
-        </p>
+      <div class="flex items-center gap-3 min-w-0">
+        <h1 class="text-2xl font-bold shrink-0">Trace</h1>
+        <!-- The run's state, not the product's tagline. Status arrives via
+             StatusBadge's `status` prop so it's shape-encoded, not colour
+             alone. -->
+        <div v-if="!pending && !error" class="flex items-center gap-2 min-w-0">
+          <UiStatusBadge
+            variant="plain"
+            :label="nodeTone(runState).label"
+            :status="runState"
+          />
+          <p class="text-sm text-muted truncate" data-testid="run-summary">{{ runSummary }}</p>
+        </div>
       </div>
 
       <div class="flex items-center gap-2">
+        <UButton
+          v-if="attentionCount"
+          size="sm"
+          icon="i-lucide-circle-alert"
+          data-testid="review-queue-action"
+          @click="openQueue"
+        >
+          Review {{ attentionCount }}
+        </UButton>
         <UButton
           v-if="sessionId"
           :to="`/session/${sessionId}`"
@@ -176,7 +218,7 @@ watch(
       v-motion
       :initial="slideUp.initial"
       :enter="slideUp.enter"
-      class="flex-1 grid gap-3 p-3 min-h-0 grid-cols-1 lg:grid-cols-[280px_1fr] xl:grid-cols-[280px_1fr_380px]"
+      class="flex-1 grid gap-3 p-3 min-h-0 grid-cols-1 lg:grid-cols-[260px_1fr] xl:grid-cols-[260px_1fr_380px]"
     >
       <!-- Each panel scrolls itself; the page never does. -->
       <aside class="min-h-0 flex flex-col gap-3 overflow-y-auto">
@@ -184,22 +226,26 @@ watch(
           :vendor-count="rows.length"
           :attention-count="attentionCount"
           :last-run-at="lastRunAt"
-        />
-        <HomeFilterPanel
-          :filters="filters"
-          :facets="facets"
-          :active-count="activeFilterCount"
-          @update:filters="applyFilters"
-          @reset="resetFilters"
+          @open-queue="openQueue"
         />
       </aside>
 
-      <section class="min-h-0 overflow-y-auto rounded-panel border border-default bg-default">
+      <section class="min-h-0 overflow-auto rounded-panel border border-default bg-default">
+        <HomeTableToolbar
+          :filters="filters"
+          :facets="facets"
+          :active-count="activeFilterCount"
+          :shown-count="filteredRows.length"
+          :total-count="rows.length"
+          @update:filters="applyFilters"
+          @reset="resetFilters"
+        />
         <HomeVendorTable
           :rows="filteredRows"
           :selected-vendor-id="selectedVendorId"
           :session-id="sessionId"
           @select="select"
+          @reset="resetFilters"
         />
       </section>
 
@@ -209,7 +255,9 @@ watch(
           :history="selectedHistory"
           :history-pending="historyPending"
           :session-id="sessionId"
+          :queue="attentionQueue"
           @close="clearSelection"
+          @select="select"
         />
       </aside>
     </div>

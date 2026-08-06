@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VendorRow } from '~/composables/useAuditRows'
 import type { VendorRunSummary } from '~~/shared/utils/session'
+import { REVIEW_THRESHOLD } from '~~/fixtures/vendors'
 
 /**
  * One vendor, opened alongside the table: what this run concluded, and every
@@ -14,9 +15,29 @@ const props = defineProps<{
   history?: VendorRunSummary[]
   historyPending: boolean
   sessionId: string
+  /** Everyone still waiting on a human, in table order. */
+  queue: VendorRow[]
 }>()
 
-defineEmits<{ close: [] }>()
+defineEmits<{ close: []; select: [vendorId: string] }>()
+
+/**
+ * Where this vendor sits in the review queue, and who comes after it.
+ *
+ * Four vendors stop at the gate, so clearing one and being handed the next is
+ * the actual operator loop. Without this the card ends at "Debug this run" and
+ * the queue has to be reconstructed from the table by eye.
+ */
+const queueIndex = computed(() =>
+  props.vendor ? props.queue.findIndex((v) => v.vendorId === props.vendor!.vendorId) : -1,
+)
+
+const nextInQueue = computed(() => {
+  if (props.queue.length < 2) return null
+  // Wraps: from the last gated vendor, "next" is the first one still open.
+  const from = queueIndex.value === -1 ? -1 : queueIndex.value
+  return props.queue[(from + 1) % props.queue.length] ?? null
+})
 
 const { nodeTone } = useStatusTone()
 
@@ -34,8 +55,14 @@ watch(
   },
 )
 
-function runOutput(run: VendorRunSummary): { recommendation?: string; reasoning?: string } | undefined {
-  return run.decision?.output as { recommendation?: string; reasoning?: string } | undefined
+interface RunOutput {
+  recommendation?: string
+  reasoning?: string
+  confidence?: number
+}
+
+function runOutput(run: VendorRunSummary): RunOutput | undefined {
+  return run.decision?.output as RunOutput | undefined
 }
 
 function runRecommendation(run: VendorRunSummary): string {
@@ -52,13 +79,37 @@ const displayReasoning = computed(() =>
 const displayDecidedAt = computed(() =>
   previewedRun.value ? previewedRun.value.decision?.createdAt : props.vendor?.decidedAt,
 )
+/** The card states what the agent concluded without stating how sure it was —
+ *  which is the thing that decided whether a human was asked at all. */
+const displayConfidence = computed(() =>
+  previewedRun.value ? runOutput(previewedRun.value)?.confidence : props.vendor?.confidence,
+)
 </script>
 
 <template>
+  <!-- The empty state names the queue instead of describing the widget: on a
+       page where four vendors are parked at a gate, "select a vendor" is the
+       one thing the operator doesn't need told. -->
   <div v-if="!vendor" class="h-full flex items-center justify-center p-6">
-    <div class="max-w-50 text-center space-y-2">
-      <UIcon name="i-lucide-mouse-pointer-click" class="size-5 text-muted" aria-hidden="true" />
-      <p class="text-sm text-muted">Select a vendor to see its decision and past audit runs.</p>
+    <div class="max-w-56 text-center space-y-2">
+      <UIcon
+        :name="queue.length ? 'i-lucide-circle-alert' : 'i-lucide-mouse-pointer-click'"
+        class="size-5"
+        :class="queue.length ? 'text-error' : 'text-muted'"
+        aria-hidden="true"
+      />
+      <template v-if="queue.length">
+        <p class="text-sm">
+          {{ queue.length }} {{ queue.length === 1 ? 'vendor is' : 'vendors are' }} waiting on your
+          review.
+        </p>
+        <UButton size="xs" variant="subtle" @click="$emit('select', queue[0]!.vendorId)">
+          Start with {{ queue[0]!.name }}
+        </UButton>
+      </template>
+      <p v-else class="text-sm text-muted">
+        Select a vendor to see its decision and past audit runs.
+      </p>
     </div>
   </div>
 
@@ -116,7 +167,36 @@ const displayDecidedAt = computed(() =>
         {{ recommendationSentence(displayRecommendation, vendor.accessScope) }}
       </p>
       <p v-if="displayReasoning" class="text-sm text-muted">{{ displayReasoning }}</p>
-      <p class="text-xs text-muted">Decided {{ formatDay(displayDecidedAt) }}</p>
+      <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+        <span
+          v-if="displayConfidence !== undefined"
+          :class="displayConfidence < REVIEW_THRESHOLD ? 'text-error font-medium' : ''"
+        >{{ confidenceLabel(displayConfidence) }}</span>
+        <span v-if="displayConfidence !== undefined" aria-hidden="true">·</span>
+        <span>Decided {{ formatDay(displayDecidedAt) }}</span>
+      </p>
+    </div>
+
+    <!-- Queue position, then the handoff. Only shown for a gated vendor: on a
+         vendor that's already done, "2 of 4" would be describing a queue this
+         card isn't in. -->
+    <div v-if="queueIndex !== -1" class="space-y-2">
+      <p class="text-xs text-muted" data-testid="queue-position">
+        {{ queueIndex + 1 }} of {{ queue.length }} at the review gate
+      </p>
+      <UButton
+        v-if="nextInQueue"
+        size="xs"
+        variant="subtle"
+        color="neutral"
+        icon="i-lucide-arrow-right"
+        trailing
+        block
+        data-testid="next-in-queue"
+        @click="$emit('select', nextInQueue.vendorId)"
+      >
+        Next: {{ nextInQueue.name }}
+      </UButton>
     </div>
 
     <UButton
