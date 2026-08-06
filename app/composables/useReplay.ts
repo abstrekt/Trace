@@ -3,6 +3,31 @@ import { $fetch } from 'ofetch'
 import { createCorrectionMachine } from '~/machines/correction'
 
 /**
+ * A near-instant correction reads as suspicious rather than as an agent
+ * actually re-evaluating something. This floors the perceived latency
+ * without ever exceeding it — see `withMinDelay` below.
+ */
+const MIN_SUBMIT_DELAY_MS = 800
+
+/** Resolves after `ms`; never rejects. */
+function delay(ms: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * Waits for `promise` to settle, but never resolves sooner than `ms`.
+ *
+ * Deliberately not `await delay(ms)` then `await promise` — that would stack
+ * the artificial delay on top of real network latency. Racing them via
+ * `Promise.all` means the effective wait is `max(realLatency, ms)`, and a
+ * rejection from `promise` propagates immediately rather than waiting out
+ * the floor.
+ */
+function withMinDelay<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.all([promise, delay(ms)]).then(([result]) => result)
+}
+
+/**
  * Drives the correction flow.
  *
  * The machine owns which state we're in; this exposes the handful of booleans
@@ -15,10 +40,13 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     // interpolations. Nothing is lost — the service boundary is typed by the
     // machine, and errors still carry `statusCode` for `classify`.
     submit: ({ sessionId: id, eventId, reasoning, recommendation, disputedCriterion }) =>
-      $fetch(`/api/sessions/${id}/events/${eventId}/correct`, {
-        method: 'POST',
-        body: { reasoning, recommendation, disputedCriterion: disputedCriterion || undefined },
-      }),
+      withMinDelay(
+        $fetch(`/api/sessions/${id}/events/${eventId}/correct`, {
+          method: 'POST',
+          body: { reasoning, recommendation, disputedCriterion: disputedCriterion || undefined },
+        }),
+        MIN_SUBMIT_DELAY_MS,
+      ),
     refresh: onApplied,
   })
 
