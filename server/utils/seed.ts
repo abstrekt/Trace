@@ -1,12 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { buildSessionEvents } from '../../fixtures/orchestrator'
-import {
-  meridianQ2Correction,
-  q1Vendors,
-  q2Vendors,
-  Q1_DATE,
-  Q2_DATE,
-} from '../../fixtures/history'
+import { HISTORICAL_RUNS } from '../../fixtures/history'
+import type { HistoricalRun } from '../../fixtures/history'
 import { BLOCKED_VENDOR_ID } from '../../fixtures/vendors'
 import type { VendorFixture } from '../../fixtures/vendors'
 import { agentEvents, sessions } from '../db/schema'
@@ -28,8 +23,8 @@ async function seedCurrentRun(tx: any): Promise<Session> {
 }
 
 /**
- * Creates a session pre-parked at the blocked state, with all five vendors
- * seeded from the fixtures.
+ * Creates a session pre-parked at the blocked state, with all fifteen
+ * vendors seeded from the fixtures.
  *
  * Takes the db instance as a parameter so the API route, the standalone seed
  * script, and tests can all share one implementation.
@@ -43,8 +38,9 @@ interface HistoricalRunOptions {
    *  and vendor-history views read the right chronology. */
   createdAt: Date
   vendorList: VendorFixture[]
-  /** Only Meridian's Q2 run needs this — a pre-resolved fork/supersede. */
-  meridianCorrection?: typeof meridianQ2Correction
+  /** Only the run where Meridian was blocked-then-corrected needs this — a
+   *  pre-resolved fork/supersede. */
+  meridianCorrection?: NonNullable<HistoricalRun['correction']>
 }
 
 /**
@@ -165,22 +161,31 @@ async function seedHistoricalRun(
 }
 
 /**
- * Seeds the full demo workspace: two closed historical audit runs plus
- * today's live one (`seedCurrentRun`, unchanged in content from the original
- * single-session demo). One transaction, so a reviewer never sees a partial
- * workspace.
+ * Seeds the full demo workspace: every closed historical audit run in
+ * `HISTORICAL_RUNS` plus today's live one (`seedCurrentRun`, unchanged in
+ * content from the original single-session demo). One transaction, so a
+ * reviewer never sees a partial workspace.
+ *
+ * Loops the fixture array rather than naming each run individually — the
+ * historical depth is a property of `fixtures/history.ts`, not of this
+ * function, so adding or removing a quarter there is the only place that
+ * needs to change.
  */
 export async function seedDemoWorkspace(
   db: Db,
-): Promise<{ current: Session; q1: Session; q2: Session }> {
+): Promise<{ current: Session; historical: Session[] }> {
   return await db.transaction(async (tx) => {
     const current = await seedCurrentRun(tx)
-    const q1 = await seedHistoricalRun(tx, { createdAt: Q1_DATE, vendorList: q1Vendors })
-    const q2 = await seedHistoricalRun(tx, {
-      createdAt: Q2_DATE,
-      vendorList: q2Vendors,
-      meridianCorrection: meridianQ2Correction,
-    })
-    return { current, q1, q2 }
+    const historical: Session[] = []
+    for (const run of HISTORICAL_RUNS) {
+      historical.push(
+        await seedHistoricalRun(tx, {
+          createdAt: run.date,
+          vendorList: run.vendors,
+          meridianCorrection: run.correction,
+        }),
+      )
+    }
+    return { current, historical }
   })
 }

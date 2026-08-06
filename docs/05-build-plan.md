@@ -104,7 +104,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** Turn one hardcoded vendor into the full deterministic demo dataset.
 
-**Build:** Fixture orchestrator. All 5 vendors. The deliberate vendor-#3 failure. Seed script producing a session pre-parked at `blocked`.
+**Build:** Fixture orchestrator. All 15 vendors. The deliberate Meridian failure. Seed script producing a session pre-parked at `blocked`.
 
 **Exit criteria:**
 - A fresh DB + seed lands the demo at the blocked state deterministically and repeatably
@@ -166,8 +166,8 @@ Tests land with the code they cover, not in a separate pass at the end:
 | --- | --- | --- |
 | `replay.test.ts` | 2 | fork/supersede/cascade rules (unit) |
 | `correct.db.test.ts` | 2 | row-level immutability against real Postgres (integration, skips without a DB) |
-| `fixtures.test.ts` | 3 | five vendors, one block, deterministic seed, plus the fixture invariants — citations resolve to a real document, tier-scoped criteria are `not-applicable` below that tier (unit) |
-| `history.test.ts` | 3 | the two closed quarters: Meridian's document lifecycle across all three runs, the Q2 correction's shape, promised-vs-actual review dates (unit) |
+| `fixtures.test.ts` | 3 | fifteen vendors, one block, deterministic seed, plus the fixture invariants — citations resolve to a real document, tier-scoped criteria are `not-applicable` below that tier (unit) |
+| `history.test.ts` | 3 | the eight closed historical runs: Meridian's document lifecycle across all nine runs, the correction's shape, promised-vs-actual review dates (unit) |
 | `seed.db.test.ts` | 3 | the three-session workspace in real Postgres — backdating, the Q2 fork/supersede, and the chronology unit tests can't see (integration, skips without a DB) |
 | `auditExport.test.ts` | 4 | audit-trail export payload (unit) |
 | `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |

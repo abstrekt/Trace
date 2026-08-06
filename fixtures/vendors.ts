@@ -7,17 +7,19 @@ import type {
 import { listPhrase, scopeLabel } from '../shared/utils/labels'
 
 /**
- * The demo dataset: five vendors in a quarterly access review.
+ * The demo dataset: fifteen vendors in a quarterly access review.
  *
- * Four cleared the review gate and ran to completion. One did not — and the
- * one that stopped is the one the agent got wrong.
+ * Fourteen cleared the review gate and ran to completion. One did not — and
+ * the one that stopped is the one the agent got wrong.
  *
- * **Why only vendor #3 paused.** The gate engages on the agent's own
+ * **Why only Meridian paused.** The gate engages on the agent's own
  * confidence, not on which way the decision went. Orillion's revoke is
  * unambiguous (0.96) and proceeded; Meridian's is a judgement call the agent
  * shouldn't have made alone (0.61) and stopped. The honest weakness of that
  * rule: a *confident but wrong* decision slips straight through, which is why
- * completed vendors remain correctable after the fact.
+ * completed vendors remain correctable after the fact. Every other vendor is
+ * a clean, unambiguous retain or revoke — a working gate should catch few
+ * genuine exceptions, not many.
  *
  * This is fixture data, not an engine. No confidence threshold is evaluated
  * anywhere in the code — the chains below are hand-authored to embody it.
@@ -244,6 +246,138 @@ export const orillion: Omit<VendorFixture, 'chain'> = {
 }
 
 // ---------------------------------------------------------------------------
+// Ten more vendors — simple, unambiguous archetypes (clean retain or clean
+// revoke) rather than new judgement calls. Meridian stays the only one that
+// needs a human. Tier mix scaled ~3x from the original 3:1:1
+// (processor:vendor:low-risk) ratio.
+
+export const vantagePayroll: Omit<VendorFixture, 'chain'> = {
+  id: 'vantage-payroll',
+  name: 'Vantage Payroll',
+  tier: 'processor',
+  accessScope: ['customer-pii', 'billing-exports'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2027-01-15' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-09-10' },
+    { type: 'w9', status: 'current', filedOn: '2026-01-05' },
+  ],
+}
+
+export const solsticeCrm: Omit<VendorFixture, 'chain'> = {
+  id: 'solstice-crm',
+  name: 'Solstice CRM',
+  tier: 'processor',
+  accessScope: ['customer-pii'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-10-31' },
+    { type: 'dpa', status: 'signed', signedOn: '2026-01-20' },
+    { type: 'w9', status: 'current', filedOn: '2026-02-01' },
+  ],
+}
+
+export const ledgerlineAnalytics: Omit<VendorFixture, 'chain'> = {
+  id: 'ledgerline-analytics',
+  name: 'Ledgerline Analytics',
+  tier: 'processor',
+  accessScope: ['billing-exports', 'customer-pii'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2027-03-31' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-12-15' },
+    { type: 'w9', status: 'current', filedOn: '2026-01-10' },
+  ],
+}
+
+export const pinecrestSupport: Omit<VendorFixture, 'chain'> = {
+  id: 'pinecrest-support',
+  name: 'Pinecrest Support',
+  tier: 'processor',
+  accessScope: ['customer-pii'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-09-30' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-10-05' },
+    { type: 'w9', status: 'current', filedOn: '2026-01-18' },
+  ],
+}
+
+/**
+ * Was clean through the last two quarters (`fixtures/history.ts`) — SOC 2 and
+ * W-9 both lapsed since, right after this quarter's window opened. DPA stays
+ * signed throughout; unlike Meridian there's no mitigating evidence for the
+ * two that did lapse, so the revoke is confident, not a judgement call.
+ */
+export const driftwoodIntegrations: Omit<VendorFixture, 'chain'> = {
+  id: 'driftwood-integrations',
+  name: 'Driftwood Integrations',
+  tier: 'processor',
+  accessScope: ['customer-pii', 'product-telemetry'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'expired', expiredOn: '2026-07-15' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-06-01' },
+    { type: 'w9', status: 'expired', expiredOn: '2026-07-31' },
+  ],
+}
+
+/** Same shape as Driftwood — clean last quarter, SOC 2 and W-9 lapsed since,
+ *  DPA unaffected. A second, independent example of the same decline. */
+export const halcyonMetrics: Omit<VendorFixture, 'chain'> = {
+  id: 'halcyon-metrics',
+  name: 'Halcyon Metrics',
+  tier: 'processor',
+  accessScope: ['product-telemetry'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'expired', expiredOn: '2026-07-25' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-08-01' },
+    { type: 'w9', status: 'expired', expiredOn: '2026-07-15' },
+  ],
+}
+
+export const cobaltFreight: Omit<VendorFixture, 'chain'> = {
+  id: 'cobalt-freight',
+  name: 'Cobalt Freight',
+  tier: 'vendor',
+  accessScope: ['shipment-manifests'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-12-31' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-07-01' },
+    { type: 'w9', status: 'current', filedOn: '2026-01-12' },
+  ],
+}
+
+export const ferrousDistribution: Omit<VendorFixture, 'chain'> = {
+  id: 'ferrous-distribution',
+  name: 'Ferrous Distribution',
+  tier: 'vendor',
+  accessScope: ['shipment-manifests'],
+  documents: [
+    { type: 'soc2-type-ii', status: 'current', expiresOn: '2026-08-15' },
+    { type: 'dpa', status: 'signed', signedOn: '2025-05-20' },
+    { type: 'w9', status: 'current', filedOn: '2026-02-05' },
+  ],
+}
+
+export const willowmerePromo: Omit<VendorFixture, 'chain'> = {
+  id: 'willowmere-promo',
+  name: 'Willowmere Promo',
+  tier: 'low-risk',
+  accessScope: ['marketing-assets'],
+  documents: [
+    { type: 'w9', status: 'current', filedOn: '2026-02-10' },
+    { type: 'msa', status: 'signed', signedOn: '2025-04-15' },
+  ],
+}
+
+export const briarcliffEvents: Omit<VendorFixture, 'chain'> = {
+  id: 'briarcliff-events',
+  name: 'Briarcliff Events',
+  tier: 'low-risk',
+  accessScope: ['marketing-assets'],
+  documents: [
+    { type: 'w9', status: 'current', filedOn: '2026-01-25' },
+    { type: 'msa', status: 'signed', signedOn: '2025-03-01' },
+  ],
+}
+
+// ---------------------------------------------------------------------------
 
 export const vendors: VendorFixture[] = [
   {
@@ -376,6 +510,252 @@ export const vendors: VendorFixture[] = [
         'Vendor notified of revocation. Escalation ticket opened with procurement.',
         { type: 'escalation', owner: 'procurement' },
       ),
+    ],
+  },
+  {
+    ...vantagePayroll,
+    chain: [
+      perceive(vantagePayroll),
+      decide(
+        'retain',
+        0.93,
+        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2027-01-15.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-09-10.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-05.'),
+        ],
+      ),
+      act(vantagePayroll, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-10-15.', {
+        type: 'scheduled-review',
+        due: '2026-10-15',
+      }),
+    ],
+  },
+  {
+    ...solsticeCrm,
+    chain: [
+      perceive(solsticeCrm),
+      decide(
+        'retain',
+        0.92,
+        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2026-10-31.'),
+          criterionMet(DPA_CRITERION, 'Signed 2026-01-20.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-01.'),
+        ],
+      ),
+      act(solsticeCrm, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-09-15.', {
+        type: 'scheduled-review',
+        due: '2026-09-15',
+      }),
+    ],
+  },
+  {
+    ...ledgerlineAnalytics,
+    chain: [
+      perceive(ledgerlineAnalytics),
+      decide(
+        'retain',
+        0.9,
+        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2027-03-31.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-12-15.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-10.'),
+        ],
+      ),
+      act(ledgerlineAnalytics, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-12-01.', {
+        type: 'scheduled-review',
+        due: '2026-12-01',
+      }),
+    ],
+  },
+  {
+    ...pinecrestSupport,
+    chain: [
+      perceive(pinecrestSupport),
+      decide(
+        'retain',
+        0.89,
+        'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9. No exceptions found.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionMet(SOC2_CRITERION, 'Valid through 2026-09-30.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-10-05.'),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-18.'),
+        ],
+      ),
+      act(pinecrestSupport, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-08-30.', {
+        type: 'scheduled-review',
+        due: '2026-08-30',
+      }),
+    ],
+  },
+  {
+    ...driftwoodIntegrations,
+    chain: [
+      perceive(driftwoodIntegrations),
+      decide(
+        'revoke',
+        0.93,
+        'SOC 2 Type II expired 2026-07-15 and tax documentation lapsed 2026-07-31, both since the last review. Signed DPA remains on file but does not cover the other two gaps. Processor tier with customer PII and telemetry access — recommending revocation pending renewed reports.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionUnmet(SOC2_CRITERION, 'Expired 2026-07-15.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-06-01.'),
+          criterionUnmet(TAX_CRITERION, 'W-9 lapsed 2026-07-31.'),
+        ],
+      ),
+      act(driftwoodIntegrations, 'revoke'),
+      observe(
+        'revoke',
+        'Vendor notified of revocation. Escalation ticket opened with procurement.',
+        { type: 'escalation', owner: 'procurement' },
+      ),
+    ],
+  },
+  {
+    ...halcyonMetrics,
+    chain: [
+      perceive(halcyonMetrics),
+      decide(
+        'revoke',
+        0.92,
+        'SOC 2 Type II expired 2026-07-25 and tax documentation lapsed 2026-07-15, both since the last review. Signed DPA remains on file but does not cover the other two gaps. Processor tier with telemetry access — recommending revocation pending renewed reports.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionUnmet(SOC2_CRITERION, 'Expired 2026-07-25.'),
+          criterionMet(DPA_CRITERION, 'Signed 2025-08-01.'),
+          criterionUnmet(TAX_CRITERION, 'W-9 lapsed 2026-07-15.'),
+        ],
+      ),
+      act(halcyonMetrics, 'revoke'),
+      observe(
+        'revoke',
+        'Vendor notified of revocation. Escalation ticket opened with procurement.',
+        { type: 'escalation', owner: 'procurement' },
+      ),
+    ],
+  },
+  {
+    ...cobaltFreight,
+    chain: [
+      perceive(cobaltFreight),
+      decide(
+        'retain',
+        0.93,
+        'Vendor tier, with no access to customer data — the processor-tier SOC 2 and DPA requirements do not apply here. Tax documentation is the one requirement in scope and the W-9 is current.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Vendor tier — SOC 2 is only required for processor-tier access. A report valid through 2026-12-31 is on file regardless.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required. One signed 2025-07-01 is on file regardless.',
+          ),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-12.'),
+        ],
+      ),
+      act(cobaltFreight, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-11-15.', {
+        type: 'scheduled-review',
+        due: '2026-11-15',
+      }),
+    ],
+  },
+  {
+    ...ferrousDistribution,
+    chain: [
+      perceive(ferrousDistribution),
+      decide(
+        'retain',
+        0.91,
+        'Vendor tier, with no access to customer data — the processor-tier SOC 2 and DPA requirements do not apply here. Tax documentation is the one requirement in scope and the W-9 is current.',
+        ['soc2-type-ii', 'dpa', 'w9'],
+        [
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Vendor tier — SOC 2 is only required for processor-tier access. A report valid through 2026-08-15 is on file regardless.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required. One signed 2025-05-20 is on file regardless.',
+          ),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-05.'),
+        ],
+      ),
+      act(ferrousDistribution, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2026-10-01.', {
+        type: 'scheduled-review',
+        due: '2026-10-01',
+      }),
+    ],
+  },
+  {
+    ...willowmerePromo,
+    chain: [
+      perceive(willowmerePromo),
+      decide(
+        'retain',
+        0.87,
+        'Low-risk tier with no access to customer data or financial systems. SOC 2 is not required at this tier; W-9 and MSA are both current.',
+        ['w9', 'msa'],
+        [
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Low-risk tier — SOC 2 is only required for processor-tier access.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required.',
+          ),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-02-10.'),
+        ],
+      ),
+      act(willowmerePromo, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2027-02-01.', {
+        type: 'scheduled-review',
+        due: '2027-02-01',
+      }),
+    ],
+  },
+  {
+    ...briarcliffEvents,
+    chain: [
+      perceive(briarcliffEvents),
+      decide(
+        'retain',
+        0.86,
+        'Low-risk tier with no access to customer data or financial systems. SOC 2 is not required at this tier; W-9 and MSA are both current.',
+        ['w9', 'msa'],
+        [
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Low-risk tier — SOC 2 is only required for processor-tier access.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required.',
+          ),
+          criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-25.'),
+        ],
+      ),
+      act(briarcliffEvents, 'retain'),
+      observe('retain', 'Access retained. Next scheduled review 2027-01-01.', {
+        type: 'scheduled-review',
+        due: '2027-01-01',
+      }),
     ],
   },
 ]

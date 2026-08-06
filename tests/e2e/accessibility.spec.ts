@@ -109,9 +109,9 @@ for (const mode of COLOR_MODES) {
       await page.goto(`/session/${sessionId}`)
       await expect(page.locator('.vue-flow__node').first()).toBeVisible()
       await page.getByRole('checkbox', { name: /show superseded history/i }).check()
-      // 20 live events after the correction (16 untouched + 4 for the corrected
+      // 60 live events after the correction (56 untouched + 4 for the corrected
       // vendor) plus the 1 superseded decision now shown.
-      await expect(page.locator('.vue-flow__node')).toHaveCount(21)
+      await expect(page.locator('.vue-flow__node')).toHaveCount(61)
 
       const results = await runAxe(page)
       expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])

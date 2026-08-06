@@ -14,9 +14,9 @@ import { expectCitationsResolve, expectTierScopingConsistent } from './support/i
 const SESSION = 'session-under-test'
 
 describe('vendor fixtures', () => {
-  it('defines five vendors with unique ids', () => {
-    expect(vendors).toHaveLength(5)
-    expect(new Set(vendors.map((v) => v.id)).size).toBe(5)
+  it('defines fifteen vendors with unique ids', () => {
+    expect(vendors).toHaveLength(15)
+    expect(new Set(vendors.map((v) => v.id)).size).toBe(15)
   })
 
   it('blocks exactly one vendor, and it is the declared one', () => {
@@ -102,14 +102,14 @@ describe('vendor fixtures', () => {
     expectTierScopingConsistent(vendors)
   })
 
-  it('includes both a correct revoke and the incorrect one', () => {
+  it('includes both confident revokes and the incorrect one', () => {
     const revokes = vendors.filter(
       (v) =>
         (v.chain.find((e) => e.phase === 'decide')!.output as any).recommendation ===
         'revoke',
     )
     expect(revokes.map((v) => v.id).sort()).toEqual(
-      ['orillion-cloud', BLOCKED_VENDOR_ID].sort(),
+      ['driftwood-integrations', 'halcyon-metrics', 'orillion-cloud', BLOCKED_VENDOR_ID].sort(),
     )
   })
 })

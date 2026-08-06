@@ -1,3 +1,4 @@
+// E2E is opt-in via `pnpm test:e2e:run`. Default `pnpm test:e2e` is disabled (demo cost).
 import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({

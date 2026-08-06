@@ -10,7 +10,7 @@ Trace is an execution debugger for AI agents. It renders an agent's work as a st
 
 ## Who it's for
 
-IT / governance operators running compliance-sensitive workflows — people who need to *supervise* an agent, not just chat with one. The concrete scenario built here is a vendor access compliance audit: the agent reviews five vendors' compliance documentation and decides whether to retain or revoke each vendor's access. One case is deliberately wrong, so there's a real correction to make, not a scripted happy path.
+IT / governance operators running compliance-sensitive workflows — people who need to *supervise* an agent, not just chat with one. The concrete scenario built here is a vendor access compliance audit: the agent reviews fifteen vendors' compliance documentation and decides whether to retain or revoke each vendor's access. One case is deliberately wrong, so there's a real correction to make, not a scripted happy path.
 
 ## Why this shape, not a chatbot
 

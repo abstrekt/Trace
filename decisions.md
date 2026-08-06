@@ -358,3 +358,15 @@ Q2's run date could not move: Meridian's Q1 SOC 2 runs to 2026-05-31 and its int
 The general lesson is the one the existing fixture tests already half-encoded: this demo has no live model, so a fixture that contradicts itself is indistinguishable from a product bug. All six new invariants were written first and failed against the fixtures as they stood. Every defect had survived a good test suite because it sat in a dimension nothing asserted — which is the argument for pairing each fix with its rule rather than just correcting the data.
 
 **Deliberately cut:** Surfacing that the live Meridian decision repeats one an operator already overrode last quarter. The two decisions are character-identical on effectively identical evidence, and the file comments claim this reads as "a vendor that keeps needing review, not a rerun of one bug" — but nothing in the data or the UI carries that distinction, so it currently reads as copy-paste. Carrying a `priorCorrection` marker and rendering it is the strongest story left in this fixture set; it is a feature, not a data fix, and was scoped out of an integrity pass. Also cut: displaying `REVIEW_THRESHOLD` in the review banner ("below the 0.75 review threshold"), which would make the gate legible instead of asserting the agent was unsure without saying against what.
+
+---
+
+## Playwright E2E — temporarily disabled at the default entry point — 2026-08-06
+
+**Decision:** `pnpm test:e2e` now prints a skip message and exits 0; the real suite runs only via `pnpm test:e2e:run`. All three spec files and Playwright deps stay in the tree.
+
+**Alternatives considered:** Deleting `tests/e2e/` or uninstalling `@playwright/test` — would break type imports and make re-enable a reinstall. Adding `test.skip` to every test — 20+ edits across three files for the same effect. A Makefile wrapper — rejected earlier for the same reason as setup: delegation-only surface with no logic.
+
+**Reasoning:** The suite spins up `pnpm dev`, compiles cold routes, and runs ~25 browser tests including a 10-case axe matrix — meaningful before ship, but too slow and token-heavy for routine agent loops on a demo project. Vitest already covers replay rules, correction immutability (with DB), fixtures, graph layout, and the XState machine. Disabling at the script boundary is one-line reversible and stops agents from treating E2E as the default verification step without losing the investment in `vendor-audit.spec.ts`, `home.spec.ts`, and `accessibility.spec.ts`.
+
+**Deliberately cut:** Running E2E on every change or in CI for now — re-enable by pointing `test:e2e` back at `playwright test` when deploy is imminent.

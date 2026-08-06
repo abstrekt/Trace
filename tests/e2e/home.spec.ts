@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test'
  *
  * The homepage always renders whichever session is currently "latest" (see
  * `/api/demo-session`), not a session this file creates itself — every
- * session, whoever creates it, seeds the same fixed five vendors with the
+ * session, whoever creates it, seeds the same fixed fifteen vendors with the
  * same recommendations and statuses (see `server/utils/seed.ts`), so the
  * content asserted on here is stable even though other spec files are
  * concurrently creating their own throwaway sessions against the same dev
@@ -26,7 +26,7 @@ test('the cold entry point seeds a workspace and the homepage table links into a
 }) => {
   await openHome(page)
 
-  // The current run's five vendors, as table rows — not a single button.
+  // The current run's fifteen vendors, as table rows — not a single button.
   await expect(page.getByTestId('audit-row-meridian-data-services')).toBeVisible()
   await expect(page.getByTestId('audit-row-orillion-cloud')).toBeVisible()
 
@@ -67,11 +67,13 @@ test('selecting a filter narrows the table, and Clear resets it', async ({ page 
   await expect(page.getByTestId('audit-row-orillion-cloud')).toBeVisible()
   await expect(page.getByTestId('audit-row-meridian-data-services')).toBeVisible()
 
-  // Northwind Logistics is the run's one "vendor"-tier vendor (the others are
-  // processor or low-risk) — filtered on tier rather than status, since
-  // status is mutable: `vendor-audit.spec.ts` corrects Meridian's blocked
-  // decision concurrently against this same dev database, and the homepage
-  // always renders whichever session is currently latest.
+  // Northwind Logistics is one of several "vendor"-tier vendors (alongside
+  // Cobalt Freight and Ferrous Distribution) — filtered on tier rather than
+  // status, since status is mutable: `vendor-audit.spec.ts` corrects
+  // Meridian's blocked decision concurrently against this same dev database,
+  // and the homepage always renders whichever session is currently latest.
+  // Orillion and Meridian are both processor-tier, so they drop out of a
+  // vendor-tier filter regardless of how many other vendor-tier rows exist.
   await page.getByRole('checkbox', { name: /vendor tier/i }).click()
 
   await expect(page.getByTestId('audit-row-northwind-logistics')).toBeVisible()
@@ -123,24 +125,34 @@ test('sorting a column header re-orders the table, and re-sorts in reverse on a 
   await openHome(page)
 
   const rows = page.locator('tbody tr')
-  await expect(rows).toHaveCount(5)
+  await expect(rows).toHaveCount(15)
 
   await page.getByRole('button', { name: 'Sort by Vendor' }).click()
   await expect(rows.first()).toHaveAttribute('data-testid', 'audit-row-bellhaven-print')
 
   const expectedAsc = [
     'audit-row-bellhaven-print',
+    'audit-row-briarcliff-events',
     'audit-row-calyx-analytics',
+    'audit-row-cobalt-freight',
+    'audit-row-driftwood-integrations',
+    'audit-row-ferrous-distribution',
+    'audit-row-halcyon-metrics',
+    'audit-row-ledgerline-analytics',
     'audit-row-meridian-data-services',
     'audit-row-northwind-logistics',
     'audit-row-orillion-cloud',
+    'audit-row-pinecrest-support',
+    'audit-row-solstice-crm',
+    'audit-row-vantage-payroll',
+    'audit-row-willowmere-promo',
   ]
   expect(
     await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))),
   ).toEqual(expectedAsc)
 
   await page.getByRole('button', { name: 'Sort by Vendor' }).click()
-  await expect(rows.first()).toHaveAttribute('data-testid', 'audit-row-orillion-cloud')
+  await expect(rows.first()).toHaveAttribute('data-testid', 'audit-row-willowmere-promo')
   expect(
     await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid'))),
   ).toEqual([...expectedAsc].reverse())
@@ -169,7 +181,7 @@ test('the agent card renders vendor and attention counts', async ({ page, reques
     ).length
 
     await expect(agentCard.getByText('Vendors', { exact: true })).toBeVisible()
-    expect((await agentCard.locator('dd').nth(0).textContent())?.trim()).toBe('5')
+    expect((await agentCard.locator('dd').nth(0).textContent())?.trim()).toBe('15')
     await expect(agentCard.getByText('Needs attention', { exact: true })).toBeVisible()
     expect((await agentCard.locator('dd').nth(1).textContent())?.trim()).toBe(
       String(expectedAttentionCount),

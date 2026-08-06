@@ -34,11 +34,30 @@ _(pending deploy)_
 
 ## Local setup
 
-_(pending — commands land here once the Nuxt app and `docker-compose.yml` are scaffolded)_
+**Prerequisites:** Node 20+, pnpm, Docker
+
+```bash
+pnpm setup   # install deps + start Postgres + seed demo data
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) — the homepage shows the vendor audit worklist with one blocked case ready to correct.
+
+| Command | Purpose |
+|---------|---------|
+| `pnpm db:seed` | Reset demo data (truncate + reseed) |
+| `pnpm db:fresh` | Wipe Postgres volume and reseed from scratch |
+| `pnpm db:studio` | Open Drizzle Studio |
+| `pnpm test` | Vitest unit + integration (integration skips without a DB) |
+| `pnpm test:e2e:run` | Playwright E2E, opt-in (`npx playwright install chromium` first time) |
 
 ## Environment variables
 
-_(pending — `.env.example` will list required vars here once server routes exist)_
+Copy [`.env.example`](.env.example) to `.env` — `pnpm setup` does this automatically if `.env` is missing.
+
+| Variable | Purpose |
+|----------|---------|
+| `DATABASE_URL` | Postgres connection string. Defaults to `postgresql://trace:trace@localhost:5432/trace` for the local Docker service (`pnpm db:up`). In production, point at Neon. |
 
 ## Stack
 
@@ -52,7 +71,14 @@ Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
 
 ## Tests
 
-_(pending — Vitest for state machine/unit tests, one Playwright E2E happy path)_
+```bash
+pnpm test          # Vitest — unit + integration (integration skips without DATABASE_URL)
+pnpm test:e2e:run  # Playwright — opt-in; starts dev server via playwright.config.ts
+```
+
+`pnpm test:e2e` is temporarily disabled (prints a skip message). Specs under `tests/e2e/` are kept for manual runs before ship.
+
+First-time Playwright: `npx playwright install chromium`.
 
 ## Decisions
 

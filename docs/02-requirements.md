@@ -3,7 +3,7 @@
 ## In scope (MVP)
 
 1. Three-panel layout: chat (task framing) + execution graph + audit trail
-2. Vendor compliance audit demo: 5 vendors, agent incorrectly recommends revoking a compliant vendor's access (vendor #3)
+2. Vendor compliance audit demo: 15 vendors, agent incorrectly recommends revoking a compliant vendor's access (Meridian Data Services)
 3. Vue Flow graph rendering the Perceive → Decide → Act → Observe phases per vendor as a live, inspectable structure
 4. Node-level detail: opening a Decide node shows the evidence and reasoning behind it
 5. Correction: edit the reasoning at a Decide node and trigger **replay from here**
@@ -24,7 +24,7 @@
 ## Functional requirements
 
 ### Execution graph
-- FR1: The graph renders one Perceive → Decide → Act → Observe sequence per vendor, laid out so all 5 vendors' progress is visible at once
+- FR1: The graph renders one Perceive → Decide → Act → Observe sequence per vendor, laid out so all 15 vendors' progress is visible at once
 - FR2: Each node shows its current status (pending / running / done / blocked) without requiring a click
 - FR3: Opening a node shows its evidence/input, reasoning/output, and timestamp
 - FR4: The graph reflects a correction or replay immediately — no manual refresh
@@ -53,7 +53,7 @@
 - Focus moves deliberately on state transitions (e.g. opening a node, submitting a correction) rather than getting lost
 
 ### Performance
-- No hard performance budget — data volume is fixture-bounded (5 vendors × 4 phases = 20 nodes max), not production scale
+- No hard performance budget — data volume is fixture-bounded (15 vendors × 4 phases = 60 nodes max), not production scale
 - Graph and audit-trail updates should not cause visible jank or unnecessary full-tree re-renders on correction/replay (see `AGENTS.md` frontend standards)
 
 ### Browser support

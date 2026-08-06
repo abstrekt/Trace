@@ -7,7 +7,7 @@ import { deriveSessionStatus } from '../shared/utils/session'
 
 /**
  * Resets the database to the canonical demo workspace: today's live session
- * plus two closed historical ones.
+ * plus every closed historical run in `fixtures/history.ts`.
  *
  * Truncates first, so running it twice leaves exactly this workspace rather
  * than accumulating duplicates — that's what makes the demo repeatable.
@@ -32,13 +32,15 @@ try {
   await db.delete(agentEvents)
   await db.delete(sessions)
 
-  const { current, q1, q2 } = await seedDemoWorkspace(db)
+  const { current, historical } = await seedDemoWorkspace(db)
 
   const events = await db.select().from(agentEvents)
   const blocked = events.filter((e) => e.phase === 'decide' && e.status === 'blocked')
   const currentEvents = events.filter((e) => e.sessionId === current.id)
 
-  console.log(`Seeded workspace: current ${current.id}, Q1 ${q1.id}, Q2 ${q2.id}`)
+  console.log(
+    `Seeded workspace: current ${current.id}, ${historical.length} historical runs (${historical.map((s) => s.id).join(', ')})`,
+  )
   console.log(`  status (current): ${deriveSessionStatus(currentEvents as never)}`)
   console.log(`  events (total):   ${events.length}`)
   console.log(`  blocked (total):  ${blocked.length} (${blocked.map((e) => e.vendorId).join(', ')})`)

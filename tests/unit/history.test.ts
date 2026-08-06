@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  meridianQ2Correction,
-  meridianQ2Fixture,
-  q1Vendors,
-  q2Vendors,
-  Q1_DATE,
-  Q2_DATE,
-} from '../../fixtures/history'
-import {
-  BLOCKED_VENDOR_ID,
-  CRITERIA,
-  REVIEW_THRESHOLD,
-  vendorById,
-} from '../../fixtures/vendors'
+import { HISTORICAL_RUNS, meridianHistoricalCorrection, meridianHistoricalFixture } from '../../fixtures/history'
+import { BLOCKED_VENDOR_ID, CRITERIA, REVIEW_THRESHOLD, vendorById } from '../../fixtures/vendors'
 import type { VendorDocument } from '../../fixtures/vendors'
 import {
   expectCitationsResolve,
@@ -20,133 +8,147 @@ import {
   followUpDueDates,
 } from './support/invariants'
 
-describe('history fixtures — Q1', () => {
-  it('defines all five vendors, none blocked', () => {
-    expect(q1Vendors).toHaveLength(5)
-    expect(new Set(q1Vendors.map((v) => v.id)).size).toBe(5)
-    for (const vendor of q1Vendors) {
-      expect(vendor.chain.map((e) => e.phase), vendor.id).toEqual([
-        'perceive',
-        'decide',
-        'act',
-        'observe',
-      ])
-      expect(vendor.chain.every((e) => e.status === 'done'), vendor.id).toBe(true)
+describe('history fixtures — every run', () => {
+  it('every vendor in every run runs the full loop, sequenced from 1', () => {
+    for (const run of HISTORICAL_RUNS) {
+      for (const vendor of run.vendors) {
+        expect(vendor.chain.map((e) => e.phase), vendor.id).toEqual([
+          'perceive',
+          'decide',
+          'act',
+          'observe',
+        ])
+        expect(vendor.chain.every((e) => e.status === 'done'), vendor.id).toBe(true)
+
+        const sequences = vendor.chain.map((e) => e.sequence)
+        expect(sequences, vendor.id).toEqual(sequences.map((_, i) => i + 1))
+      }
     }
   })
 
-  it('numbers each chain contiguously from 1', () => {
-    for (const vendor of q1Vendors) {
-      const sequences = vendor.chain.map((e) => e.sequence)
-      expect(sequences, vendor.id).toEqual(sequences.map((_, i) => i + 1))
+  it('no run is empty, and no run\'s vendor list has a duplicate id', () => {
+    for (const run of HISTORICAL_RUNS) {
+      expect(run.vendors.length, run.date.toISOString()).toBeGreaterThan(0)
+      expect(new Set(run.vendors.map((v) => v.id)).size, run.date.toISOString()).toBe(
+        run.vendors.length,
+      )
     }
   })
 
-  it("shows Meridian's SOC 2 as still current — the same date it later expires", () => {
-    const meridian = q1Vendors.find((v) => v.id === BLOCKED_VENDOR_ID)!
-    const decide = meridian.chain.find((e) => e.phase === 'decide')!
-    expect(decide.status).toBe('done')
-    expect((decide.output as { recommendation: string }).recommendation).toBe('retain')
+  it('cites only documents that are actually on the vendor’s record, every run', () => {
+    for (const run of HISTORICAL_RUNS) expectCitationsResolve(run.vendors)
   })
 
-  it('cites only documents that are actually on the vendor’s record', () => {
-    expectCitationsResolve(q1Vendors)
-  })
-
-  it('treats a processor-only criterion as not-applicable below that tier', () => {
-    expectTierScopingConsistent(q1Vendors)
+  it('treats a processor-only criterion as not-applicable below that tier, every run', () => {
+    for (const run of HISTORICAL_RUNS) expectTierScopingConsistent(run.vendors)
   })
 
   it('never promises a re-review for a date after the run that supersedes it', () => {
-    // Q1 tells each vendor when it will next be looked at. Q2 is that look —
-    // so a Q1 date landing after Q2 ran would read, in the vendor-history
-    // panel, as a review that happened before it was due.
-    for (const { vendorId, due } of followUpDueDates(q1Vendors)) {
-      expect(+due, vendorId).toBeGreaterThan(+Q1_DATE)
-      expect(+due, vendorId).toBeLessThanOrEqual(+Q2_DATE)
+    // Each run tells its vendors when they'll next be looked at — the next
+    // run in the array is that look, so a promised date landing after it
+    // would read, in the vendor-history panel, as a review that happened
+    // before it was due. The last run's dates have no fixed "next run" here
+    // — the live session is seeded at `now()`, checked in the integration
+    // test instead.
+    for (let i = 0; i < HISTORICAL_RUNS.length; i++) {
+      const run = HISTORICAL_RUNS[i]!
+      const next = HISTORICAL_RUNS[i + 1]
+      for (const { vendorId, due } of followUpDueDates(run.vendors)) {
+        expect(+due, `${run.date.toISOString()} / ${vendorId}`).toBeGreaterThan(+run.date)
+        if (next) {
+          expect(+due, `${run.date.toISOString()} / ${vendorId}`).toBeLessThanOrEqual(+next.date)
+        }
+      }
+    }
+  })
+
+  it('runs are ordered chronologically', () => {
+    for (let i = 1; i < HISTORICAL_RUNS.length; i++) {
+      expect(+HISTORICAL_RUNS[i]!.date).toBeGreaterThan(+HISTORICAL_RUNS[i - 1]!.date)
+    }
+  })
+
+  it('once a vendor onboards, it appears in every run through the end of the sequence', () => {
+    // Vendors onboard partway through, but don't drop out once seeded — a
+    // gap would read as a vendor that vanished and reappeared, not one whose
+    // review cadence is simply staggered. Meridian's Run-8 gap in `.vendors`
+    // is not a gap — it's handled via `.correction` that run instead.
+    const presentAt = (i: number, vendorId: string) =>
+      HISTORICAL_RUNS[i]!.vendors.some((v) => v.id === vendorId) ||
+      (vendorId === BLOCKED_VENDOR_ID && HISTORICAL_RUNS[i]!.correction !== undefined)
+
+    const firstSeenAt = new Map<string, number>()
+    HISTORICAL_RUNS.forEach((run, i) => {
+      for (const vendor of run.vendors) {
+        if (!firstSeenAt.has(vendor.id)) firstSeenAt.set(vendor.id, i)
+      }
+    })
+
+    for (const [vendorId, firstIndex] of firstSeenAt) {
+      for (let i = firstIndex; i < HISTORICAL_RUNS.length; i++) {
+        expect(presentAt(i, vendorId), `${vendorId} missing from run ${i}`).toBe(true)
+      }
     }
   })
 })
 
-describe('history fixtures — Q2', () => {
-  it('covers the four straightforward vendors, all resolved', () => {
-    expect(q2Vendors).toHaveLength(4)
-    expect(q2Vendors.some((v) => v.id === BLOCKED_VENDOR_ID)).toBe(false)
-    for (const vendor of q2Vendors) {
-      expect(vendor.chain.every((e) => e.status === 'done'), vendor.id).toBe(true)
-    }
-  })
-
-  it('cites only documents that are actually on the vendor’s record', () => {
-    expectCitationsResolve(q2Vendors)
-  })
-
-  it('treats a processor-only criterion as not-applicable below that tier', () => {
-    expectTierScopingConsistent(q2Vendors)
-  })
-
-  it('promises re-reviews that fall after Q2 ran and before the live run', () => {
-    // The live run has no fixed date — it's seeded at `now()` — so the upper
-    // bound is checked against real timestamps in the integration test. Here,
-    // only that Q2 doesn't promise a date in its own past.
-    for (const { vendorId, due } of followUpDueDates(q2Vendors)) {
-      expect(+due, vendorId).toBeGreaterThan(+Q2_DATE)
-    }
-  })
-})
-
-describe('history fixtures — meridianQ2Correction', () => {
+describe('history fixtures — meridianHistoricalCorrection', () => {
   it('blocks on the same shape the live gate uses', () => {
-    expect(meridianQ2Correction.originalDecide.status).toBe('blocked')
-    expect(meridianQ2Correction.originalDecide.sequence).toBe(2)
-    const { confidence } = meridianQ2Correction.originalDecide.output as { confidence: number }
+    expect(meridianHistoricalCorrection.originalDecide.status).toBe('blocked')
+    expect(meridianHistoricalCorrection.originalDecide.sequence).toBe(2)
+    const { confidence } = meridianHistoricalCorrection.originalDecide.output as {
+      confidence: number
+    }
     expect(confidence).toBeLessThan(REVIEW_THRESHOLD)
   })
 
   it('the human correction disputes the SOC 2 criterion specifically', () => {
-    expect(meridianQ2Correction.correctedDecide.recommendation).toBe('retain')
-    expect(meridianQ2Correction.correctedDecide.disputedCriterion).toMatch(/soc 2/i)
+    expect(meridianHistoricalCorrection.correctedDecide.recommendation).toBe('retain')
+    expect(meridianHistoricalCorrection.correctedDecide.disputedCriterion).toMatch(/soc 2/i)
   })
 
   it('disputes a criterion the policy actually contains, verbatim', () => {
     // Rendered as-is in the detail panel ("Overrides the agent on: …"). A
     // retyped copy would drift the moment the policy is reworded, and the
     // regex above wouldn't notice.
-    expect(CRITERIA).toContain(meridianQ2Correction.correctedDecide.disputedCriterion)
+    expect(CRITERIA).toContain(meridianHistoricalCorrection.correctedDecide.disputedCriterion)
   })
 
   it('cites only documents on the record it was decided against', () => {
-    const onFile = new Set(meridianQ2Fixture.documents.map((d) => d.type))
-    const { evidenceRefs } = meridianQ2Correction.originalDecide.output as {
+    const onFile = new Set(meridianHistoricalFixture.documents.map((d) => d.type))
+    const { evidenceRefs } = meridianHistoricalCorrection.originalDecide.output as {
       evidenceRefs: string[]
     }
     for (const ref of evidenceRefs) {
-      expect(onFile.has(ref), `cites "${ref}", which is not on Meridian's Q2 record`).toBe(
-        true,
-      )
+      expect(onFile.has(ref), `cites "${ref}", which is not on Meridian's record`).toBe(true)
     }
   })
 
   it('carries a full act + observe continuation, sequenced after the decide', () => {
-    expect(meridianQ2Correction.continuation.map((e) => e.phase)).toEqual(['act', 'observe'])
-    expect(meridianQ2Correction.continuation.map((e) => e.sequence)).toEqual([3, 4])
-    expect(meridianQ2Correction.continuation.every((e) => e.status === 'done')).toBe(true)
+    expect(meridianHistoricalCorrection.continuation.map((e) => e.phase)).toEqual([
+      'act',
+      'observe',
+    ])
+    expect(meridianHistoricalCorrection.continuation.map((e) => e.sequence)).toEqual([3, 4])
+    expect(meridianHistoricalCorrection.continuation.every((e) => e.status === 'done')).toBe(true)
   })
 
   it('carries the same policy criteria the live gate checks', () => {
-    const { criteria } = meridianQ2Correction.originalDecide.input as { criteria: string[] }
+    const { criteria } = meridianHistoricalCorrection.originalDecide.input as {
+      criteria: string[]
+    }
     expect(criteria).toEqual(CRITERIA)
   })
 
   it('reasoning stays evidence-grounded, not an unexplained flip', () => {
     // The correction cites the same fields the original decision omitted —
     // DPA and the interim attestation — not a bare "trust me" override.
-    expect(meridianQ2Correction.correctedDecide.reasoning).toMatch(/dpa/i)
-    expect(meridianQ2Correction.correctedDecide.reasoning).toMatch(/attestation/i)
+    expect(meridianHistoricalCorrection.correctedDecide.reasoning).toMatch(/dpa/i)
+    expect(meridianHistoricalCorrection.correctedDecide.reasoning).toMatch(/attestation/i)
   })
 })
 
-describe('Meridian across all three runs', () => {
+describe('Meridian across every run', () => {
   /** The one document the whole storyline turns on. */
   function soc2(documents: VendorDocument[]): VendorDocument {
     const doc = documents.find((d) => d.type === 'soc2-type-ii')
@@ -154,16 +156,25 @@ describe('Meridian across all three runs', () => {
     return doc
   }
 
-  it('reads as one continuous document lifecycle, not three unrelated records', () => {
-    // Q1 sees it current *through* the same date Q2 and the live run see it
-    // expired *on*. The file's comments claim this; without an assertion,
-    // editing one quarter's date silently breaks the through-line.
-    const q1 = soc2(q1Vendors.find((v) => v.id === BLOCKED_VENDOR_ID)!.documents)
-    expect(q1.status).toBe('current')
-    expect(q1.expiresOn).toBe('2026-05-31')
+  /** The one historical run where Meridian appears as a plain, clean vendor
+   *  rather than via `meridianHistoricalCorrection`. */
+  function meridianCleanRun() {
+    const run = HISTORICAL_RUNS.find((r) => r.vendors.some((v) => v.id === BLOCKED_VENDOR_ID))
+    if (!run) throw new Error('No historical run has a clean Meridian entry')
+    return run.vendors.find((v) => v.id === BLOCKED_VENDOR_ID)!
+  }
+
+  it('reads as one continuous document lifecycle, not unrelated records', () => {
+    // The clean run sees it current *through* the same date the correction
+    // and the live run see it expired *on*. The file's comments claim this;
+    // without an assertion, editing one run's date silently breaks the
+    // through-line.
+    const clean = soc2(meridianCleanRun().documents)
+    expect(clean.status).toBe('current')
+    expect(clean.expiresOn).toBe('2026-05-31')
 
     for (const [label, documents] of [
-      ['Q2', meridianQ2Fixture.documents],
+      ['corrected run', meridianHistoricalFixture.documents],
       ['live', vendorById(BLOCKED_VENDOR_ID)!.documents],
     ] as const) {
       const doc = soc2(documents)
@@ -173,11 +184,16 @@ describe('Meridian across all three runs', () => {
   })
 
   it('gains the interim attestation only after the SOC 2 lapses', () => {
-    // Q1 has no attestation to weigh — which is why Q1 needed no correction.
-    const q1 = q1Vendors.find((v) => v.id === BLOCKED_VENDOR_ID)!
-    expect(q1.documents.some((d) => d.type === 'security-attestation')).toBe(false)
+    // The clean run has no attestation to weigh — which is why it needed no
+    // correction.
+    expect(meridianCleanRun().documents.some((d) => d.type === 'security-attestation')).toBe(
+      false,
+    )
 
-    for (const documents of [meridianQ2Fixture.documents, vendorById(BLOCKED_VENDOR_ID)!.documents]) {
+    for (const documents of [
+      meridianHistoricalFixture.documents,
+      vendorById(BLOCKED_VENDOR_ID)!.documents,
+    ]) {
       const attestation = documents.find((d) => d.type === 'security-attestation')
       expect(attestation).toBeDefined()
       expect(attestation!.signedOn).toBe('2026-06-04')

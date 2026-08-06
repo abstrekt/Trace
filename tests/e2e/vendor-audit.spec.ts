@@ -48,8 +48,8 @@ test('blocked state is legible before any interaction', async ({ page, request }
   // SSR fallback list.
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
   const nodeCount = await page.locator('.vue-flow__node').count()
-  // 4 vendors × 4 phases + the blocked vendor's 2 = 18 live events.
-  expect(nodeCount).toBe(18)
+  // 14 vendors × 4 phases + the blocked vendor's 2 = 58 live events.
+  expect(nodeCount).toBe(58)
 })
 
 test('manual node selection does not recenter the graph viewport', async ({
@@ -104,8 +104,8 @@ test('correcting the agent completes the chain without a page reload', async ({
 
   await page.getByRole('button', { name: /correct and replay/i }).click()
 
-  // The corrected chain completes: audit trail grows 18 → 21 with one superseded.
-  await expect(page.getByTestId('audit-summary')).toHaveText(/21 events · 1 superseded/, {
+  // The corrected chain completes: audit trail grows 58 → 61 with one superseded.
+  await expect(page.getByTestId('audit-summary')).toHaveText(/61 events · 1 superseded/, {
     timeout: 15_000,
   })
 
@@ -134,18 +134,18 @@ test('superseded history is hidden by default and revealed on demand', async ({
 
   await openSession(page, sessionId)
 
-  // Default: live path only — 20 live events, no superseded node on the canvas.
+  // Default: live path only — 60 live events, no superseded node on the canvas.
   const liveOnly = await page.locator('.vue-flow__node').count()
-  expect(liveOnly).toBe(20)
+  expect(liveOnly).toBe(60)
 
   await page.getByRole('checkbox', { name: /show superseded history/i }).check()
 
   // The superseded decision joins the canvas.
-  await expect(page.locator('.vue-flow__node')).toHaveCount(21)
+  await expect(page.locator('.vue-flow__node')).toHaveCount(61)
   await expect(page.locator('.vue-flow__node').getByText('superseded').first()).toBeVisible()
 
   await page.getByRole('checkbox', { name: /show superseded history/i }).uncheck()
-  await expect(page.locator('.vue-flow__node')).toHaveCount(20)
+  await expect(page.locator('.vue-flow__node')).toHaveCount(60)
 })
 
 test('an empty correction is refused without leaving the form', async ({
@@ -184,7 +184,7 @@ test('the correction flow is completable with the keyboard alone', async ({
   await submit.focus()
   await page.keyboard.press('Enter')
 
-  await expect(page.getByTestId('audit-summary')).toHaveText(/21 events · 1 superseded/, {
+  await expect(page.getByTestId('audit-summary')).toHaveText(/61 events · 1 superseded/, {
     timeout: 15_000,
   })
 })
@@ -195,13 +195,13 @@ test('the needs-attention filter narrows the graph to blocked vendors', async ({
 }) => {
   await openSession(page, await freshSession(request))
 
-  expect(await page.locator('.vue-flow__node').count()).toBe(18)
+  expect(await page.locator('.vue-flow__node').count()).toBe(58)
 
   await page.getByTestId('attention-only-filter').click()
   await expect(page.locator('.vue-flow__node')).toHaveCount(2)
 
   await page.getByTestId('attention-only-filter').click()
-  await expect(page.locator('.vue-flow__node')).toHaveCount(18)
+  await expect(page.locator('.vue-flow__node')).toHaveCount(58)
 })
 
 test('a vendor job view scopes the graph and audit trail to one vendor', async ({
@@ -212,7 +212,7 @@ test('a vendor job view scopes the graph and audit trail to one vendor', async (
   await page.goto(`/session/${sessionId}/vendor/meridian-data-services`)
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 
-  // Just this vendor's chain — perceive + the blocked decide, not all 18.
+  // Just this vendor's chain — perceive + the blocked decide, not all 58.
   expect(await page.locator('.vue-flow__node').count()).toBe(2)
   await expect(page.getByTestId('start-correction')).toBeVisible()
 })
