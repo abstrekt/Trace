@@ -161,12 +161,25 @@ export function criterionStatusIcon(status: string): string {
   return 'i-lucide-circle-minus'
 }
 
-/** "1 of 3 requirements not met" — the headline a reviewer scans for. */
+/**
+ * "1 of 3 requirements not met" — the headline a reviewer scans for.
+ *
+ * A tier that only one requirement applies to is normal here, not an edge
+ * case, so the singular is spelled out rather than left to render as
+ * "All 1 applicable requirements met".
+ */
 export function criteriaSummary(results: { status: string }[]): string {
   const unmet = results.filter((r) => r.status === 'unmet').length
   const applicable = results.filter((r) => r.status !== 'not-applicable').length
-  if (unmet === 0) return `All ${applicable} applicable requirements met`
-  return `${unmet} of ${applicable} applicable requirements not met`
+
+  if (unmet === 0) {
+    return applicable === 1
+      ? 'The only applicable requirement is met'
+      : `All ${applicable} applicable requirements met`
+  }
+
+  const noun = applicable === 1 ? 'requirement' : 'requirements'
+  return `${unmet} of ${applicable} applicable ${noun} not met`
 }
 
 export function formatTimestamp(value: Date | string): string {

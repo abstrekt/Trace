@@ -83,6 +83,28 @@ describe.skipIf(!DATABASE_URL)('seedDemoWorkspace against real Postgres', () => 
     expect(meridianContinuation.every((r) => r.supersededBy === null)).toBe(true)
   })
 
+  it('no closed run promises a re-review for a date after the live run happened', async () => {
+    // The unit tests pin Q1 against Q2, whose date is fixed. The live run's
+    // isn't — it's seeded at `now()` — so this is the only place the Q2 → live
+    // half of that chronology can be checked. It's what the vendor-history
+    // panel puts side by side.
+    const [live] = await db.select().from(sessions).where(eq(sessions.id, ids.current))
+    const closed = await db
+      .select()
+      .from(agentEvents)
+      .where(eq(agentEvents.sessionId, ids.q2))
+
+    const promised = closed
+      .filter((r) => r.phase === 'observe')
+      .map((r) => (r.output as { followUp?: { due?: unknown } })?.followUp?.due)
+      .filter((due): due is string => typeof due === 'string')
+
+    expect(promised.length).toBeGreaterThan(0)
+    for (const due of promised) {
+      expect(+new Date(due), due).toBeLessThanOrEqual(+new Date(live!.createdAt))
+    }
+  })
+
   it("Q3 (current) is untouched — Meridian is freshly blocked, not the Q2 correction replayed", async () => {
     const rows = await db
       .select()

@@ -5,9 +5,11 @@ import {
   BLOCKED_VENDOR_ID,
   CRITERIA,
   continuationFor,
+  REVIEW_THRESHOLD,
   vendorById,
   vendors,
 } from '../../fixtures/vendors'
+import { expectCitationsResolve, expectTierScopingConsistent } from './support/invariants'
 
 const SESSION = 'session-under-test'
 
@@ -86,9 +88,18 @@ describe('vendor fixtures', () => {
       const decide = vendor.chain.find((e) => e.phase === 'decide')!
       const { confidence } = decide.output as { confidence: number }
 
-      if (decide.status === 'blocked') expect(confidence, vendor.id).toBeLessThan(0.75)
-      else expect(confidence, vendor.id).toBeGreaterThanOrEqual(0.75)
+      if (decide.status === 'blocked')
+        expect(confidence, vendor.id).toBeLessThan(REVIEW_THRESHOLD)
+      else expect(confidence, vendor.id).toBeGreaterThanOrEqual(REVIEW_THRESHOLD)
     }
+  })
+
+  it('cites only documents that are actually on the vendor’s record', () => {
+    expectCitationsResolve(vendors)
+  })
+
+  it('treats a processor-only criterion as not-applicable below that tier', () => {
+    expectTierScopingConsistent(vendors)
   })
 
   it('includes both a correct revoke and the incorrect one', () => {

@@ -38,14 +38,15 @@ Rationale for each: [`../decisions.md`](../decisions.md).
 ├── .env.example
 ├── app/          # pages, components/debugger/, composables/
 ├── server/       # api/sessions/, utils/, db/schema.ts
+├── shared/       # pure fns (replay, events, labels, graph) — auto-imported by app + server
 ├── fixtures/
 └── tests/
 ```
 
 ## Nuxt conventions
 
-- Pages: `pages/index.vue`, `pages/session/[id].vue`
-- Composables: `useAgentSession`, `useExecutionGraph`, `useReplay`, `useAuditTrail`
+- Pages: `pages/index.vue`, `pages/session/[id]/index.vue`, `pages/session/[id]/vendor/[vendorId].vue`
+- Composables: `useAgentSession`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `usePanelCollapse`
 - Server: event store + correction APIs; fixture orchestrator
 
 ---
@@ -165,7 +166,10 @@ Tests land with the code they cover, not in a separate pass at the end:
 | --- | --- | --- |
 | `replay.test.ts` | 2 | fork/supersede/cascade rules (unit) |
 | `correct.db.test.ts` | 2 | row-level immutability against real Postgres (integration, skips without a DB) |
-| `fixtures.test.ts` | 3 | five vendors, one block, deterministic seed (unit) |
+| `fixtures.test.ts` | 3 | five vendors, one block, deterministic seed, plus the fixture invariants — citations resolve to a real document, tier-scoped criteria are `not-applicable` below that tier (unit) |
+| `history.test.ts` | 3 | the two closed quarters: Meridian's document lifecycle across all three runs, the Q2 correction's shape, promised-vs-actual review dates (unit) |
+| `seed.db.test.ts` | 3 | the three-session workspace in real Postgres — backdating, the Q2 fork/supersede, and the chronology unit tests can't see (integration, skips without a DB) |
+| `auditExport.test.ts` | 4 | audit-trail export payload (unit) |
 | `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |
 | `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
 | `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |

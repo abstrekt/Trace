@@ -1,6 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { buildSessionEvents } from '../../fixtures/orchestrator'
-import { meridianQ2Correction, q1Vendors, q2Vendors } from '../../fixtures/history'
+import {
+  meridianQ2Correction,
+  q1Vendors,
+  q2Vendors,
+  Q1_DATE,
+  Q2_DATE,
+} from '../../fixtures/history'
 import { BLOCKED_VENDOR_ID } from '../../fixtures/vendors'
 import type { VendorFixture } from '../../fixtures/vendors'
 import { agentEvents, sessions } from '../db/schema'
@@ -157,9 +163,6 @@ async function seedHistoricalRun(
 
   return session as Session
 }
-
-const Q1_DATE = new Date('2026-02-16T09:00:00Z')
-const Q2_DATE = new Date('2026-06-10T09:00:00Z')
 
 /**
  * Seeds the full demo workspace: two closed historical audit runs plus

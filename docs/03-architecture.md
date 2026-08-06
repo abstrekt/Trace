@@ -135,15 +135,17 @@ The plan type is the append-only guarantee made structural: it can insert an eve
 
 ## API contract
 
-Nitro server routes, `server/api/sessions/`:
+Nitro server routes, `server/api/`:
 
 | Route | Method | Purpose |
 | --- | --- | --- |
+| `/api/health` | `GET` | Liveness/DB-connectivity check. Returns `{ status, database }` — `degraded`/`unreachable` on failure rather than throwing. |
 | `/api/demo-session` | `GET` | The demo entry point: newest session, seeding one if the database is empty. Returns `{ id, seeded }`. Kept out of `/api/sessions/*` so a static segment can't collide with `:id`. |
 | `/api/sessions` | `POST` | Create a fresh seeded session |
 | `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
-| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation? }` (`recommendation` defaults to `retain`). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion? }` (`recommendation` defaults to `retain`; `disputedCriterion` names which policy criterion the operator is overriding). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+| `/api/vendors/:vendorId/history` | `GET` | One vendor's outcome across every audit run it's appeared in, across sessions. Returns `{ vendorId, runs }`. Backs the homepage's per-vendor history panel. |
 
 Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase or empty reasoning, **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back.
 

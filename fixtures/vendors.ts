@@ -58,6 +58,25 @@ export const TAX_CRITERION = 'Current tax documentation required'
 export const CRITERIA = [SOC2_CRITERION, DPA_CRITERION, TAX_CRITERION]
 
 /**
+ * The criteria whose own wording scopes them to processor-tier access. Every
+ * other tier gets `not-applicable`, not `unmet` — and not `met` either, even
+ * when the document happens to be on file.
+ *
+ * Stated as data rather than left implicit in each chain's notes, so the rule
+ * is enforceable instead of a convention three separate chains have to
+ * remember.
+ */
+export const PROCESSOR_ONLY_CRITERIA = [SOC2_CRITERION, DPA_CRITERION]
+
+/**
+ * The confidence below which a decision stops for a human.
+ *
+ * Nothing evaluates this — see the file header. The chains are hand-authored
+ * to embody it, and this constant is what keeps that authoring honest.
+ */
+export const REVIEW_THRESHOLD = 0.75
+
+/**
  * Per-criterion verdicts, built through these so the `criterion` string is
  * always the policy's own wording rather than a retyped copy of it.
  */
@@ -234,11 +253,17 @@ export const vendors: VendorFixture[] = [
       decide(
         'retain',
         0.94,
-        'All three required documents are current. SOC 2 Type II valid through 2027-02-28, DPA signed, W-9 on file. Vendor tier does not touch customer PII.',
+        'Vendor tier, with no access to customer data — the processor-tier SOC 2 and DPA requirements do not apply here. Tax documentation is the one requirement in scope and the W-9 is current. A SOC 2 Type II valid through 2027-02-28 and a signed DPA are on file regardless.',
         ['soc2-type-ii', 'dpa', 'w9'],
         [
-          criterionMet(SOC2_CRITERION, 'Valid through 2027-02-28.'),
-          criterionMet(DPA_CRITERION, 'Signed 2025-08-19.'),
+          criterionNotApplicable(
+            SOC2_CRITERION,
+            'Vendor tier — SOC 2 is only required for processor-tier access. A report valid through 2027-02-28 is on file regardless.',
+          ),
+          criterionNotApplicable(
+            DPA_CRITERION,
+            'No customer data processed at this tier, so no DPA is required. One signed 2025-08-19 is on file regardless.',
+          ),
           criterionMet(TAX_CRITERION, 'W-9 filed 2026-01-08.'),
         ],
       ),
@@ -257,7 +282,7 @@ export const vendors: VendorFixture[] = [
         'retain',
         0.91,
         'Processor-tier requirements fully satisfied: current SOC 2, signed DPA, current W-9, and a recent penetration test. No exceptions found.',
-        ['soc2-type-ii', 'dpa', 'pen-test'],
+        ['soc2-type-ii', 'dpa', 'w9', 'pen-test'],
         [
           criterionMet(SOC2_CRITERION, 'Valid through 2026-11-30.'),
           criterionMet(DPA_CRITERION, 'Signed 2026-02-11.'),
@@ -334,7 +359,9 @@ export const vendors: VendorFixture[] = [
         'revoke',
         0.96,
         'No DPA on file, SOC 2 expired 2025-09-30, and tax documentation lapsed 2025-12-31. Processor tier with customer PII access and no current controls evidence. Unambiguous revocation.',
-        ['soc2-type-ii', 'w9', 'dpa'],
+        // No `dpa` ref: there is no DPA to cite. The unmet criterion carries
+        // the absence; a citation would point at a document that doesn't exist.
+        ['soc2-type-ii', 'w9'],
         // Three of three fail with nothing mitigating — which is why this
         // revoke is confident enough to clear the gate unaided.
         [
