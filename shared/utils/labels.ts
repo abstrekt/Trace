@@ -124,16 +124,49 @@ export function documentStatusTone(status: string): string {
   return status === 'expired' ? 'text-error' : 'text-muted'
 }
 
+const MONTH_ABBREVIATIONS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+] as const
+
+/** Rendered wherever a date is missing or unreadable, so a row never collapses. */
+const EMPTY_DATE = '—'
+
+function toDate(value: Date | string | null | undefined): Date | null {
+  if (value === null || value === undefined || value === '') return null
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * "9-Aug-2026" — the one date format the app renders.
+ *
+ * Hand-built from a fixed month table and UTC getters rather than
+ * `toLocaleDateString`, for two reasons. Locale formatting resolves against
+ * the *host's* locale and timezone, so the Node server (UTC/en-US) and the
+ * reader's browser produce different strings for the same instant — a
+ * hydration mismatch on every date the page server-renders. And an audit
+ * record shouldn't silently restate its timestamps in whoever's timezone
+ * happens to be reading: the stored instant is UTC, so that's what's shown.
+ *
+ * No zero-padding on the day — `9-Aug-2026`, not `09-Aug-2026`.
+ */
+export function formatDay(value: Date | string | null | undefined): string {
+  const date = toDate(value)
+  if (!date) return EMPTY_DATE
+  return `${date.getUTCDate()}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`
+}
+
 /**
  * The one date a document row should lead with. Which field carries it
  * depends on the document's own lifecycle, so the label comes with it.
  */
 export function documentDate(doc: Record<string, unknown>): string | null {
-  if (typeof doc.expiredOn === 'string') return `Expired ${doc.expiredOn}`
-  if (typeof doc.expiresOn === 'string') return `Valid through ${doc.expiresOn}`
-  if (typeof doc.signedOn === 'string') return `Signed ${doc.signedOn}`
-  if (typeof doc.filedOn === 'string') return `Filed ${doc.filedOn}`
-  if (typeof doc.completedOn === 'string') return `Completed ${doc.completedOn}`
+  if (typeof doc.expiredOn === 'string') return `Expired ${formatDay(doc.expiredOn)}`
+  if (typeof doc.expiresOn === 'string') return `Valid through ${formatDay(doc.expiresOn)}`
+  if (typeof doc.signedOn === 'string') return `Signed ${formatDay(doc.signedOn)}`
+  if (typeof doc.filedOn === 'string') return `Filed ${formatDay(doc.filedOn)}`
+  if (typeof doc.completedOn === 'string') return `Completed ${formatDay(doc.completedOn)}`
   return null
 }
 
@@ -170,8 +203,9 @@ export function criteriaSummary(results: { status: string }[]): string {
 }
 
 export function formatTimestamp(value: Date | string): string {
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const date = toDate(value)
+  if (!date) return EMPTY_DATE
+  const hours = String(date.getUTCHours()).padStart(2, '0')
+  const minutes = String(date.getUTCMinutes()).padStart(2, '0')
+  return `${formatDay(date)}, ${hours}:${minutes} UTC`
 }
