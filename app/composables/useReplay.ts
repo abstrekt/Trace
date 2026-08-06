@@ -39,11 +39,23 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     // variant blows its inference recursion limit on a path with two
     // interpolations. Nothing is lost — the service boundary is typed by the
     // machine, and errors still carry `statusCode` for `classify`.
-    submit: ({ sessionId: id, eventId, reasoning, recommendation, disputedCriterion }) =>
+    submit: ({
+      sessionId: id,
+      eventId,
+      reasoning,
+      recommendation,
+      disputedCriterion,
+      evidenceRefs,
+    }) =>
       withMinDelay(
         $fetch(`/api/sessions/${id}/events/${eventId}/correct`, {
           method: 'POST',
-          body: { reasoning, recommendation, disputedCriterion: disputedCriterion || undefined },
+          body: {
+            reasoning,
+            recommendation,
+            disputedCriterion: disputedCriterion || undefined,
+            evidenceRefs: evidenceRefs.length ? evidenceRefs : undefined,
+          },
         }),
         MIN_SUBMIT_DELAY_MS,
       ),
@@ -75,8 +87,12 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     failure,
     canRetry,
     edit: (eventId: string) => send({ type: 'EDIT', eventId }),
-    change: (reasoning: string, disputedCriterion?: string) =>
-      send({ type: 'CHANGE', reasoning, disputedCriterion }),
+    // Positional and partial: each call site passes the fields it owns, and
+    // the machine merges the rest from context — the criterion select, the
+    // textarea and the citation chips all fire CHANGE without clobbering
+    // each other.
+    change: (reasoning: string, disputedCriterion?: string, evidenceRefs?: string[]) =>
+      send({ type: 'CHANGE', reasoning, disputedCriterion, evidenceRefs }),
     submit: () => send({ type: 'SUBMIT' }),
     cancel: () => send({ type: 'CANCEL' }),
     retry: () => send({ type: 'RETRY' }),

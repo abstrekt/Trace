@@ -50,7 +50,6 @@ Open [http://localhost:3000](http://localhost:3000) — the homepage shows the v
 | `pnpm db:fresh` | Wipe Postgres volume and reseed from scratch |
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |
-| `pnpm test:e2e:run` | Playwright E2E, opt-in (`npx playwright install chromium` first time) |
 
 ## Environment variables
 
@@ -73,13 +72,12 @@ Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
 ## Tests
 
 ```bash
-pnpm test          # Vitest — unit tests
-pnpm test:e2e:run  # Playwright — opt-in; starts dev server via playwright.config.ts
+pnpm test   # Vitest — unit tests
 ```
 
-`pnpm test:e2e` is temporarily disabled (prints a skip message). Specs under `tests/e2e/` are kept for manual runs before ship.
+Five files, scoped on purpose: `replay`, `graph`, `correction-machine`, `session-status`, `fixtures`. Each maps to a claim the product actually makes — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence.
 
-First-time Playwright: `npx playwright install chromium`.
+There is no browser suite. Browser behaviour is checked by hand against `pnpm dev`.
 
 ## Decisions
 

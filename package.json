@@ -10,8 +10,6 @@
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node -e \"console.log('Playwright E2E is temporarily disabled for this demo. Run: pnpm test:e2e:run');\"",
-    "test:e2e:run": "playwright test",
     "setup": "pnpm install && tsx --env-file-if-exists=.env scripts/setup.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -39,10 +37,8 @@
     "xstate": "^5.32.5"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.12.1",
     "@iconify-json/lucide": "^1.2.121",
     "@nuxt/test-utils": "^4.1.0",
-    "@playwright/test": "^1.62.1",
     "@vue/test-utils": "^2.4.6",
     "drizzle-kit": "^0.31.10",
     "happy-dom": "^20.0.0",

@@ -481,3 +481,151 @@ Dropping Tier follows the same test and fails it the other way: three values rep
 Moving filters onto the table is about adjacency as much as space. A filter in a side panel acts on a table a column away, and nothing told you how much was being hidden — hence the "n of 15" count, shown only when it's actually a fraction. The state ownership is unchanged: the toolbar never mutates `filters`, it emits a whole new object, which was the point of the panel's original design.
 
 **Deliberately cut:** Per-criterion verdicts in the detail card. `criteriaResults` is rendered in full in the vendor debug view, and duplicating it would make the card compete with the page it exists to link into. Also cut: `decidedAt` as a *column*, not as data — the detail card still states "Decided …" and the history list still needs it, since across runs the dates genuinely differ.
+
+---
+
+## The debug view states its decision once — 2026-08-06
+
+**Decision:** The vendor debug view's detail panel is one header plus three labelled sections, not a flat stream. The red review banner, the `Decide · Needs attention` heading, and the bolded decision sentence above the rationale were three restatements of the same fact inside 200px; they collapse into a single header that carries an eyebrow (phase · status · step), the decision as an `h2`, a meta line (confidence · vendor · actor · timestamp) and the action button. The same header renders for a resolved step — same structure, neutral tone, "Challenge this decision" — so the layout doesn't reflow when you move between vendors. Below it, `Rationale` and `Policy check` become titled sections on the eyebrow convention already used by the worklist card, with the criteria moved onto their own `bg-muted` surface and each verdict tag lifted onto its own line.
+
+**Alternatives considered:** Keeping the banner as a thin sticky action bar and letting the decision live once in the body — rejected because it splits "what you're being asked" from "what was decided" across two places the eye has to join. Dropping the banner entirely and putting the action inline next to the decision, matching the existing "Challenge this decision" affordance — the most economical option, and rejected for the opposite reason: the one screen where an operator is being asked to intervene should not look identical to the ten where they aren't. A purely cosmetic pass — type scale, spacing, radius ladder — was offered and declined by the user in favour of the layout work, correctly: the repetition was the mess, and calmer typography would only have made the same thing legible three times.
+
+**Reasoning:** Each of the three statements was defensible on its own — a banner for urgency, a heading for structure, a headline for the rationale it introduces — and the redundancy is only visible once they're on screen together. That is the general failure mode of building a panel section by section, and it's why the fix is a hierarchy decision rather than a styling one: nothing here needed a new token, a new component, or new state. `headline` is a three-line computed over data that was already being rendered.
+
+The typography had the same shape of problem. Everything inherited `text-sm` from the panel root with `text-xs`/`text-[11px]`/`text-[10px]` sprinkled beneath it, so the panel had a floor and no ceiling — the `<h1>` in the page header carried no size class at all and rendered the vendor name *smaller* than the same name on the worklist card it was reached from. Sizing the `h1`, giving the decision an `h2` at `text-lg`, and capping the rationale at `70ch` (it ran the full ~1450px panel, about three times a readable line) is most of what makes the page scan.
+
+Two placement calls went against the plan on inspection. `Show superseded history` stayed in the header rather than moving beside the audit list: it filters the *graph* via `useExecutionGraph`, while the audit trail always shows every event, so the move would have mislabelled what the control does. And the audit sidebar's emptiness — two rows in a full-height 300px panel — is fixed with `self-start max-h-full` rather than by finding it more content; a panel that ends where its content ends beats one padded out to justify its box.
+
+**Deliberately cut:** The graph strip is shorter (`h-40`) but still mostly empty canvas — at one vendor, `ExecutionGraph` suppresses both its row rules and its vendor row labels (`vendorIds.length > 1`), so four nodes sit in a lane built for a grid. Making the single-vendor case a genuinely different rendering, rather than the multi-vendor graph with its chrome switched off, is the real fix and is not attempted here. Also cut: consolidating the three near-identical page headers across `index`, `session/[id]` and this route into a shared component — the duplication is real, but this pass changed one of them and extracting a component off a single call site's needs is how the wrong abstraction gets fixed in place.
+
+---
+
+## An operator's correction cites its evidence — 2026-08-06
+
+**Decision:** The correction form gained an optional multi-select over the documents in the run's perceived record, written to the corrected decision's `output.evidenceRefs` — the same field, in the same key space, that an agent decision uses. A human correction now renders the same clickable "Based on" chips as an agent one, resolving into the same `Documents on file` disclosure. The field threads through `CorrectionInput` → `planCorrection` → `applyCorrection` → the route handler, mirroring `disputedCriterion` exactly. An empty selection is stored as `undefined`, not `[]`.
+
+**Alternatives considered:** A file-upload input, which is what the question started as, and the obvious reading of "supporting doc attachment." Rejected on a compliance argument rather than an effort one: a file attached at correction time was by definition *not* in the record this run evaluated, and `perceivedRecord()` derives documents from the perceive event. Honouring an upload would mean either mutating what the agent saw — the one thing an execution debugger must never do — or rendering a chip that resolves to nothing. It also needs storage, MIME handling and persistence that a fixture demo would have to fake, and a fake upload reads worse than no upload. Also considered: pre-seeding the operator's citations with the agent's, which would have made the common case one click — rejected because it puts documents on the human's record that the human never chose, which is precisely the provenance defect being fixed. And making the field required, rejected because an operator can legitimately overrule on judgement alone; a required field would push them to cite something arbitrary to get past it.
+
+**Reasoning:** The gap was structural, not cosmetic. Every agent decision in the tree carried `evidenceRefs`; `planCorrection` wrote the human decision as `{ recommendation, reasoning, disputedCriterion, correctedFrom }` — so in a tool whose whole claim is that you can audit the agent, the *human's* override was the only node on the record with no provenance at all.
+
+The demo's canonical case is exactly this shape and made the argument on its own. Meridian's record holds four documents and the fourth is a `security-attestation` — "Interim attestation pending SOC 2 renewal", signed 2026-06-04, five days after the SOC 2 lapsed. The agent cites only `soc2-type-ii`. The authored narrative is that it never weighed the attestation. So the operator's correction is *about a specific document already on file*, and until now the form gave them nowhere to say so but prose.
+
+Cheapness followed from picking the right design. Because the refs share a key space with the agent's, `NodeDetail`'s existing `citations` and `showCitation()` resolve a human citation with no renderer changes — verified in the browser: the chip opens the disclosure and highlights the document exactly as an agent citation does. The picker is rendered as toggles styled like the chips they become, so what you select looks like what gets recorded.
+
+The machine's `CHANGE` event merges the new field from context the way `disputedCriterion` already did, because three controls in the form now fire `CHANGE` independently and whichever moves last must not blank the other two. That is the one non-obvious hazard here and it has a test.
+
+**Deliberately cut:** Any visual distinction between agent-cited and human-cited evidence in the panel — the header already says "Corrected by an operator", and a second signal on the chips would be redundant. Also cut, and more significantly: this does nothing for Solstice, whose gate fires because the registry returned *no* DPA at all. "The document isn't here" is not a citation problem, and an upload box would be the wrong answer there too — the fix is re-fetching from the source system, which `decisions.md` already names as the strongest thing left unbuilt. Validating that a cited ref resolves to a real document is also left out on the server: bad members are filtered, not rejected, because a correction the operator has already written reasoning for should not fail over supporting context.
+
+---
+
+## Playwright removed outright — supersedes "disabled by default, opt-in" — 2026-08-06
+
+**Decision:** The browser suite is deleted, not disabled: `tests/e2e/` (`home`, `vendor-audit`, `accessibility`, `global-teardown`), `playwright.config.ts`, both `test:e2e` scripts, the `test-results`/`playwright-report` ignores, and the `@playwright/test` and `@axe-core/playwright` dependencies. `pnpm test` — five Vitest files, 80 tests — is the whole automated suite. Browser behaviour is checked by hand against `pnpm dev`.
+
+**Alternatives considered:** Keeping the specs unrun on disk, which is what the earlier "opt-in" call did — rejected because that's what produced this outcome: a suite nobody runs still costs a dependency, a config, a CI-shaped decision, and a steady stream of failures to triage whenever anyone does run it. Keeping only `accessibility.spec.ts` for the axe matrix, since that one caught a real contrast bug — rejected on the same grounds, and because the shade overrides it was guarding are now centralised in `useStatusTone`, where a manual read reaches them.
+
+**Reasoning:** The user's call, and the record supports it. Over this session the suite produced, in order: two pre-existing failures unrelated to any change in flight; four failures from a stale `?vendor=` assertion and a ground-truth query that counted superseded events; and six phantom failures caused purely by a dev server occupying the port Playwright manages. That is eleven investigations, one of which was a real product bug. The tests were reporting on the harness more often than on the app.
+
+The deeper problem is shared state. The specs run against whatever session `/api/demo-session` considers latest, while `vendor-audit.spec.ts` concurrently corrects Meridian in that same database — so several tests carry paragraph-long comments explaining which vendors are safe to assert on and why. Tests that need that much prose to stay deterministic are measuring the fixture's mutability, not the product.
+
+**Deliberately cut:** Automated WCAG checking. The `StatusShape` silhouettes, the `useStatusTone` shade overrides, and the AA-tuned tokens in `main.css` are all still in place and still the rule (AGENTS.md); what's gone is the runtime proof. That is a real loss and worth stating plainly rather than dressing up — the mitigation is that accessibility here is enforced by shared primitives rather than per-component styling, so a manual check has one place to look.
+
+---
+
+## The execution graph becomes lanes, and branches lead — 2026-08-06
+
+**Decision:** `buildGraph` now lays out variable-height **lanes** rather than fixed `ROW_HEIGHT` rows. A lane collapses to a single strip — four status pips on the same column grid, plus the recommendation — only when it has earned it: all four phases ran, all finished, nothing corrected. Gated, mid-flight, and corrected vendors render as full phase cards, and sort above every collapsed lane. `showHistory` now defaults **on**, so superseded generations are drawn without touching a checkbox. New `laneOffsets()` exports the geometry on its own; new `SummaryLaneNode.vue` renders a collapsed lane.
+
+**Alternatives considered:** Fixing the chrome and keeping the grid — rejected because the readability complaint was downstream of the structure: 44 of ~60 cards were clean `done` chains saying the same thing. Collapsing everything and expanding only the selected lane, which fits all fifteen on screen but makes a gated vendor look identical to a finished one on arrival. Collapsing on "not blocked", which is the obvious predicate and quietly hides a chain that stopped early or is still running — the two states most worth seeing. Dropping the session-wide graph entirely in favour of the per-vendor view; kept because with branches visible the canvas now shows something the worklist can't.
+
+**Reasoning:** The prompt was "how much is it helping", and the honest answer was: not much. `buildGraph` emitted a straight four-node line per vendor — no branches, no merges — so Vue Flow was rendering a table with rounded corners. The only real two-dimensional structure in the file is the superseded stack, and it was off by default. Turning it on is what makes the canvas earn its place: a correction's branch is exactly the thing a table cannot draw.
+
+Four chrome faults compounded it, all confirmed in code rather than inferred from the screenshot. Cards set a border and no fill, so the dot `Background` rendered *through* every node — the "blending in". Phase headers were `absolute top-3` over a freely pannable canvas and collided with row one; they are now a real bar above the canvas, which also stopped the oldest superseded generation being clipped, since those stack upward into exactly that strip. Vendor labels were `hidden xl:block` — below 1280px, fifteen unlabelled identical bands — and printed raw slugs where every other surface maps a display name; `TaskPanel` had the same slug bug and got the same fix. And `PendingPhaseNode` carried `opacity-60`, which AGENTS.md prohibits over AA-tuned colors, and which faded a dashed border into the dot grid until "not yet run" and "nothing rendered" looked alike — the precise confusion that node exists to prevent.
+
+One thing measured rather than assumed: `fitView` could not work. Fifteen rows at 170px into a ~400px panel needs zoom ≈0.157 against a `min-zoom` of 0.4, so it clamped and landed mid-graph. Lowering the floor made it succeed at fitting everything illegibly, which was worse — so `fitView` is now **off** for a whole run. Ordering expanded lanes first is what makes that safe: the first screen already holds the vendors worth looking at.
+
+**Deliberately cut:** Re-collapsing an expanded lane. Expansion is one-way per session — collapsing the row you are reading would shift everything beneath it. Also cut: labelling the supersedes edge with the correcting actor. The audit trail already says "Corrects the agent's decision" against a named operator, and the node itself carries the `human` actor; a third statement on the edge would be the "agent · agent · agent" repetition this pass removed.
+
+---
+
+## Graph lane collapse removed — always expanded — 2026-08-06
+
+**Decision:** Every vendor lane now renders as full phase cards. The collapsed `SummaryLaneNode` strip and the `clean`-chain collapse predicate in `buildGraph` are deleted. Attention-first lane ordering is preserved by sorting on whether a vendor still needs review (blocked, incomplete, or corrected), not on expand/collapse mode.
+
+**Alternatives considered:** Keeping collapse and styling summary strips to match the "Needs attention" chrome — rejected after the user saw the two lane types side by side and called the split inconsistent. Re-expanding only on click (`expandLane`) — rejected for the same reason; the inconsistency was structural, not cosmetic.
+
+**Reasoning:** Expanded attention vendors read as a coherent review surface; eleven collapsed summary rows below read as a different UI. One visual language beats density here — the graph is taller and needs more scroll, but every vendor's chain is legible the same way.
+
+**Deliberately cut:** `SummaryLaneNode.vue`, `expandedVendorIds` / `expandLane` state, and ~44 fewer rectangles on screen. The density win from the lane-collapse pass (2026-08-06) is traded back for consistency.
+
+---
+
+## Debugger panel chrome — resizable, panel-local controls — 2026-08-07
+
+**Decision:** The session debugger uses shared `PanelShell` + `PanelResizeHandle` components and a `useDebuggerLayout` composable (replacing `usePanelCollapse`). All four panels — task worklist, execution graph, step detail, audit trail — are resizable within clamped min/max bounds with grip icons, collapse from their own headers (not the page header), and collapsed rails for re-expand. Graph filters (`showHistory`) and worklist filters (`attentionOnly`) live in the panel toolbar slots; the session header leads with run status (`sessionTone` badge + operator summary) and a "Review next" CTA.
+
+**Alternatives considered:** A split-pane library (`splitpanes`, etc.) — rejected to avoid a dependency for pointer-drag math that fits in ~80 lines. Keeping collapse toggles in the page header — rejected because the control was visually detached from the panel it affected. Leaving filters in the header — rejected because `attentionOnly` scopes the worklist and `showHistory` scopes the graph build; both are panel concerns.
+
+**Reasoning:** The header had become a junk drawer — panel toggles, two unrelated checkboxes, and theme control competing with navigation. Operators working a blocked run need the pause state first (matching the home page pattern), not a generic product title and a resolved-vendor fraction. Panel-local chrome also makes the debugger feel like an IDE surface: resize what you're reading, hide what you're not, without hunting controls at the top of the viewport.
+
+**Deliberately cut:** Auto-collapse on small screens beyond hiding resize handles — panels still stack full-width on mobile rather than forcing a rail-only layout. Keyboard-driven resize (arrow keys on separators) — handles are focusable but drag-only for now. Extracting a shared `SessionHeader` component across routes — each page still owns its header inline; only panel chrome is shared.
+
+---
+
+## Graph UX Phase 3 — controls, lane navigator, keyboard nav, vendor stepper — 2026-08-07
+
+**Decision:** The execution graph gains a top-right `GraphControls` toolbar (zoom in/out, reset viewport, fit blocked-vendor lanes, fit selected step), a `LaneNavigator` chip list of attention-only vendors when more than four lanes are on screen (session page), arrow-key traversal via `useGraphKeyboardNav` + pure `graphNav.ts`, `UTooltip` on truncated lane labels, and a `VendorStepper` horizontal PDAO strip with a superseded accordion above Decide on the single-vendor page — replacing Vue Flow there entirely.
+
+**Alternatives considered:** Keeping Vue Flow on the vendor page with `fitView` on — rejected because a one-lane canvas still carries pan/zoom chrome for no gain; the stepper reads the chain at a glance. Putting lane navigation in the task panel only — rejected because the graph panel is where operators are already looking when they need to hop between gated vendors. Arrow keys moving only within a phase column — rejected in favour of a single y-then-x order with Home/End scoped to the current lane, which matches screen-reader list order.
+
+**Reasoning:** Phases 1–2 fixed lane structure and panel chrome; Phase 3 targets operator velocity on a full run: zoom without trackpad guesswork, jump to the four blocked vendors without scrolling fifteen lanes, keyboard traversal for the correction path, and a compact vendor view that doesn't pretend to be a multi-lane canvas. Pure keyboard logic lives in `shared/utils/graphNav.ts` so traversal rules are testable without mounting Vue Flow.
+
+**Deliberately cut:** Phase 4 items (not in scope this pass). Lane navigator on the vendor page — one vendor doesn't need it. Full graph controls on the vendor page — zoom-only strip kept for the theoretical multi-vendor fallback path, but the default single-vendor route uses the stepper instead. Pending-node keyboard selection — only live `GraphNode`s participate in arrow-key order; placeholders stay in the sr-only list only.
+
+---
+
+## Graph UX Phase 4 — polish — 2026-08-07
+
+**Decision:** The session graph panel eyebrow becomes a live count of vendors at the review gate when the run is `blocked` (derived from `vendorProgress`, not hardcoded), with a click action that enables the existing `attentionOnly` worklist/graph filter. Blocked `decide` cards in `PhaseNode` surface the gate variable — confidence band and percent from event output. The inline chevron expand on a phase card hides when that node is already selected (detail panel carries the full rationale). The vendor-page graph strip animates height (`h-40` ↔ `h-64`) when `showHistory` toggles, via a CSS transition on the panel container.
+
+**Alternatives considered:** Putting the blocked count in the graph `meta` line next to "Graph" — rejected because the eyebrow is where operators already read panel scope, and the count is an action not metadata. Showing full `confidenceLabel` prose on the 180px card — rejected for width; band + percent matches the worklist table column. Keeping the chevron visible when selected — rejected as duplicate affordance once `NodeDetail` is open. Instant height swap without transition — rejected because the superseded accordion appearing/disappearing felt like a layout jump.
+
+**Reasoning:** Phase 3 made the graph operable; Phase 4 closes legibility gaps at the moments operators actually pause: how many gates are open, why this card stopped, and whether expanding the card adds anything the detail panel doesn't already show. The vendor height transition ties visual space to whether superseded history is on screen without reintroducing lane collapse.
+
+**Deliberately cut:** Confidence on `VendorStepper` decide cards — the stepper is compact and the detail panel already shows confidence when a step is selected. Session-page graph height animation — only the single-vendor strip benefits from the fixed `h-40`/`h-64` trade. Eyebrow toggle to turn `attentionOnly` off — click only enables the filter; clearing stays on the task-panel checkbox.
+
+---
+
+## Lane navigator removed — 2026-08-07
+
+**Decision:** Deleted `LaneNavigator.vue` and its wiring from the session graph. Attention-vendor navigation stays on the task panel (left), clickable vendor gutter labels, GraphControls "Focus attention", and the header `attentionOnly` filter.
+
+**Alternatives considered:** Keeping the overlay but moving it below the phase headers — rejected because it still duplicates four surfaces that already list the same four blocked vendors. Collapsing it behind a toggle — rejected as extra chrome for a list the task panel already is.
+
+**Reasoning:** The floating right-side chip list (`aria-label="Attention lanes"`) repeated the task panel's queue on the same screen. Operators who want to jump lanes already have gutter labels (select + highlight) and focus-attention (pan). Removing it reduces visual noise without losing a navigation path.
+
+**Deliberately cut:** Pan-on-click from the lane navigator (`onLaneNavigate` + `fitView` to vendor nodes) — gutter label click still selects the decide step; GraphControls focus-attention still pans to blocked lanes.
+
+---
+
+## TaskPanel pan-on-select — 2026-08-07
+
+**Decision:** Selecting a vendor from the session worklist (`TaskPanel`) resets the graph viewport to frame that vendor's full lane — live phases, superseded history, and pending placeholders — via `fitView` on all lane node IDs. Graph node clicks, gutter labels, and audit-trail rows still update selection without moving the camera.
+
+**Alternatives considered:** Panning on every selection change (graph, audit, gutter) — rejected because operators clicking steps within a lane shouldn't yank the canvas. Restoring the deleted `LaneNavigator` overlay — rejected as duplicate chrome. A separate `setViewport` snap before `fitView` — tried and dropped; `fitView` alone reframes from any pan/zoom without a race against the subsequent fit.
+
+**Reasoning:** The worklist is the primary "jump to vendor" surface; without a camera move, selecting a vendor far below the fold only highlights a lane the operator can't see. A monotonic `seq` counter on `focusVendorRequest` re-pans even when re-clicking the same row after manual panning. Scoped to TaskPanel only so graph-local navigation stays stable.
+
+**Deliberately cut:** Pan-on-select for gutter lane labels and audit rows — those surfaces are already on or beside the graph; operators who need a manual reframe still have GraphControls.
+
+---
+
+## Audit trail as activity log — 2026-08-07
+
+**Decision:** The audit panel is a **chronological activity log** (time, actor, outcome summary, export), not a vertical duplicate of the graph. Removed auto-scoping to the graph's selected vendor; default view is all vendors in `createdAt` order. Added activity filters (All / Human actions / Superseded), per-row timestamps and `auditEntrySummary()` outcome lines, optional **Follow selection** toggle (off by default), and panel meta with a UTC time span. Vendor route defaults audit collapsed (`auditOpen: false` in `useDebuggerLayout` route defaults) and opens to Human actions filter when expanded.
+
+**Alternatives considered:** Removing the audit panel entirely and relying on graph + step detail — rejected because export, cross-vendor chronology, and provenance framing are explicit MVP requirements (FR9–FR11). Merging graph and audit into tabs — rejected as hiding export and the compliance narrative behind an extra click. Keeping auto vendor scoping — rejected because it turned the panel into a non-graph lane list whenever a vendor was selected.
+
+**Reasoning:** Graph and audit read the same `TraceEvent[]` but answer different questions: the graph is spatial (where each vendor is in Perceive→Observe); the audit log is temporal (what happened, when, and who overrode whom). Auto-filtering to the selected vendor collapsed those into the same mental model. Timestamps and outcome summaries make the log scannable without opening step detail; human/superseded filters surface the correction story after replay without toggling graph history off.
+
+**Deliberately cut:** Cross-session audit on the vendor page (still scoped to one vendor's events). Re-introducing Playwright coverage for the new filters. Making Follow selection the default — operators who want lane-scoped log opt in.

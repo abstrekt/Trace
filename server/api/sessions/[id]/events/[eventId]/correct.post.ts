@@ -8,6 +8,7 @@ interface CorrectionBody {
   reasoning?: unknown
   recommendation?: unknown
   disputedCriterion?: unknown
+  evidenceRefs?: unknown
 }
 
 /**
@@ -42,10 +43,22 @@ export default defineEventHandler(async (event) => {
       ? body.disputedCriterion.trim()
       : undefined
 
+  // Filtered rather than rejected on a bad member: a citation is supporting
+  // context, and dropping an unusable ref is preferable to failing a
+  // correction the operator has already written their reasoning for. Whether
+  // a ref resolves to a real document is a rendering concern — the panel
+  // looks it up in the perceived record and shows nothing if it misses.
+  const evidenceRefs = Array.isArray(body?.evidenceRefs)
+    ? body.evidenceRefs
+        .filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0)
+        .map((ref) => ref.trim())
+    : undefined
+
   const result = await applyCorrection(useDb(), sessionId, eventId, {
     recommendation,
     reasoning,
     disputedCriterion,
+    evidenceRefs,
   })
 
   if (!result.ok) {

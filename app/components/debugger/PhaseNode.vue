@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Handle, Position } from '@vue-flow/core'
+import { Handle, Position, useVueFlow } from '@vue-flow/core'
 import type { GraphNode } from '~~/shared/utils/graph'
 
 const props = defineProps<{ data: GraphNode['data']; selected?: boolean }>()
@@ -21,6 +21,34 @@ const reasoning = computed(
   () => (event.value.output as { reasoning?: string })?.reasoning,
 )
 
+const confidenceValue = computed(() => {
+  const value = (event.value.output as { confidence?: number })?.confidence
+  return typeof value === 'number' ? value : null
+})
+
+/** The variable the review gate keys on — surfaced on blocked decide cards. */
+const confidenceDisplay = computed(() => {
+  if (confidenceValue.value === null) return null
+  return `${confidenceBand(confidenceValue.value)} · ${Math.round(confidenceValue.value * 100)}%`
+})
+
+const showConfidence = computed(
+  () =>
+    !props.data.superseded
+    && event.value.phase === 'decide'
+    && event.value.status === 'blocked'
+    && confidenceDisplay.value !== null,
+)
+
+/** Blocked decide steps: a one-line reasoning teaser on the card itself. */
+const reasoningPreview = computed(() => {
+  if (props.data.superseded) return null
+  if (event.value.phase !== 'decide' || event.value.status !== 'blocked') return null
+  const text = reasoning.value
+  if (!text) return null
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text
+})
+
 const { scaleIn } = useMotionPresets()
 
 /** Blocked is the moment this node needs a human — draw the eye once, not forever. */
@@ -34,19 +62,62 @@ const pulseBlocked = computed(() => chrome.value.pulse === true)
  * affordances stay independent on purpose.
  */
 const expanded = ref(false)
+const cardRef = ref<HTMLElement | null>(null)
+const popoverStyle = ref<{ top: string; left: string; width: string }>({
+  top: '0px',
+  left: '0px',
+  width: '14rem',
+})
+
+const { viewport } = useVueFlow()
+
+function updatePopoverPosition() {
+  if (!cardRef.value || !expanded.value) return
+  const rect = cardRef.value.getBoundingClientRect()
+  popoverStyle.value = {
+    top: `${rect.bottom + 6}px`,
+    left: `${rect.left}px`,
+    width: '14rem',
+  }
+}
 
 function toggleExpanded() {
   expanded.value = !expanded.value
+  if (expanded.value) nextTick(updatePopoverPosition)
 }
+
+watch(viewport, () => {
+  if (expanded.value) updatePopoverPosition()
+}, { deep: true })
+
+watch(() => props.selected, (isSelected) => {
+  if (isSelected) expanded.value = false
+})
+
+onMounted(() => {
+  window.addEventListener('resize', updatePopoverPosition)
+  window.addEventListener('scroll', updatePopoverPosition, true)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updatePopoverPosition)
+  window.removeEventListener('scroll', updatePopoverPosition, true)
+})
 </script>
 
 <template>
+  <!--
+    `bg-default` is load-bearing, not decoration: without a fill, the canvas's
+    dot Background renders straight through the card and the node never
+    separates from the surface it sits on.
+  -->
   <div
+    ref="cardRef"
     v-motion
     :initial="scaleIn.initial"
     :enter="scaleIn.enter"
-    class="relative rounded-panel border px-3 py-2 w-[180px] text-left transition-colors duration-200"
-    :class="[chrome.border, selected ? 'ring-2 ring-primary' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
+    class="relative rounded-panel border bg-default px-3 py-2 w-[180px] text-left transition-colors duration-200"
+    :class="[chrome.border, selected ? 'ring-1 ring-inset ring-border-accented bg-elevated' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
   >
     <Handle type="target" :position="Position.Left" />
 
@@ -62,20 +133,13 @@ function toggleExpanded() {
           Superseded wins over status: a replaced step isn't blocked any more,
           it's history, and saying "blocked" would imply it still needs action.
         -->
-        <UiStatusBadge
-          v-if="data.superseded"
-          variant="plain"
-          label="superseded"
-          status="superseded"
-        />
-        <UiStatusBadge
-          v-else-if="event.status === 'blocked'"
-          variant="plain"
-          :label="tone.label"
-          status="blocked"
-          class="font-bold"
-        />
-        <UiStatusShape v-else :status="nodeStatus" :size="16" :class="tone.text" />
+        <span
+          v-if="data.superseded && data.generation > 0"
+          class="text-xs text-muted tabular-nums"
+        >
+          Gen {{ data.generation }}
+        </span>
+        <UiStatusShape :status="nodeStatus" :size="16" :class="tone.text" />
 
         <!--
           Local expand/collapse for a quick reasoning glance, additive to
@@ -84,6 +148,7 @@ function toggleExpanded() {
           stops propagation.
         -->
         <button
+          v-if="!selected"
           type="button"
           class="rounded p-0.5 -m-0.5 text-muted hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :aria-expanded="expanded"
@@ -106,34 +171,49 @@ function toggleExpanded() {
       can't drift out of sync with the badge above.
     -->
     <div class="text-xs mt-0.5" :class="event.status === 'blocked' && !data.superseded ? tone.text : 'text-muted'">
-      {{ event.actor }}<span v-if="recommendation"> · {{ recommendation }}</span>
+      {{ actorLabel(event.actor) }}<span v-if="recommendation"> · {{ recommendationLabel(recommendation) }}</span>
     </div>
+    <p
+      v-if="showConfidence"
+      class="text-xs mt-0.5 font-medium tabular-nums"
+      :class="tone.text"
+    >
+      {{ confidenceDisplay }}
+    </p>
+    <p
+      v-if="reasoningPreview"
+      class="text-xs mt-0.5 line-clamp-2"
+      :class="tone.text"
+    >
+      {{ reasoningPreview }}
+    </p>
 
     <Handle type="source" :position="Position.Right" />
 
     <!--
-      Anchored to the card with `position: absolute` and a raised z-index so
-      it draws over neighboring nodes instead of nudging them — Vue Flow
-      places every node by the explicit x/y coordinates `graph.ts` computes,
-      so changing this card's own footprint would misalign the grid.
+      Teleported so Vue Flow's overflow-hidden pane can't clip it. Position
+      tracks the card through pan/zoom via viewport + scroll listeners.
     -->
-    <div
-      v-if="expanded"
-      v-motion
-      :initial="scaleIn.initial"
-      :enter="scaleIn.enter"
-      class="absolute left-0 top-full mt-1.5 z-50 w-56 rounded-panel border bg-default px-3 py-2 text-xs shadow-lg"
-      :class="chrome.border"
-    >
-      <p v-if="recommendation" class="font-semibold">
-        {{ recommendation }}
-      </p>
-      <p v-if="reasoning" class="mt-1 text-muted line-clamp-3">
-        {{ reasoning }}
-      </p>
-      <p v-if="!recommendation && !reasoning" class="text-muted">
-        No reasoning recorded for this step yet.
-      </p>
-    </div>
+    <Teleport to="body">
+      <div
+        v-if="expanded"
+        v-motion
+        :initial="scaleIn.initial"
+        :enter="scaleIn.enter"
+        class="fixed z-[9999] rounded-panel border bg-default px-3 py-2 text-xs shadow-lg"
+        :class="chrome.border"
+        :style="popoverStyle"
+      >
+        <p v-if="recommendation" class="font-semibold">
+          {{ recommendationLabel(recommendation) }}
+        </p>
+        <p v-if="reasoning" class="mt-1 text-muted line-clamp-3">
+          {{ reasoning }}
+        </p>
+        <p v-if="!recommendation && !reasoning" class="text-muted">
+          No reasoning recorded for this step yet.
+        </p>
+      </div>
+    </Teleport>
   </div>
 </template>

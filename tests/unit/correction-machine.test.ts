@@ -109,6 +109,37 @@ describe('correction machine — happy path', () => {
     expect(actor.getSnapshot().context.disputedCriterion).toBe('Signed DPA required')
   })
 
+  // Three controls in the form fire CHANGE independently — the criterion
+  // select, the textarea and the citation chips. Whichever moves last must
+  // not blank the other two.
+  it('CHANGE merges cited documents and survives an unrelated CHANGE', async () => {
+    const submit = vi.fn(async () => ({ ok: true }))
+    const actor = start({ submit })
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CHANGE', reasoning: 'because', evidenceRefs: ['security-attestation'] })
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual(['security-attestation'])
+
+    actor.send({ type: 'CHANGE', reasoning: 'because, in detail' })
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual(['security-attestation'])
+
+    actor.send({ type: 'SUBMIT' })
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ evidenceRefs: ['security-attestation'] }),
+    )
+  })
+
+  it('EDIT on a new event starts with no citations carried over', () => {
+    const actor = start({})
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CHANGE', reasoning: 'x', evidenceRefs: ['dpa'] })
+    actor.send({ type: 'CANCEL' })
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual([])
+
+    actor.send({ type: 'EDIT', eventId: 'e2' })
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual([])
+  })
+
   it('CANCEL also resets disputedCriterion', () => {
     const actor = start({})
     actor.send({ type: 'EDIT', eventId: 'e1' })

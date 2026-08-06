@@ -8,7 +8,7 @@ import { agentEvents, sessions } from '../../../db/schema'
  * Scoped only by `vendorId`, not by which sessions "count" as part of the
  * demo workspace — a throwaway session from `POST /api/sessions` (used by
  * tests) will also surface here. Acceptable for this demo's scope: a fresh
- * deploy only ever has the seeded workspace, and e2e tests don't hit this
+ * deploy only ever has the seeded workspace, and nothing else hits this
  * route.
  */
 export default defineEventHandler(async (event) => {

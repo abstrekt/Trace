@@ -8,7 +8,11 @@ const props = defineProps<{
   replay: ReturnType<typeof useReplay>
   /** The vendor record as this run's perceive step captured it. */
   record?: PerceivedRecord | null
+  /** Full event list — used to jump from superseded steps to their replacement. */
+  events?: TraceEvent[]
 }>()
+
+const emit = defineEmits<{ select: [event: TraceEvent] }>()
 
 const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
 
@@ -36,6 +40,19 @@ const decisionHeadline = computed(() => {
   const recommendation = output.value.recommendation
   if (typeof recommendation !== 'string') return null
   return recommendationSentence(recommendation, props.record?.accessScope ?? [])
+})
+
+/**
+ * The one-line answer this step produced — the decision on a decide step, the
+ * summary on every other phase. It used to be stated up to three times (banner,
+ * heading, then again above the rationale); it's stated once, here, and the
+ * header owns it.
+ */
+const headline = computed(() => {
+  if (decisionHeadline.value) return decisionHeadline.value
+  const summary = output.value.summary
+  if (typeof summary === 'string') return summary
+  return props.event ? nodeTone(props.event.status).label : ''
 })
 
 /**
@@ -106,67 +123,125 @@ function startEditing() {
   if (props.event) props.replay.edit(props.event.id)
 }
 
+function viewCurrentStep() {
+  if (!props.event?.supersededBy || !props.events) return
+  const replacement = props.events.find((e) => e.id === props.event!.supersededBy)
+  if (replacement) emit('select', replacement)
+}
+
+/**
+ * The documents the operator is citing for their own correction.
+ *
+ * Picked from the perceived record rather than uploaded: a file attached at
+ * correction time was, by definition, not in the record this run evaluated,
+ * and the one thing a debugger must not do is edit what the agent saw. The
+ * refs share a key space with the agent's `evidenceRefs`, so a corrected
+ * decision renders the same clickable chips as an agent one.
+ */
+function toggleEvidence(type: string) {
+  const current = props.replay.context.value.evidenceRefs
+  const next = current.includes(type)
+    ? current.filter((ref) => ref !== type)
+    : [...current, type]
+  props.replay.change(
+    props.replay.context.value.reasoning,
+    props.replay.context.value.disputedCriterion,
+    next,
+  )
+}
+
 const { slideUp } = useMotionPresets()
 </script>
 
 <template>
-  <div class="p-5 space-y-3 text-sm">
+  <div class="p-4 space-y-4 text-sm">
     <p v-if="!event" class="text-muted">
       Click a step in the graph or pick a vendor to see its evidence and reasoning.
     </p>
 
     <template v-else>
       <div
-        v-if="needsReview"
-        data-testid="review-banner"
-        class="rounded-panel border border-error bg-red-50 dark:bg-red-950/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-      >
-        <div class="space-y-0.5 min-w-0">
-          <p class="font-semibold truncate">{{ vendorName }}</p>
-          <p class="text-xs text-muted">
-            <span class="font-medium text-default">{{ decisionHeadline }}</span>
-            <template v-if="confidence">
-              ·
-              <UiStatusBadge
-                data-testid="confidence-badge"
-                variant="plain"
-                :label="confidence"
-                status="blocked"
-              />
-            </template>
-          </p>
-        </div>
-        <UButton
-          v-if="!replay.isEditing.value"
-          data-testid="start-correction"
-          icon="i-lucide-pencil"
-          size="sm"
-          class="shrink-0"
-          @click="startEditing"
-        >
-          Correct this decision
-        </UButton>
-      </div>
-
-      <div
         v-motion
         :key="event.id"
         :initial="slideUp.initial"
         :enter="slideUp.enter"
-        class="space-y-3"
+        class="space-y-4"
       >
-        <div>
-          <h2 class="font-semibold">
-            <span class="capitalize">{{ event.phase }}</span> ·
-            <!-- first-letter, not `capitalize`: that would render the
-                 multi-word label as "Needs Attention". -->
-            <span class="first-letter:uppercase">{{ nodeTone(event.status).label }}</span>
-          </h2>
-          <p class="text-xs text-muted">
-            {{ vendorName }} · Step {{ event.sequence }} of 4 ·
-            {{ event.actor === 'human' ? 'Corrected by an operator' : AGENT_NAME }}
-          </p>
-          <p class="text-xs text-muted">{{ formatTimestamp(event.createdAt) }}</p>
+        <!--
+          One header, not three. The banner, the phase heading and the decision
+          line each used to restate the same sentence within 200px of each
+          other; this states it once and hangs the status, the step, the
+          confidence and the action off it. Same structure whether or not a
+          human is being asked, so the layout doesn't jump between vendors —
+          only the tone changes.
+        -->
+        <div
+          :data-testid="needsReview ? 'review-banner' : undefined"
+          class="rounded-panel border px-4 py-3 flex flex-wrap items-start justify-between gap-3"
+          :class="
+            needsReview
+              ? 'border-error bg-red-50 dark:bg-red-950/40'
+              : 'border-default bg-muted'
+          "
+        >
+          <div class="min-w-0 space-y-1.5">
+            <p
+              data-testid="decision-heading"
+              class="flex flex-wrap items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"
+              :class="nodeTone(event.status).text"
+            >
+              <UiStatusShape :status="event.status" :size="11" />
+              <span class="capitalize">{{ event.phase }}</span>
+              <span aria-hidden="true">·</span>
+              <span>{{ nodeTone(event.status).label }}</span>
+              <span aria-hidden="true" class="text-muted">·</span>
+              <span class="text-muted">Step {{ event.sequence }} of 4</span>
+            </p>
+
+            <h2 class="text-lg font-semibold leading-tight">{{ headline }}</h2>
+
+            <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
+              <UiStatusBadge
+                v-if="confidence"
+                data-testid="confidence-badge"
+                variant="plain"
+                :label="confidence"
+                :status="event.status === 'blocked' ? 'blocked' : 'done'"
+                :tone="event.status === 'blocked' ? undefined : 'text-muted'"
+              />
+              <span v-if="confidence" aria-hidden="true">·</span>
+              <span class="truncate">{{ vendorName }}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {{ event.actor === 'human' ? 'Corrected by an operator' : AGENT_NAME }}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{{ formatTimestamp(event.createdAt) }}</span>
+            </p>
+          </div>
+
+          <UButton
+            v-if="needsReview && !replay.isEditing.value"
+            data-testid="start-correction"
+            icon="i-lucide-pencil"
+            size="sm"
+            class="shrink-0"
+            @click="startEditing"
+          >
+            Correct this decision
+          </UButton>
+          <UButton
+            v-else-if="challengeable && !replay.isEditing.value"
+            data-testid="start-challenge"
+            variant="ghost"
+            color="neutral"
+            size="xs"
+            icon="i-lucide-pencil"
+            class="shrink-0"
+            @click="startEditing"
+          >
+            Challenge this decision
+          </UButton>
         </div>
 
         <UAlert
@@ -174,34 +249,28 @@ const { slideUp } = useMotionPresets()
           color="warning"
           variant="subtle"
           title="Superseded"
-          description="A later correction replaced this step. It stays on the record."
-        />
-
-        <div v-if="output.recommendation" class="space-y-2">
-          <div class="flex flex-wrap gap-2 items-baseline">
-            <span class="font-semibold">{{ decisionHeadline }}</span>
-            <UiStatusBadge
-              v-if="confidence && !needsReview"
-              data-testid="confidence-badge"
-              variant="plain"
-              :label="confidence"
-              :status="event.status === 'blocked' ? 'blocked' : 'done'"
-              :tone="event.status === 'blocked' ? undefined : 'text-muted'"
-            />
+        >
+          <template #description>
+            <p>A later correction replaced this step. It stays on the record.</p>
             <UButton
-              v-if="challengeable && !needsReview && !replay.isEditing.value"
-              data-testid="start-challenge"
-              variant="ghost"
-              color="neutral"
               size="xs"
-              icon="i-lucide-pencil"
-              @click="startEditing"
+              variant="link"
+              color="warning"
+              class="mt-2"
+              data-testid="view-current-step"
+              @click="viewCurrentStep"
             >
-              Challenge this decision
+              View current step
             </UButton>
-          </div>
+          </template>
+        </UAlert>
 
-          <p>{{ output.reasoning }}</p>
+        <section v-if="output.reasoning" class="space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Rationale</h3>
+
+          <!-- Capped measure: unconstrained, this ran the full ~1450px panel
+               width, which is roughly three times a readable line. -->
+          <p class="max-w-[70ch] leading-relaxed">{{ output.reasoning }}</p>
 
           <p v-if="output.disputedCriterion" class="text-xs text-primary">
             Overrides the agent on: {{ output.disputedCriterion }}
@@ -209,76 +278,94 @@ const { slideUp } = useMotionPresets()
 
           <!-- The decision names the documents it relied on; make them the
                way into the record rather than something to go hunting for. -->
-          <div v-if="citations.length" class="flex flex-wrap items-baseline gap-1.5 text-xs">
+          <div v-if="citations.length" class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="text-muted">Based on</span>
             <button
               v-for="ref in citations"
               :key="ref"
               type="button"
               :data-testid="`citation-${ref}`"
-              class="inline-flex items-center gap-1 rounded border border-default px-1.5 py-0.5 text-primary hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              class="inline-flex items-center gap-1 rounded-[--ui-radius] border border-default px-1.5 py-0.5 text-primary hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="showCitation(ref)"
             >
               <UIcon name="i-lucide-paperclip" class="size-3 shrink-0" aria-hidden="true" />
               {{ documentLabel(ref) }}
             </button>
           </div>
-        </div>
+        </section>
 
-        <div v-else-if="output.summary">
-          <p>{{ output.summary }}</p>
-        </div>
+        <section v-if="input.policy" class="space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Policy check</h3>
 
-        <div v-if="input.policy" class="space-y-1.5">
-          <p class="text-xs font-medium text-muted">
-            Checked against
-            <span class="text-default">{{ policyLabel(input.policy as string) }}</span>
-            <template v-if="criteriaResults.length">
-              · <span class="text-default">{{ criteriaSummary(criteriaResults) }}</span>
-            </template>
-          </p>
+          <!-- The evaluated criteria read as one unit on their own surface;
+               loose in the stream they were indistinguishable from the
+               rationale above and the documents below. -->
+          <div class="rounded-panel border border-default bg-muted p-3 space-y-2">
+            <p class="text-xs text-muted">
+              Checked against
+              <span class="text-default font-medium">
+                {{ policyLabel(input.policy as string) }}
+              </span>
+              <template v-if="criteriaResults.length">
+                · <span class="text-default font-medium">
+                  {{ criteriaSummary(criteriaResults) }}
+                </span>
+              </template>
+            </p>
 
-          <!-- Which line of the policy actually failed, and on what evidence.
-               Three neutral bullets left the reader to work that out for
-               themselves from the prose above. -->
-          <ul v-if="criteriaResults.length" class="space-y-1" data-testid="criteria-results">
-            <li v-for="result in criteriaResults" :key="result.criterion" class="flex gap-1.5">
-              <UIcon
-                :name="criterionStatusIcon(result.status)"
-                class="size-3.5 shrink-0 mt-0.5"
-                :class="criterionStatusTone(result.status)"
-                aria-hidden="true"
-              />
-              <div class="min-w-0">
-                <p class="text-xs">
-                  {{ result.criterion }}
-                  <span
-                    class="text-[10px] uppercase font-semibold"
+            <!-- Which line of the policy actually failed, and on what evidence.
+                 Three neutral bullets left the reader to work that out for
+                 themselves from the prose above. -->
+            <ul v-if="criteriaResults.length" class="space-y-2" data-testid="criteria-results">
+              <li v-for="result in criteriaResults" :key="result.criterion" class="flex gap-2">
+                <UIcon
+                  :name="criterionStatusIcon(result.status)"
+                  class="size-3.5 shrink-0 mt-0.5"
+                  :class="criterionStatusTone(result.status)"
+                  aria-hidden="true"
+                />
+                <div class="min-w-0 space-y-0.5">
+                  <!-- The status tag gets its own line: trailing the criterion
+                       sentence, an uppercase MET/NOT MET collided with the
+                       prose and was easy to attach to the wrong clause. -->
+                  <p
+                    class="text-[10px] uppercase font-semibold tracking-wide"
                     :class="criterionStatusTone(result.status)"
                   >
-                    · {{ criterionStatusLabel(result.status) }}
-                  </span>
-                </p>
-                <p class="text-[11px] text-muted">{{ result.note }}</p>
-              </div>
-            </li>
-          </ul>
+                    {{ criterionStatusLabel(result.status) }}
+                  </p>
+                  <p class="text-xs">{{ result.criterion }}</p>
+                  <p class="text-xs text-muted">{{ result.note }}</p>
+                </div>
+              </li>
+            </ul>
 
-          <!-- A human correction carries no per-criterion evaluation of its
-               own, so fall back to the policy as written. -->
-          <ul
-            v-else-if="input.criteria"
-            class="text-xs list-disc list-inside space-y-0.5 text-muted"
-          >
-            <li v-for="c in input.criteria as string[]" :key="c">{{ c }}</li>
-          </ul>
-        </div>
+            <!-- A human correction carries no per-criterion evaluation of its
+                 own, so fall back to the policy as written. -->
+            <ul
+              v-else-if="input.criteria"
+              class="text-xs list-disc list-inside space-y-0.5 text-muted"
+            >
+              <li v-for="c in input.criteria as string[]" :key="c">{{ c }}</li>
+            </ul>
+          </div>
+        </section>
 
         <!-- The compliance record the decision was made against. Was a raw
              JSON dump of the event input, which duplicated the criteria above
              and buried the documents that actually decide the outcome. -->
         <details v-if="documents.length" :open="documentsOpen" data-testid="documents">
-          <summary class="cursor-pointer text-xs text-muted">
+          <summary
+            class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted rounded-[--ui-radius] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <!-- Rotation keyed off the element's own `open`, not `documentsOpen`:
+                 that ref only ever writes to `:open`, so a native click on the
+                 summary would leave a ref-driven chevron pointing the wrong way. -->
+            <UIcon
+              name="i-lucide-chevron-right"
+              class="size-3.5 shrink-0 transition-transform duration-200 [details[open]_&]:rotate-90"
+              aria-hidden="true"
+            />
             Documents on file ({{ documents.length }})
           </summary>
           <ul class="mt-2 space-y-1">
@@ -286,26 +373,26 @@ const { slideUp } = useMotionPresets()
               v-for="doc in documents"
               :id="`doc-${doc.type}`"
               :key="doc.type"
-              class="rounded border px-2 py-1.5 transition-colors duration-200"
+              class="rounded-[--ui-radius] border px-3 py-2 transition-colors duration-200"
               :class="
                 highlightedDoc === doc.type
-                  ? 'border-primary ring-2 ring-primary'
+                  ? 'bg-elevated border-border-accented'
                   : 'border-default'
               "
             >
               <div class="flex items-baseline justify-between gap-2">
                 <span class="text-xs font-medium">{{ documentLabel(doc.type) }}</span>
                 <span
-                  class="text-[10px] uppercase font-semibold shrink-0"
+                  class="text-[10px] uppercase font-semibold tracking-wide shrink-0"
                   :class="documentStatusTone(doc.status)"
                 >
                   {{ documentStatusLabel(doc.status) }}
                 </span>
               </div>
-              <p v-if="documentDate(doc)" class="text-[11px] text-muted">
+              <p v-if="documentDate(doc)" class="text-xs text-muted">
                 {{ documentDate(doc) }}
               </p>
-              <p v-if="doc.note" class="text-[11px] text-muted">{{ doc.note }}</p>
+              <p v-if="doc.note" class="text-xs text-muted">{{ doc.note }}</p>
             </li>
           </ul>
         </details>
@@ -314,11 +401,20 @@ const { slideUp } = useMotionPresets()
         <details v-if="event.input">
           <!-- `text-muted`, not `text-dimmed`: dimmed is a decorative token
                (main.css says so) and measures 2.94:1 as text. -->
-          <summary class="cursor-pointer text-xs text-muted">Raw event data</summary>
+          <summary
+            class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-1 text-xs text-muted rounded-[--ui-radius] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <UIcon
+              name="i-lucide-chevron-right"
+              class="size-3.5 shrink-0 transition-transform duration-200 [details[open]_&]:rotate-90"
+              aria-hidden="true"
+            />
+            Raw event data
+          </summary>
           <pre class="text-xs whitespace-pre-wrap mt-2">{{ event.input }}</pre>
         </details>
 
-        <div v-if="challengeable && replay.isEditing.value" class="border-t pt-3 space-y-2">
+        <div v-if="challengeable && replay.isEditing.value" class="border-t border-default pt-4 space-y-2">
           <div class="space-y-2">
             <label v-if="disputedCriterionOptions.length > 1" class="block">
               <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
@@ -349,6 +445,45 @@ const { slideUp } = useMotionPresets()
                 "
               />
             </label>
+
+            <!-- Toggles styled as the citation chips they become, over the
+                 record the run actually perceived. Optional: an operator can
+                 overrule the agent on judgement alone, and a required field
+                 here would push them to cite something to get past it. -->
+            <fieldset v-if="documents.length" class="space-y-1.5">
+              <legend class="text-xs font-medium">
+                Which documents are you relying on?
+                <span class="text-muted font-normal">(optional)</span>
+              </legend>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="doc in documents"
+                  :key="doc.type"
+                  type="button"
+                  :data-testid="`evidence-toggle-${doc.type}`"
+                  :aria-pressed="replay.context.value.evidenceRefs.includes(doc.type)"
+                  :disabled="replay.isSubmitting.value"
+                  class="inline-flex items-center gap-1 rounded-[--ui-radius] border px-1.5 py-0.5 text-xs transition-colors duration-200 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  :class="
+                    replay.context.value.evidenceRefs.includes(doc.type)
+                      ? 'border-primary text-primary bg-elevated'
+                      : 'border-default text-muted hover:bg-elevated'
+                  "
+                  @click="toggleEvidence(doc.type)"
+                >
+                  <UIcon
+                    :name="
+                      replay.context.value.evidenceRefs.includes(doc.type)
+                        ? 'i-lucide-check'
+                        : 'i-lucide-paperclip'
+                    "
+                    class="size-3 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {{ documentLabel(doc.type) }}
+                </button>
+              </div>
+            </fieldset>
 
             <div class="flex gap-2">
               <UButton

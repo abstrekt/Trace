@@ -31,6 +31,17 @@ export interface CorrectionInput {
   reasoning: string
   /** Which of the original decision's `input.criteria` the operator disputes. */
   disputedCriterion?: string
+  /**
+   * Documents from the perceived record the operator is relying on, keyed the
+   * same way the agent's `output.evidenceRefs` are.
+   *
+   * Without this a human decision was the only node in the tree carrying no
+   * provenance — the agent cites its evidence, the operator overriding it
+   * could only describe theirs in prose. Same key space on purpose: the
+   * detail panel's citation chips resolve both against `perceivedRecord`,
+   * so an operator's citation is as clickable as the agent's.
+   */
+  evidenceRefs?: string[]
 }
 
 export interface PlanOptions {
@@ -84,6 +95,10 @@ export function planCorrection(
           recommendation: correction.recommendation,
           reasoning: correction.reasoning,
           disputedCriterion: correction.disputedCriterion,
+          // Omitted rather than stored empty when the operator cited nothing —
+          // "cited no documents" and "this field didn't exist" should not read
+          // differently on an audit record.
+          evidenceRefs: correction.evidenceRefs?.length ? correction.evidenceRefs : undefined,
           correctedFrom: target.id,
         },
         actor: 'human',

@@ -24,8 +24,15 @@ const label = computed(() =>
 </script>
 
 <template>
+  <!--
+    De-emphasised by token, not by `opacity`. A 60% fade over an AA-tuned color
+    is an unverified color (AGENTS.md) — and it faded the dashed border into
+    the dot grid, so "not yet run" and "nothing rendered" looked alike, which
+    is the exact confusion this node exists to prevent.
+  -->
   <div
-    class="rounded-panel border border-dashed border-default bg-transparent px-3 py-2 w-[180px] text-left opacity-60"
+    class="rounded-panel border bg-muted px-3 py-2 w-[180px] text-left"
+    :class="data.gated && data.phase === 'act' ? 'border-primary' : 'border-dashed border-muted'"
   >
     <Handle type="target" :position="Position.Left" />
 
@@ -37,7 +44,15 @@ const label = computed(() =>
       <UiStatusShape status="pending" :size="16" :class="tone.text" />
     </div>
 
-    <div class="text-xs mt-0.5 text-muted">{{ label }}</div>
+    <div class="text-xs mt-0.5 text-muted inline-flex items-center gap-1">
+      <UIcon
+        v-if="data.gated && data.phase === 'act'"
+        name="i-lucide-lock"
+        class="size-3 shrink-0"
+        aria-hidden="true"
+      />
+      {{ label }}
+    </div>
 
     <Handle type="source" :position="Position.Right" />
   </div>

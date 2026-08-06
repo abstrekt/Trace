@@ -9,7 +9,9 @@ import { activePath } from './events'
  */
 
 export const COLUMN_WIDTH = 220
-export const ROW_HEIGHT = 170
+/** Height of a lane drawn as full phase cards. A card is ~60px; the rest is
+ *  breathing room, and 170 left more dead space per lane than card. */
+export const ROW_HEIGHT = 130
 /** Vertical offset per superseded generation, stacked above the live row. */
 export const GENERATION_OFFSET = 78
 
@@ -44,6 +46,19 @@ export interface PendingNode {
   }
 }
 
+/**
+ * One vendor's horizontal band. Lanes differ in height when superseded
+ * generations stack above the live row, so `y` accumulates rather than being
+ * `row * ROW_HEIGHT`.
+ */
+export interface Lane {
+  vendorId: string
+  y: number
+  height: number
+  /** Superseded generations above the live row; drives the extra height. */
+  generations: number
+}
+
 export interface GraphEdge {
   id: string
   source: string
@@ -57,7 +72,11 @@ export interface GraphEdge {
 }
 
 export interface BuildGraphOptions {
-  /** Include superseded generations. Off by default — the live path stays readable. */
+  /**
+   * Include superseded generations. **On by default** — a correction's branch
+   * is the one thing this canvas shows that a table cannot, and defaulting it
+   * off meant the graph's whole justification sat behind a checkbox.
+   */
   showHistory?: boolean
 }
 
@@ -67,22 +86,96 @@ export interface Graph {
   pendingNodes: PendingNode[]
   edges: GraphEdge[]
   vendorIds: string[]
+  lanes: Lane[]
+}
+
+/** True when a lane still has something worth looking at before the rest. */
+export function vendorNeedsAttention(events: TraceEvent[], vendorId: string): boolean {
+  const live = activePath(events, vendorId)
+  const superseded = events.some((e) => e.vendorId === vendorId && e.supersededBy !== null)
+  const clean =
+    live.length === PHASE_SEQUENCE.length &&
+    live.every((e) => e.status === 'done') &&
+    !superseded
+  return !clean
+}
+
+/**
+ * Lane order and vertical offsets, without building any nodes.
+ *
+ * Split out so layout is assertable on its own, and so a caller can ask where
+ * a vendor sits without paying for the whole graph.
+ */
+export function laneOffsets(
+  events: TraceEvent[],
+  { showHistory = true }: BuildGraphOptions = {},
+): Lane[] {
+  const vendorIds = [...new Set(events.map((e) => e.vendorId))]
+
+  const draft = vendorIds.map((vendorId) => {
+    const live = activePath(events, vendorId)
+    const superseded = events.some((e) => e.vendorId === vendorId && e.supersededBy !== null)
+    const generations = showHistory && superseded ? countGenerations(events, live) : 0
+
+    return { vendorId, generations, attention: vendorNeedsAttention(events, vendorId) }
+  })
+
+  // Deviation first: a lane needing a human, or carrying a correction, is why
+  // anyone opened this screen. Within each group, registry order stands — the
+  // same order every other surface uses.
+  const ordered = [
+    ...draft.filter((l) => l.attention),
+    ...draft.filter((l) => !l.attention),
+  ]
+
+  let y = 0
+  return ordered.map((lane) => {
+    const height = ROW_HEIGHT + lane.generations * GENERATION_OFFSET
+    const positioned: Lane = {
+      vendorId: lane.vendorId,
+      // Generations stack *above* the live row, so the live row sits that far
+      // down inside its own lane.
+      y: y + lane.generations * GENERATION_OFFSET,
+      height,
+      generations: lane.generations,
+    }
+    y += height
+    return positioned
+  })
+}
+
+/** Longest `forkedFrom` ancestry behind any node on the live path. */
+function countGenerations(events: TraceEvent[], live: TraceEvent[]): number {
+  const byId = new Map(events.map((e) => [e.id, e]))
+  let deepest = 0
+
+  for (const anchor of live) {
+    let current = anchor
+    let depth = 0
+    while (current.forkedFrom) {
+      const previous = byId.get(current.forkedFrom)
+      if (!previous) break
+      depth += 1
+      current = previous
+    }
+    deepest = Math.max(deepest, depth)
+  }
+
+  return deepest
 }
 
 /** Column order of the Perceive → Decide → Act → Observe cycle. */
 export const PHASE_SEQUENCE: EventPhase[] = ['perceive', 'decide', 'act', 'observe']
 
-export function buildGraph(
-  events: TraceEvent[],
-  { showHistory = false }: BuildGraphOptions = {},
-): Graph {
-  const vendorIds = [...new Set(events.map((e) => e.vendorId))]
+export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}): Graph {
+  const { showHistory = true } = options
+  const lanes = laneOffsets(events, { showHistory })
   const nodes: GraphNode[] = []
   const pendingNodes: PendingNode[] = []
   const edges: GraphEdge[] = []
 
-  vendorIds.forEach((vendorId, row) => {
-    const y = row * ROW_HEIGHT
+  lanes.forEach((lane) => {
+    const { vendorId, y } = lane
     const live = activePath(events, vendorId)
 
     for (const event of live) {
@@ -165,5 +258,11 @@ export function buildGraph(
     }
   })
 
-  return { nodes, pendingNodes, edges, vendorIds }
+  return {
+    nodes,
+    pendingNodes,
+    edges,
+    vendorIds: lanes.map((l) => l.vendorId),
+    lanes,
+  }
 }

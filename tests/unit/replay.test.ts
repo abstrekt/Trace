@@ -100,6 +100,37 @@ describe('planCorrection — forking', () => {
     expect((first!.event.output as Record<string, unknown>).disputedCriterion).toBeUndefined()
   })
 
+  it('carries the operator\'s cited documents into the corrected output', () => {
+    const result = planCorrection(
+      blockedChain,
+      'd1',
+      { ...correction, evidenceRefs: ['security-attestation', 'dpa'] },
+      { branchId: NEW_BRANCH, continuation },
+    )
+    if (!result.ok) throw new Error('expected plan')
+    expect(result.plan.steps[0]!.event.output).toMatchObject({
+      evidenceRefs: ['security-attestation', 'dpa'],
+    })
+  })
+
+  // "Cited nothing" and "this field didn't exist" must not read differently
+  // on an audit record, so an empty list is dropped rather than stored.
+  it('omits evidenceRefs entirely when the operator cites nothing', () => {
+    const [omitted] = plan(blockedChain).steps
+    expect((omitted!.event.output as Record<string, unknown>).evidenceRefs).toBeUndefined()
+
+    const empty = planCorrection(
+      blockedChain,
+      'd1',
+      { ...correction, evidenceRefs: [] },
+      { branchId: NEW_BRANCH, continuation },
+    )
+    if (!empty.ok) throw new Error('expected plan')
+    expect(
+      (empty.plan.steps[0]!.event.output as Record<string, unknown>).evidenceRefs,
+    ).toBeUndefined()
+  })
+
   it('puts every new event on the one new branch', () => {
     const branches = new Set(plan(blockedChain).steps.map((s) => s.event.branchId))
     expect([...branches]).toEqual([NEW_BRANCH])

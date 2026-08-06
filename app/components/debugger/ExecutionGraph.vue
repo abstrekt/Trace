@@ -3,8 +3,10 @@ import { Background } from '@vue-flow/background'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import type { EventPhase } from '~~/shared/types/events'
 import type { TraceEvent } from '~~/shared/types/events'
-import type { GraphEdge, GraphNode, PendingNode } from '~~/shared/utils/graph'
-import { COLUMN_WIDTH, ROW_HEIGHT } from '~~/shared/utils/graph'
+import type { GraphEdge, GraphNode, Lane, PendingNode } from '~~/shared/utils/graph'
+import { COLUMN_WIDTH, GENERATION_OFFSET } from '~~/shared/utils/graph'
+import { activePath } from '~~/shared/utils/events'
+import { vendorById } from '~~/fixtures/vendors'
 
 const props = withDefaults(
   defineProps<{
@@ -13,23 +15,71 @@ const props = withDefaults(
     pendingNodes?: PendingNode[]
     edges: GraphEdge[]
     vendorIds: string[]
+    /** Lane bands — where each vendor sits and how tall it is. */
+    lanes?: Lane[]
     selectedId: string | null
     /** One-time pan/zoom to this node on load — not refired on manual selection. */
     focusNodeId?: string | null
+    /** TaskPanel worklist — pans to the vendor's full lane on each click. */
+    focusVendorRequest?: { vendorId: string; seq: number } | null
     /**
-     * Fit all nodes into view on load. Worth it for a whole run, which is
-     * taller than its panel. A single vendor is one short row, so fitting it
-     * just centres four cards in a sea of empty canvas — off by default there,
-     * which leaves them at a readable zoom right under their column headers.
+     * Fit all nodes into view on load.
+     *
+     * Deliberately **off** for a whole run. Fifteen lanes into a ~300px panel
+     * needs a zoom around 0.15, which fits everything and renders none of it
+     * legibly — and now that attention lanes sort to the top, the first screen
+     * already holds the vendors worth looking at. Worth it for a single vendor
+     * with history, where the stack is small and lands off-frame otherwise.
      */
     fitView?: boolean
+    /** Session events — powers GraphControls focus-attention. */
+    events?: TraceEvent[]
+    /** Full controls on session page; zoom-only on vendor page graph fallback. */
+    controlsVariant?: 'full' | 'zoom-only'
   }>(),
-  { fitView: true, pendingNodes: () => [] },
+  {
+    fitView: true,
+    pendingNodes: () => [],
+    lanes: () => [],
+    controlsVariant: 'full',
+  },
 )
 
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
 
 const DEFAULT_ZOOM = 0.9
+
+/**
+ * Left gutter the lane labels sit in. They're pinned to the panel edge in
+ * screen space — a frozen first column — so the canvas has to start clear of
+ * them, or the first Perceive card lands underneath its own vendor's name.
+ */
+const LABEL_GUTTER = 170
+const DEFAULT_VIEWPORT = { x: LABEL_GUTTER, y: 16, zoom: DEFAULT_ZOOM }
+
+const graphPanelRef = ref<HTMLElement | null>(null)
+
+const { onFocusIn, onFocusOut } = useGraphKeyboardNav({
+  nodes: computed(() => props.nodes),
+  selectedId: computed(() => props.selectedId),
+  onSelectId(id) {
+    const node = props.nodes.find((n) => n.id === id)
+    if (node) emit('select', node.data.event)
+  },
+  containerRef: graphPanelRef,
+})
+
+const attentionNodeIds = computed(() => {
+  if (!props.events?.length) return []
+  const blockedVendorIds = new Set(
+    [...new Set(props.events.map((e) => e.vendorId))].filter((vendorId) =>
+      activePath(props.events!, vendorId).some((e) => e.status === 'blocked'),
+    ),
+  )
+  return props.nodes
+    .filter((n) => blockedVendorIds.has(n.data.event.vendorId))
+    .map((n) => n.id)
+})
 
 const PHASE_HEADERS: { phase: EventPhase; label: string }[] = [
   { phase: 'perceive', label: 'Perceive' },
@@ -59,22 +109,31 @@ const flowNodes = computed(() => [
 /** Animate flow edges only when the target step is actively running. */
 const flowEdges = computed(() => {
   const nodeById = new Map(props.nodes.map((n) => [n.id, n]))
+  const pendingById = new Map(props.pendingNodes.map((n) => [n.id, n]))
 
   return props.edges.map((e) => {
     const target = nodeById.get(e.target)
     const targetRunning = target?.data.event.status === 'running'
     const animated = e.kind === 'flow' && targetRunning
+    const pendingTarget = pendingById.get(e.target)
+    const gatedActPending =
+      e.kind === 'pending'
+      && pendingTarget?.data.gated === true
+      && pendingTarget?.data.phase === 'act'
 
     return {
       id: e.id,
       source: e.source,
       target: e.target,
+      type: e.kind === 'supersedes' ? 'supersedes' : undefined,
       animated,
       style:
         e.kind === 'supersedes'
           ? { strokeDasharray: '4 4', stroke: 'var(--ui-text-dimmed)' }
           : e.kind === 'pending'
-            ? { strokeDasharray: '2 4', stroke: 'var(--ui-border)', opacity: 0.6 }
+            ? gatedActPending
+              ? { strokeDasharray: '2 4', stroke: 'var(--ui-primary)' }
+              : { strokeDasharray: '2 4', stroke: 'var(--ui-border)', opacity: 0.6 }
             : animated
               ? { strokeDasharray: '6 3', animationDuration: '2.5s' }
               : { stroke: 'var(--ui-border)' },
@@ -106,35 +165,106 @@ const orderedPending = computed(() =>
  */
 const { viewport } = useVueFlow()
 
+const selectedVendorId = computed(() => {
+  const node = props.nodes.find((n) => n.id === props.selectedId)
+  return node?.data.event.vendorId ?? null
+})
+
 function phaseHeaderStyle(column: number) {
   return { left: `${viewport.value.x + column * COLUMN_WIDTH * viewport.value.zoom}px` }
 }
 
-function rowRuleStyle(row: number) {
-  // Sits just above the next row's cards, the way it always has.
-  return { top: `${viewport.value.y - 16 + (row + 1) * ROW_HEIGHT * viewport.value.zoom}px` }
+/**
+ * Lane bands, not fixed rows — a lane carrying two superseded generations is
+ * taller than a single-card row, so the rule and the label have to read the
+ * lane's own geometry rather than multiply a constant.
+ */
+function laneTop(lane: Lane) {
+  return viewport.value.y + (lane.y - lane.generations * GENERATION_OFFSET) * viewport.value.zoom
 }
 
-function vendorLabelStyle(row: number) {
-  return { top: `${viewport.value.y + row * ROW_HEIGHT * viewport.value.zoom}px`, left: '8px' }
+function rowRuleStyle(lane: Lane) {
+  return { top: `${laneTop(lane) + lane.height * viewport.value.zoom}px` }
+}
+
+function vendorLabelStyle(lane: Lane) {
+  return { top: `${laneTop(lane) + 4}px`, left: '8px', maxWidth: `${LABEL_GUTTER - 24}px` }
+}
+
+function laneHighlightStyle(lane: Lane) {
+  return {
+    top: `${laneTop(lane)}px`,
+    height: `${lane.height * viewport.value.zoom}px`,
+  }
+}
+
+/** Match TaskPanel: live decide for the lane, preferring a blocked gate. */
+function selectVendorLane(vendorId: string) {
+  const vendorNodes = props.nodes.filter((n) => n.data.event.vendorId === vendorId)
+  const liveDecides = vendorNodes.filter(
+    (n) => n.data.event.phase === 'decide' && !n.data.superseded,
+  )
+  const blocked = liveDecides.find((n) => n.data.event.status === 'blocked')
+  const decide = blocked ?? liveDecides[0]
+  if (decide) emit('select', decide.data.event)
+}
+
+/** Display name, not the slug — `ledgerline-analytics` is an identifier, and
+ *  every other surface in the app maps it. */
+function vendorName(vendorId: string) {
+  return vendorById(vendorId)?.name ?? vendorId
 }
 </script>
 
 <template>
-  <div class="relative h-full">
+  <div class="h-full flex flex-col">
+    <!--
+      The phase headers are a real bar above the canvas, not an overlay on it.
+      As an overlay they hid whatever sat in the top ~36px — most visibly the
+      oldest superseded generation, since those stack upward. Owning their own
+      strip means nothing can slide under them. They still track `viewport.x`,
+      so they stay over their columns through a horizontal pan.
+    -->
+    <div
+      class="relative h-9 shrink-0 overflow-hidden border-b border-default bg-default hidden md:block"
+      aria-hidden="true"
+    >
+      <div
+        v-for="(header, i) in PHASE_HEADERS"
+        :key="header.phase"
+        class="absolute top-2.5 flex items-center gap-1 text-xs font-medium text-muted uppercase tracking-wide whitespace-nowrap"
+        :style="phaseHeaderStyle(i)"
+      >
+        <UIcon :name="PHASE_ICON[header.phase]" class="size-3 shrink-0" />
+        {{ header.label }}
+      </div>
+    </div>
+
+    <div
+      ref="graphPanelRef"
+      class="relative flex-1 min-h-0"
+      tabindex="-1"
+      @focusin="onFocusIn"
+      @focusout="onFocusOut"
+    >
     <ClientOnly>
       <VueFlow
         :nodes="flowNodes"
         :edges="flowEdges"
-        :default-viewport="{ x: 40, y: 56, zoom: DEFAULT_ZOOM }"
-        :min-zoom="0.4"
+        :default-viewport="{ x: LABEL_GUTTER, y: 16, zoom: DEFAULT_ZOOM }"
+        :min-zoom="0.3"
         :max-zoom="1.5"
         :fit-view-on-init="fitView"
         class="h-full"
-        @node-click="({ node }) => node.data.event && emit('select', node.data.event)"
+        @node-click="({ node }) => emit('select', node.data.event)"
       >
         <Background :gap="20" />
-        <DebuggerGraphFocus v-if="focusNodeId" :node-id="focusNodeId" />
+        <DebuggerGraphFocus
+          :node-id="focusNodeId"
+          :vendor-focus-request="focusVendorRequest"
+          :nodes="nodes"
+          :pending-nodes="pendingNodes"
+        />
 
         <template #node-phase="nodeProps">
           <DebuggerPhaseNode
@@ -146,6 +276,18 @@ function vendorLabelStyle(row: number) {
         <template #node-pending="nodeProps">
           <DebuggerPendingPhaseNode :data="nodeProps.data" />
         </template>
+
+        <template #edge-supersedes="edgeProps">
+          <DebuggerSupersedesEdge v-bind="edgeProps" />
+        </template>
+
+        <DebuggerGraphControls
+          :nodes="nodes"
+          :selected-id="selectedId"
+          :attention-node-ids="attentionNodeIds"
+          :variant="controlsVariant"
+          :default-viewport="DEFAULT_VIEWPORT"
+        />
       </VueFlow>
 
       <template #fallback>
@@ -162,34 +304,26 @@ function vendorLabelStyle(row: number) {
       </template>
     </ClientOnly>
 
-    <div
-      class="absolute left-0 top-0 right-0 pointer-events-none hidden md:block z-[1]"
-      aria-hidden="true"
-    >
-      <div
-        v-for="(header, i) in PHASE_HEADERS"
-        :key="header.phase"
-        class="absolute top-3 flex items-center gap-1 text-[11px] font-medium text-muted uppercase tracking-wide"
-        :style="phaseHeaderStyle(i)"
-      >
-        <UIcon :name="PHASE_ICON[header.phase]" class="size-3 shrink-0" />
-        {{ header.label }}
-      </div>
-    </div>
-
     <!-- Row rules and vendor labels separate one vendor's chain from the next.
          With a single vendor there's nothing to separate it from, and the page
          header already names it — both would just be noise. -->
     <div
       v-if="vendorIds.length > 1"
-      class="absolute inset-0 pointer-events-none hidden md:block"
+      class="absolute inset-0 pointer-events-none hidden md:block overflow-hidden"
       aria-hidden="true"
     >
       <div
-        v-for="(_, i) in vendorIds"
-        :key="i"
-        class="absolute left-0 right-0 border-b border-default/50"
-        :style="rowRuleStyle(i)"
+        v-for="lane in lanes"
+        v-show="lane.vendorId === selectedVendorId"
+        :key="`highlight-${lane.vendorId}`"
+        class="absolute left-0 right-0 bg-primary/5"
+        :style="laneHighlightStyle(lane)"
+      />
+      <div
+        v-for="lane in lanes"
+        :key="lane.vendorId"
+        class="absolute left-0 right-0 border-b border-default"
+        :style="rowRuleStyle(lane)"
       />
     </div>
 
@@ -218,15 +352,36 @@ function vendorLabelStyle(row: number) {
       </ul>
     </div>
 
-    <div v-if="vendorIds.length > 1" class="absolute left-0 top-0 pointer-events-none hidden xl:block">
-      <div
-        v-for="(vendorId, i) in vendorIds"
-        :key="vendorId"
-        class="absolute text-[11px] font-mono text-muted whitespace-nowrap"
-        :style="vendorLabelStyle(i)"
+    <!--
+      Always on, not `xl:` only — below that breakpoint this was fifteen
+      identical unlabelled bands. The chip's own background keeps the name off
+      the dot grid, the way the cards now are.
+    -->
+    <div
+      v-if="vendorIds.length > 1"
+      class="absolute inset-0 pointer-events-none hidden md:block overflow-hidden"
+    >
+      <UTooltip
+        v-for="lane in lanes"
+        :key="lane.vendorId"
+        :text="vendorName(lane.vendorId)"
       >
-        {{ vendorId }}
-      </div>
+        <button
+          type="button"
+          class="absolute truncate rounded px-1.5 py-0.5 text-xs whitespace-nowrap pointer-events-auto cursor-pointer bg-default/90 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          :class="
+            lane.vendorId === selectedVendorId
+              ? 'bg-primary/10 font-semibold text-default'
+              : 'bg-default/90 font-medium text-muted'
+          "
+          :style="vendorLabelStyle(lane)"
+          :aria-label="`Select ${vendorName(lane.vendorId)}`"
+          @click="selectVendorLane(lane.vendorId)"
+        >
+          {{ vendorName(lane.vendorId) }}
+        </button>
+      </UTooltip>
+    </div>
     </div>
   </div>
 </template>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { TraceEvent } from '~~/shared/types/events'
+import { auditTimeSpan } from '~~/shared/utils/audit'
+import { activePath, auditTrail, perceivedRecord } from '~~/shared/utils/events'
 
 const route = useRoute()
 const sessionId = route.params.id as string
@@ -17,30 +19,73 @@ const visibleEvents = computed(() => {
   return events.value.filter((e) => blockedVendorIds.has(e.vendorId))
 })
 
-const { nodes, pendingNodes, edges, vendorIds, showHistory, supersededCount } =
-  useExecutionGraph(visibleEvents)
+const blockedVendorCount = computed(
+  () => vendors.value.filter((v) => v.status === 'blocked').length,
+)
+
+function focusAttentionOnly() {
+  attentionOnly.value = true
+}
+
+const {
+  nodes,
+  pendingNodes,
+  edges,
+  vendorIds,
+  lanes,
+  showHistory,
+  supersededCount,
+} = useExecutionGraph(visibleEvents)
 const replay = useReplay(sessionId, refresh)
-const { taskOpen, auditOpen, toggleTask, toggleAudit, gridClass } = usePanelCollapse()
 const toast = useToast()
-const { sessionTone } = useStatusTone()
+
+const centerRef = ref<HTMLElement | null>(null)
+const auditTrailRef = ref<{ exportAuditTrail: () => void } | null>(null)
+const auditFollowSelection = ref(false)
+
+const {
+  taskOpen,
+  auditOpen,
+  detailOpen,
+  detailHeight,
+  graphOpen,
+  taskWidth,
+  auditWidth,
+  resizeTask,
+  resizeAudit,
+  resizeDetail,
+  resetTaskWidth,
+  resetAuditWidth,
+  resetDetailHeight,
+} = useDebuggerLayout(centerRef)
 
 const selected = ref<TraceEvent | null>(null)
 const hasAutoSelected = ref(false)
 const graphFocusNodeId = ref<string | null>(null)
+const graphFocusVendorRequest = ref<{ vendorId: string; seq: number } | null>(null)
+let focusSeq = 0
 const branchAnnouncement = ref('')
+/** Vendor to jump to after a correction refresh — cleared once handled. */
+const pendingCorrectionJump = ref<string | null>(null)
 
 const effectiveSelectedId = computed(
   () => selected.value?.id ?? blockedEvent.value?.id ?? null,
 )
 
-const resolvedVendorCount = computed(
-  () => vendors.value.filter((v) => v.status === 'done').length,
+const auditEntries = computed(() => auditTrail(events.value))
+const auditSupersededCount = computed(
+  () => auditEntries.value.filter((e) => e.supersededBy).length,
 )
-
-const auditVendorFilter = computed(() => selected.value?.vendorId ?? null)
+const auditMeta = computed(() => {
+  const span = auditTimeSpan(auditEntries.value)
+  const count = auditEntries.value.length
+  if (!span) return `${count} events · ${auditSupersededCount.value} superseded`
+  const superseded =
+    auditSupersededCount.value > 0 ? ` · ${auditSupersededCount.value} superseded` : ''
+  return `${count} events · ${span}${superseded}`
+})
 
 const detailEvent = computed(() => selected.value ?? blockedEvent.value ?? null)
-/** The vendor record as this run perceived it — evidence for the detail panel. */
 const detailRecord = computed(() =>
   detailEvent.value ? perceivedRecord(events.value, detailEvent.value.vendorId) : null,
 )
@@ -66,6 +111,8 @@ watch(
   () => replay.state.value,
   (current, previous) => {
     if (current === 'applied' && previous === 'submitting') {
+      const corrected = events.value.find((e) => e.id === replay.context.value.eventId)
+      if (corrected) pendingCorrectionJump.value = corrected.vendorId
       toast.add({
         title: 'Correction applied',
         description: 'Replay started from your checkpoint.',
@@ -74,6 +121,15 @@ watch(
       branchAnnouncement.value = 'Correction applied. Replay started from your checkpoint.'
     }
     if (current === 'idle' && previous === 'refreshing') {
+      if (pendingCorrectionJump.value) {
+        const vendorId = pendingCorrectionJump.value
+        pendingCorrectionJump.value = null
+        const liveDecide = activePath(events.value, vendorId).find((e) => e.phase === 'decide')
+        if (liveDecide) {
+          selected.value = liveDecide
+          graphFocusNodeId.value = liveDecide.id
+        }
+      }
       branchAnnouncement.value = ''
     }
   },
@@ -81,6 +137,17 @@ watch(
 
 function select(event: TraceEvent) {
   selected.value = event
+}
+
+function selectFromList(event: TraceEvent) {
+  selected.value = event
+  focusSeq++
+  graphFocusVendorRequest.value = { vendorId: event.vendorId, seq: focusSeq }
+}
+
+function reviewNext() {
+  const first = blockedEvents.value[0]
+  if (first) select(first)
 }
 
 const announcement = computed(() => {
@@ -97,63 +164,41 @@ const announcement = computed(() => {
 const correctionAnnouncement = computed(() =>
   replay.failure.value ? replay.failure.value.message : branchAnnouncement.value,
 )
+
+function exportAuditTrail() {
+  auditTrailRef.value?.exportAuditTrail()
+}
 </script>
 
 <template>
   <div class="h-dvh flex flex-col bg-muted">
     <header class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <NuxtLink to="/" class="inline-flex items-center gap-1 text-sm text-muted hover:text-default transition-colors duration-200">
+      <div class="flex flex-wrap items-center gap-3 min-w-0">
+        <NuxtLink
+          to="/"
+          class="inline-flex items-center gap-1 text-sm text-muted hover:text-default transition-colors duration-200 shrink-0"
+        >
           <UIcon name="i-lucide-arrow-left" class="size-3.5" aria-hidden="true" />
-          Back
+          Back to worklist
         </NuxtLink>
-        <h1 class="font-semibold">Trace</h1>
         <template v-if="!error && !pending">
-          <UiStatusBadge
-            data-testid="header-session-status"
-            :label="sessionTone(status).label"
-            :tone="sessionTone(status).badge"
-            :icon="sessionTone(status).icon"
-          />
-          <span class="text-xs text-muted">
-            {{ resolvedVendorCount }}/{{ vendors.length }} vendors resolved
-          </span>
+          <h1 class="text-lg font-semibold shrink-0">Vendor access review</h1>
+          <p class="text-sm text-muted truncate min-w-0" data-testid="session-run-summary">
+            {{ announcement }}
+          </p>
         </template>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 shrink-0">
         <UButton
-          v-if="!error && !pending"
-          size="xs"
-          variant="ghost"
-          :icon="taskOpen ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'"
-          :aria-label="taskOpen ? 'Hide task panel' : 'Show task panel'"
-          @click="toggleTask"
-        />
-        <UButton
-          v-if="!error && !pending"
-          size="xs"
-          variant="ghost"
-          :icon="auditOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
-          :aria-label="auditOpen ? 'Hide audit trail' : 'Show audit trail'"
-          @click="toggleAudit"
-        />
-        <UCheckbox
-          v-if="!error"
-          v-model="attentionOnly"
-          data-testid="attention-only-filter"
-          label="Needs attention only"
-        />
-        <UCheckbox
-          v-if="!error"
-          v-model="showHistory"
-          label="Show superseded history"
+          v-if="!error && !pending && blockedEvents.length"
+          size="sm"
+          icon="i-lucide-circle-alert"
+          data-testid="review-next-action"
+          @click="reviewNext"
         >
-          <template v-if="supersededCount" #label>
-            Show superseded history
-            <span class="text-xs text-muted">({{ supersededCount }})</span>
-          </template>
-        </UCheckbox>
+          Review next
+        </UButton>
         <UiColorModeToggle />
       </div>
     </header>
@@ -179,52 +224,167 @@ const correctionAnnouncement = computed(() =>
       <div
         v-else
         key="content"
-        class="flex-1 grid gap-3 p-3 min-h-0"
-        :class="gridClass"
+        class="flex-1 flex flex-col lg:flex-row gap-0 p-3 min-h-0"
       >
+        <!-- Task panel -->
         <aside
-          v-if="taskOpen"
-          class="overflow-y-auto rounded-panel border border-default bg-default min-h-0"
+          class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mb-0 w-full lg:w-(--panel-width)"
+          :style="{ '--panel-width': taskOpen ? `${taskWidth}px` : '2rem' }"
         >
-          <DebuggerTaskPanel
-            :status="status"
-            :vendors="visibleVendors"
-            :selected-id="effectiveSelectedId"
-            @select="select"
-          />
+          <DebuggerPanelShell
+            v-model:open="taskOpen"
+            eyebrow="Task"
+            title="Worklist"
+            :meta="`${visibleVendors.length} vendors`"
+            collapse-edge="left"
+            rail-label="Task"
+          >
+            <DebuggerTaskPanel
+              v-model:attention-only="attentionOnly"
+              :vendors="visibleVendors"
+              :selected-id="effectiveSelectedId"
+              @select="selectFromList"
+            />
+          </DebuggerPanelShell>
         </aside>
 
-        <main class="min-h-0 flex flex-col gap-3">
-          <div class="flex-1 min-h-0 rounded-panel border border-default bg-default overflow-hidden">
-            <DebuggerExecutionGraph
-              :nodes="nodes"
-              :pending-nodes="pendingNodes"
-              :edges="edges"
-              :vendor-ids="vendorIds"
-              :selected-id="effectiveSelectedId"
-              :focus-node-id="graphFocusNodeId"
-              @select="select"
-            />
-          </div>
-          <div
+        <DebuggerPanelResizeHandle
+          v-if="taskOpen"
+          direction="horizontal"
+          label="Resize task panel"
+          @resize="resizeTask"
+          @reset="resetTaskWidth"
+        />
+
+        <!-- Center column -->
+        <main ref="centerRef" class="flex-1 min-w-0 min-h-0 flex flex-col gap-0 mb-3 lg:mb-0">
+          <section
+            class="min-h-0 flex flex-col rounded-panel border border-default bg-muted overflow-hidden"
+            :class="graphOpen ? 'flex-1' : 'shrink-0'"
+            :style="!graphOpen ? { height: '2rem' } : undefined"
+          >
+            <DebuggerPanelShell
+              v-model:open="graphOpen"
+              title="Graph"
+              :meta="`${vendorIds.length} vendors`"
+              collapse-edge="bottom"
+              rail-label="Graph"
+              class="h-full"
+            >
+              <template #eyebrow>
+                <button
+                  v-if="status === 'blocked' && blockedVendorCount > 0"
+                  type="button"
+                  class="text-xs font-semibold uppercase tracking-wide text-muted hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                  :aria-pressed="attentionOnly"
+                  data-testid="graph-attention-eyebrow"
+                  @click="focusAttentionOnly"
+                >
+                  {{ blockedVendorCount }} vendor{{ blockedVendorCount === 1 ? '' : 's' }} at review gate
+                </button>
+                <p v-else class="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Execution
+                </p>
+              </template>
+              <template #toolbar>
+                <UCheckbox v-model="showHistory" label="Show superseded history">
+                  <template v-if="supersededCount" #label>
+                    Show superseded history
+                    <span class="text-xs text-muted">({{ supersededCount }})</span>
+                  </template>
+                </UCheckbox>
+              </template>
+              <DebuggerExecutionGraph
+                :nodes="nodes"
+                :pending-nodes="pendingNodes"
+                :edges="edges"
+                :vendor-ids="vendorIds"
+                :lanes="lanes"
+                :events="events"
+                :selected-id="effectiveSelectedId"
+                :focus-node-id="graphFocusNodeId"
+                :focus-vendor-request="graphFocusVendorRequest"
+                :fit-view="false"
+                @select="select"
+              />
+            </DebuggerPanelShell>
+          </section>
+
+          <DebuggerPanelResizeHandle
+            v-if="graphOpen && detailOpen"
+            direction="vertical"
+            label="Resize step detail panel"
+            @resize="resizeDetail"
+            @reset="resetDetailHeight"
+          />
+
+          <section
             id="node-detail"
             tabindex="-1"
-            class="min-h-70 max-h-[45%] overflow-y-auto shrink-0 rounded-panel border border-default bg-default"
+            class="shrink-0 min-h-60 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:h-(--panel-height)"
+            :style="{ '--panel-height': detailOpen ? `${detailHeight}px` : '2rem' }"
           >
-            <DebuggerNodeDetail :event="detailEvent" :replay="replay" :record="detailRecord" />
-          </div>
+            <DebuggerPanelShell
+              v-model:open="detailOpen"
+              eyebrow="Step"
+              title="Step detail"
+              collapse-edge="bottom"
+              rail-label="Detail"
+              class="h-full"
+            >
+              <DebuggerNodeDetail
+                :event="detailEvent"
+                :replay="replay"
+                :record="detailRecord"
+                :events="events"
+                @select="select"
+              />
+            </DebuggerPanelShell>
+          </section>
         </main>
 
-        <aside
+        <DebuggerPanelResizeHandle
           v-if="auditOpen"
-          class="overflow-y-auto rounded-panel border border-default bg-default min-h-0"
+          direction="horizontal"
+          label="Resize audit trail panel"
+          @resize="resizeAudit"
+          @reset="resetAuditWidth"
+        />
+
+        <!-- Audit panel -->
+        <aside
+          class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width)"
+          :style="{ '--panel-width': auditOpen ? `${auditWidth}px` : '2rem' }"
         >
-          <DebuggerAuditTrail
-            :events="events"
-            :selected-id="effectiveSelectedId"
-            :vendor-filter="auditVendorFilter"
-            @select="select"
-          />
+          <DebuggerPanelShell
+            v-model:open="auditOpen"
+            eyebrow="Audit"
+            title="Audit trail"
+            :meta="auditMeta"
+            collapse-edge="right"
+            rail-label="Audit"
+          >
+            <template #toolbar>
+              <UButton
+                icon="i-lucide-download"
+                variant="ghost"
+                size="xs"
+                aria-label="Export audit trail as JSON"
+                data-testid="export-audit-trail"
+                @click="exportAuditTrail"
+              />
+            </template>
+            <DebuggerAuditTrail
+              ref="auditTrailRef"
+              v-model:follow-selection="auditFollowSelection"
+              headless
+              show-follow-toggle
+              :events="events"
+              :selected-id="effectiveSelectedId"
+              :follow-vendor-id="selected?.vendorId ?? null"
+              @select="select"
+            />
+          </DebuggerPanelShell>
         </aside>
       </div>
     </Transition>

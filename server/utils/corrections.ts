@@ -23,6 +23,8 @@ interface CorrectionInput {
   recommendation: string
   reasoning: string
   disputedCriterion?: string
+  /** Documents from the perceived record the operator relied on. */
+  evidenceRefs?: string[]
 }
 
 // Minimal shape of what we need from a Drizzle instance, so callers can pass

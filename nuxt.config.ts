@@ -5,7 +5,7 @@ export default defineNuxtConfig({
 
   // 3000 collides with an unrelated project's Docker stack on this machine
   // (bgv_system-frontend-1). Fixed port rather than "whatever's free" so it's
-  // consistent across `pnpm dev` and Playwright's webServer.
+  // consistent across runs.
   devServer: { port: 4000 },
 
   app: {

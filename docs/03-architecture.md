@@ -144,7 +144,7 @@ Nitro server routes, `server/api/`:
 | `/api/sessions` | `POST` | Create a fresh seeded session |
 | `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
-| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion? }` (`recommendation` defaults to `retain`; `disputedCriterion` names which policy criterion the operator is overriding). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion?, evidenceRefs? }` (`recommendation` defaults to `retain`; `disputedCriterion` names which policy criterion the operator is overriding; `evidenceRefs` are document types from the perceived record the operator is citing, same key space as an agent decision's `output.evidenceRefs`, non-string members filtered rather than rejected). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
 | `/api/vendors/:vendorId/history` | `GET` | One vendor's outcome across every audit run it's appeared in, across sessions. Returns `{ vendorId, runs }`. Backs the homepage's per-vendor history panel. |
 
 Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase or empty reasoning, **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back.
@@ -180,7 +180,7 @@ So the check and the insert are made atomic rather than validated after the fact
 
 The lock is transaction-scoped, so it releases on rollback as well as commit — a failed seed can't strand it. Measured: eight concurrent cold requests produced eight full workspaces (72 sessions) before this, one after.
 
-`POST /api/sessions` is unguarded by design — creating a session per call is its purpose, and the E2E specs rely on it for isolation. Those accumulate, so the Playwright run resets the database in `globalTeardown`; `pnpm db:reset` does the same by hand.
+`POST /api/sessions` is unguarded by design — creating a session per call is its purpose. Ad-hoc calls accumulate audit runs; `pnpm db:reset` clears them.
 
 ## Session status
 

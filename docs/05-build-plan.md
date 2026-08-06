@@ -24,7 +24,7 @@ Scope (in/out), functional and non-functional requirements: [`02-requirements.md
 | DB | Postgres (Neon), Drizzle for schema + migrations |
 | LLM | None in MVP — fixture-authored reasoning (stretch goal) |
 | Deploy | Vercel (Node runtime, not edge) + Neon |
-| Tests | Vitest + Playwright |
+| Tests | Vitest (unit only) |
 
 Rationale for each: [`../decisions.md`](../decisions.md).
 
@@ -46,7 +46,7 @@ Rationale for each: [`../decisions.md`](../decisions.md).
 ## Nuxt conventions
 
 - Pages: `pages/index.vue`, `pages/session/[id]/index.vue`, `pages/session/[id]/vendor/[vendorId].vue`
-- Composables: `useAgentSession`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `usePanelCollapse`
+- Composables: `useAgentSession`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `useDebuggerLayout`
 - Server: event store + correction APIs; fixture orchestrator
 
 ---
@@ -63,7 +63,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** A running app skeleton with every tool wired up and nothing built on top of it yet.
 
-**Build:** Nuxt + TypeScript scaffold. Tailwind + Nuxt UI. Drizzle + local Postgres via `docker-compose.yml`. `.env.example`. Vitest and Playwright configured.
+**Build:** Nuxt + TypeScript scaffold. Tailwind + Nuxt UI. Drizzle + local Postgres via `docker-compose.yml`. `.env.example`. Vitest configured.
 
 **Exit criteria:**
 - `pnpm dev` serves a page
@@ -144,7 +144,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** A stranger can run it, and the deployed URL works.
 
-**Build:** Playwright E2E for the reviewer journey. `session-machine.test.ts`. Deploy to Vercel + Neon. README setup and demo URL filled in. `.env.example` verified against a clean clone.
+**Build:** `session-machine.test.ts`. Deploy to Vercel + Neon. README setup and demo URL filled in. `.env.example` verified against a clean clone.
 
 **Exit criteria:**
 - A stranger can clone → run → reach the demo state from the README alone
@@ -169,11 +169,7 @@ Tests land with the code they cover, not in a separate pass at the end:
 | `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |
 | `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
 | `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |
-| `vendor-audit.spec.ts` | 4 | reviewer journey in a real browser: seed → correct → replay → done, history toggle, keyboard-only path (E2E) |
-| `accessibility.spec.ts` | 5 | automated WCAG 2A/AA check (axe-core) across five real states: at rest, correction form open, warning alert, error alert, superseded history expanded (E2E) |
 
 `session-machine.test.ts` was originally listed for Phase 6. XState now governs the correction flow rather than the session lifecycle, so it ships as `correction-machine.test.ts` alongside that code in Phase 4.
 
-`vendor-audit.spec.ts` also moved forward to Phase 4: the exit criterion there is "clickable end to end", which only a real browser can prove. Running it early paid for itself — it caught a superseded node still labelled "blocked" in the graph.
-
-Playwright needs its browser binary once: `npx playwright install chromium`.
+The browser suite (`vendor-audit.spec.ts`, `accessibility.spec.ts`, Playwright, axe-core) has been removed — see `decisions.md`. Browser behaviour is checked by hand against `pnpm dev`.

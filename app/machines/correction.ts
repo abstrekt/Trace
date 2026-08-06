@@ -20,12 +20,19 @@ export interface CorrectionContext {
   recommendation: string
   /** Which of the original decision's criteria the operator disputes. */
   disputedCriterion: string
+  /** Documents from the perceived record the operator is citing. */
+  evidenceRefs: string[]
   message: string
 }
 
 export type CorrectionEvent =
   | { type: 'EDIT'; eventId: string }
-  | { type: 'CHANGE'; reasoning: string; disputedCriterion?: string }
+  | {
+      type: 'CHANGE'
+      reasoning: string
+      disputedCriterion?: string
+      evidenceRefs?: string[]
+    }
   | { type: 'SUBMIT' }
   | { type: 'CANCEL' }
   | { type: 'RETRY' }
@@ -52,6 +59,7 @@ export interface CorrectionServices {
     reasoning: string
     recommendation: string
     disputedCriterion: string
+    evidenceRefs: string[]
   }) => Promise<unknown>
   refresh: () => Promise<unknown>
 }
@@ -73,6 +81,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
             reasoning: input.reasoning,
             recommendation: input.recommendation,
             disputedCriterion: input.disputedCriterion,
+            evidenceRefs: input.evidenceRefs,
           })
         },
       ),
@@ -90,6 +99,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
       reasoning: '',
       recommendation: 'retain',
       disputedCriterion: '',
+      evidenceRefs: [],
       message: '',
     }),
     states: {
@@ -101,6 +111,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
               eventId: ({ event }) => event.eventId,
               reasoning: '',
               disputedCriterion: '',
+              evidenceRefs: [],
               message: '',
             }),
           },
@@ -114,12 +125,19 @@ export function createCorrectionMachine(services: CorrectionServices) {
               reasoning: ({ event }) => event.reasoning,
               disputedCriterion: ({ event, context }) =>
                 event.disputedCriterion ?? context.disputedCriterion,
+              evidenceRefs: ({ event, context }) =>
+                event.evidenceRefs ?? context.evidenceRefs,
             }),
           },
           SUBMIT: { target: 'submitting', guard: 'hasReasoning' },
           CANCEL: {
             target: 'idle',
-            actions: assign({ eventId: null, reasoning: '', disputedCriterion: '' }),
+            actions: assign({
+              eventId: null,
+              reasoning: '',
+              disputedCriterion: '',
+              evidenceRefs: [],
+            }),
           },
         },
       },
@@ -166,6 +184,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
               eventId: null,
               reasoning: '',
               disputedCriterion: '',
+              evidenceRefs: [],
               message: '',
             }),
           },

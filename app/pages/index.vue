@@ -108,8 +108,8 @@ const selectedHistory = computed(() =>
 
 // This page has no client-only component to prove hydration completed (the
 // way `.vue-flow__node` does on the session pages) — a click on the SSR'd
-// table can otherwise land before Vue attaches its handlers. This gives e2e
-// tests a real signal to wait on instead of a guessed timeout.
+// table can otherwise land before Vue attaches its handlers. Kept as a
+// visible signal that hydration finished.
 const hydrated = ref(false)
 onMounted(() => {
   hydrated.value = true

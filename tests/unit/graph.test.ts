@@ -3,9 +3,12 @@ import type { TraceEvent } from '../../shared/types/events'
 import {
   COLUMN_WIDTH,
   GENERATION_OFFSET,
+  PHASE_SEQUENCE,
   ROW_HEIGHT,
   buildGraph,
+  laneOffsets,
 } from '../../shared/utils/graph'
+import { graphNavTarget, orderGraphNodes } from '../../shared/utils/graphNav'
 
 function evt(o: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequence'>): TraceEvent {
   return {
@@ -23,10 +26,17 @@ function evt(o: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequenc
   }
 }
 
+/** Stops after decide — incomplete, so its lane needs attention. */
 const chain = (vendorId: string): TraceEvent[] => [
   evt({ id: `${vendorId}-p`, phase: 'perceive', sequence: 1, vendorId }),
   evt({ id: `${vendorId}-d`, phase: 'decide', sequence: 2, vendorId }),
 ]
+
+/** All four phases, all `done` — a resolved vendor with nothing left to review. */
+const cleanChain = (vendorId: string): TraceEvent[] =>
+  PHASE_SEQUENCE.map((phase, i) =>
+    evt({ id: `${vendorId}-${phase}`, phase, sequence: i + 1, vendorId }),
+  )
 
 /** v1 corrected once: original decide superseded by a human one. */
 const corrected: TraceEvent[] = [
@@ -36,15 +46,27 @@ const corrected: TraceEvent[] = [
   evt({ id: 'a', phase: 'act', sequence: 3, branchId: 'b2' }),
 ]
 
+/** Where a vendor's lane sits, per the layout itself — lanes vary in height,
+ *  so a test that multiplied ROW_HEIGHT would be asserting the old model. */
+function laneY(events: TraceEvent[], vendorId: string) {
+  return laneOffsets(events).find((l) => l.vendorId === vendorId)!.y
+}
+
 describe('buildGraph — layout', () => {
   it('gives each vendor its own row', () => {
-    const { nodes, vendorIds } = buildGraph([...chain('v1'), ...chain('v2')])
+    const events = [...chain('v1'), ...chain('v2')]
+    const { nodes, vendorIds } = buildGraph(events)
 
     expect(vendorIds).toEqual(['v1', 'v2'])
-    expect(nodes.filter((n) => n.data.event.vendorId === 'v1').every((n) => n.position.y === 0)).toBe(true)
-    expect(
-      nodes.filter((n) => n.data.event.vendorId === 'v2').every((n) => n.position.y === ROW_HEIGHT),
-    ).toBe(true)
+    for (const vendorId of vendorIds) {
+      expect(
+        nodes
+          .filter((n) => n.data.event.vendorId === vendorId)
+          .every((n) => n.position.y === laneY(events, vendorId)),
+      ).toBe(true)
+    }
+    // Distinct bands, not stacked on each other.
+    expect(laneY(events, 'v1')).not.toBe(laneY(events, 'v2'))
   })
 
   it('places phases left to right by sequence', () => {
@@ -81,13 +103,7 @@ describe('buildGraph — un-run phases', () => {
   })
 
   it('adds none for a chain that ran to completion', () => {
-    const full = [
-      ...chain('v1'),
-      evt({ id: 'v1-a', phase: 'act', sequence: 3 }),
-      evt({ id: 'v1-o', phase: 'observe', sequence: 4 }),
-    ]
-
-    expect(buildGraph(full).pendingNodes).toEqual([])
+    expect(buildGraph(cleanChain('v1')).pendingNodes).toEqual([])
   })
 
   it('chains placeholders on from the last step that ran', () => {
@@ -112,32 +128,73 @@ describe('buildGraph — un-run phases', () => {
   })
 
   it('keeps placeholders on their vendor’s own row', () => {
-    const { pendingNodes } = buildGraph([...chain('v1'), ...chain('v2')])
+    const events = [...chain('v1'), ...chain('v2')]
+    const { pendingNodes } = buildGraph(events)
 
-    expect(pendingNodes.filter((n) => n.data.vendorId === 'v1').every((n) => n.position.y === 0))
-      .toBe(true)
-    expect(
-      pendingNodes
-        .filter((n) => n.data.vendorId === 'v2')
-        .every((n) => n.position.y === ROW_HEIGHT),
-    ).toBe(true)
+    for (const vendorId of ['v1', 'v2']) {
+      expect(
+        pendingNodes
+          .filter((n) => n.data.vendorId === vendorId)
+          .every((n) => n.position.y === laneY(events, vendorId)),
+      ).toBe(true)
+    }
+  })
+})
+
+describe('buildGraph — lanes', () => {
+  it('renders a complete chain as four phase nodes', () => {
+    const { nodes, pendingNodes } = buildGraph(cleanChain('v1'))
+
+    expect(nodes).toHaveLength(4)
+    expect(nodes.map((n) => n.data.event.phase)).toEqual(PHASE_SEQUENCE)
+    expect(pendingNodes).toEqual([])
+  })
+
+  it('gives every lane full row height', () => {
+    const { lanes } = buildGraph(cleanChain('v1'))
+
+    expect(lanes[0]!.height).toBe(ROW_HEIGHT)
+  })
+
+  it('puts lanes that need attention above resolved ones', () => {
+    const events = [...cleanChain('clean'), ...chain('open')]
+    const { lanes } = buildGraph(events)
+
+    expect(lanes.map((l) => l.vendorId)).toEqual(['open', 'clean'])
+    expect(lanes[0]!.y).toBeLessThan(lanes[1]!.y)
+  })
+
+  it('gives a corrected lane room for the generations stacked above it', () => {
+    const [lane] = laneOffsets(corrected)
+
+    expect(lane!.generations).toBe(1)
+    expect(lane!.height).toBe(ROW_HEIGHT + GENERATION_OFFSET)
+    // The live row sits below its own history, so the stack has somewhere to go.
+    expect(lane!.y).toBe(GENERATION_OFFSET)
   })
 })
 
 describe('buildGraph — superseded history', () => {
-  it('hides superseded events by default', () => {
+  // Shown by default, not hidden: a correction's branch is the one thing this
+  // canvas renders that the worklist table cannot.
+  it('includes superseded events by default', () => {
     const { nodes } = buildGraph(corrected)
+    expect(nodes.map((n) => n.id).sort()).toEqual(['a', 'd1', 'd2', 'p'])
+    expect(nodes.some((n) => n.data.superseded)).toBe(true)
+  })
+
+  it('hides them when history is turned off', () => {
+    const { nodes } = buildGraph(corrected, { showHistory: false })
     expect(nodes.map((n) => n.id).sort()).toEqual(['a', 'd2', 'p'])
     expect(nodes.every((n) => !n.data.superseded)).toBe(true)
   })
 
-  it('includes them when history is shown', () => {
-    const { nodes } = buildGraph(corrected, { showHistory: true })
-    expect(nodes.map((n) => n.id).sort()).toEqual(['a', 'd1', 'd2', 'p'])
+  it('reclaims the stacked height when history is turned off', () => {
+    expect(laneOffsets(corrected, { showHistory: false })[0]!.height).toBe(ROW_HEIGHT)
   })
 
   it('stacks a superseded generation above the live row', () => {
-    const { nodes } = buildGraph(corrected, { showHistory: true })
+    const { nodes } = buildGraph(corrected)
     const old = nodes.find((n) => n.id === 'd1')!
     const live = nodes.find((n) => n.id === 'd2')!
 
@@ -149,7 +206,7 @@ describe('buildGraph — superseded history', () => {
   })
 
   it('links a superseded event to what replaced it', () => {
-    const { edges } = buildGraph(corrected, { showHistory: true })
+    const { edges } = buildGraph(corrected)
     const link = edges.find((e) => e.kind === 'supersedes')
     expect(link).toMatchObject({ source: 'd1', target: 'd2' })
   })
@@ -162,11 +219,33 @@ describe('buildGraph — superseded history', () => {
       evt({ id: 'd3', phase: 'decide', sequence: 2, forkedFrom: 'd2' }),
     ]
 
-    const { nodes } = buildGraph(twice, { showHistory: true })
+    const { nodes } = buildGraph(twice)
     const ys = nodes.filter((n) => n.data.event.phase === 'decide').map((n) => n.position.y)
 
     expect(new Set(ys).size).toBe(3)
     expect(nodes.find((n) => n.id === 'd1')!.data.generation).toBe(2)
     expect(nodes.find((n) => n.id === 'd2')!.data.generation).toBe(1)
+  })
+})
+
+describe('graphNav — keyboard traversal', () => {
+  it('walks nodes in y-then-x order', () => {
+    const events = [...chain('v1'), ...chain('v2')]
+    const { nodes } = buildGraph(events)
+    const ordered = orderGraphNodes(nodes)
+
+    expect(ordered[0]!.data.event.vendorId).toBe('v1')
+    expect(ordered[ordered.length - 1]!.data.event.vendorId).toBe('v2')
+    expect(graphNavTarget(nodes, ordered[0]!.id, 'next')).toBe(ordered[1]!.id)
+    expect(graphNavTarget(nodes, ordered[1]!.id, 'prev')).toBe(ordered[0]!.id)
+  })
+
+  it('home and end stay within the current vendor lane', () => {
+    const events = [...chain('v1'), ...chain('v2')]
+    const { nodes } = buildGraph(events)
+    const v2Decide = nodes.find((n) => n.id === 'v2-d')!
+
+    expect(graphNavTarget(nodes, v2Decide.id, 'home')).toBe('v2-p')
+    expect(graphNavTarget(nodes, v2Decide.id, 'end')).toBe('v2-d')
   })
 })

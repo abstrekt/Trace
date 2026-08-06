@@ -19,11 +19,6 @@ dist/
 # local data
 .data/
 
-# tests
-test-results/
-playwright-report/
-playwright/.cache/
-
 # os / editor
 .DS_Store
 *.log
