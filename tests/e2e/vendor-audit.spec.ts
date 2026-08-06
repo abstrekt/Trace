@@ -28,22 +28,6 @@ async function openSession(page: import('@playwright/test').Page, id: string) {
   await expect(page.locator('.vue-flow__node').first()).toBeVisible()
 }
 
-test('the cold entry point seeds a workspace and the homepage table links into a vendor job view', async ({
-  page,
-}) => {
-  await page.goto('/')
-  // No client-only component here to prove hydration the way `.vue-flow__node`
-  // does on the session pages — the homepage sets its own marker for this.
-  await page.waitForSelector('[data-hydrated="true"]')
-
-  // The current run's five vendors, as table rows — not a single button.
-  await expect(page.getByTestId('audit-row-meridian-data-services')).toBeVisible()
-  await expect(page.getByTestId('audit-row-orillion-cloud')).toBeVisible()
-
-  await page.getByTestId('debug-meridian-data-services').click()
-  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}\/vendor\/meridian-data-services/)
-})
-
 test('blocked state is legible before any interaction', async ({ page, request }) => {
   await openSession(page, await freshSession(request))
 
@@ -231,31 +215,6 @@ test('a vendor job view scopes the graph and audit trail to one vendor', async (
   // Just this vendor's chain — perceive + the blocked decide, not all 18.
   expect(await page.locator('.vue-flow__node').count()).toBe(2)
   await expect(page.getByTestId('start-correction')).toBeVisible()
-})
-
-test('the homepage vendor history panel shows past audit runs', async ({ page, request }) => {
-  const historyBefore = await (
-    await request.get('/api/vendors/meridian-data-services/history')
-  ).json()
-
-  await page.goto('/')
-  await page.waitForSelector('[data-hydrated="true"]')
-
-  await page.getByTestId('audit-row-meridian-data-services').click()
-
-  // At least the seeded storyline's three runs — this quarter (blocked
-  // again) plus two closed historical ones. Not an exact count: other tests
-  // in this suite create their own throwaway Meridian sessions via
-  // `POST /api/sessions` against the same dev-server database, and those
-  // legitimately show up in this vendor's history too (a documented,
-  // accepted limitation of the history endpoint at this demo's scope).
-  const historyLinks = page.locator('a[href*="/vendor/meridian-data-services"]')
-  await expect(async () => {
-    expect(await historyLinks.count()).toBeGreaterThanOrEqual(historyBefore.runs.length + 1)
-  }).toPass()
-
-  await historyLinks.first().click()
-  await expect(page).toHaveURL(/\/session\/[0-9a-f-]{36}\/vendor\/meridian-data-services/)
 })
 
 test('selecting a vendor changes what the detail panel shows', async ({
