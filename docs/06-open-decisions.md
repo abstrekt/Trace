@@ -65,5 +65,9 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Graph UX Phase 4 | Blocked-vendor eyebrow + `attentionOnly` action, confidence on gated decide cards, hide chevron when selected, vendor graph height transition on `showHistory` | 2026-08-07 |
 | Audit trail differentiation | Chronological activity log with timestamps, outcome summaries, activity filters; no auto vendor scoping; Follow selection opt-in; vendor route audit collapsed by default | 2026-08-07 |
 | TaskPanel pan-on-select | Worklist vendor click frames the full lane via `fitView`; graph/audit/gutter selection does not move the camera | 2026-08-07 |
+| Step detail right column | Step detail in former audit slot; graph full center height; audit hidden behind `SHOW_AUDIT_PANEL` flag (code preserved) | 2026-08-07 |
+| Graph interaction mode | Pan-first defaults, pan/move toggles, comprehensive reset (layout + viewport), `UTooltip` on all `GraphControls` buttons — **superseded** by graph toolbar fullscreen pass | 2026-08-07 |
+| Graph toolbar fullscreen | Vue Flow defaults restored; pan/move toggles removed; `rotate-ccw` reset; in-app fullscreen overlay with Escape exit; tooltips retained | 2026-08-07 |
+| Vendor lane path-trail | Staggered dash animation along selected vendor's flow/pending edges — `LaneTrailEdge`; supersedes per-node border beam | 2026-08-07 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

@@ -629,3 +629,51 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 **Reasoning:** Graph and audit read the same `TraceEvent[]` but answer different questions: the graph is spatial (where each vendor is in Perceive→Observe); the audit log is temporal (what happened, when, and who overrode whom). Auto-filtering to the selected vendor collapsed those into the same mental model. Timestamps and outcome summaries make the log scannable without opening step detail; human/superseded filters surface the correction story after replay without toggling graph history off.
 
 **Deliberately cut:** Cross-session audit on the vendor page (still scoped to one vendor's events). Re-introducing Playwright coverage for the new filters. Making Follow selection the default — operators who want lane-scoped log opt in.
+
+---
+
+## Step detail in right column — 2026-08-07
+
+**Decision:** Step detail moves from the bottom of the graph column to the right-hand panel slot; the audit trail panel is hidden behind `SHOW_AUDIT_PANEL` in `app/config/debugger.ts` (default `false`) with all audit code preserved for one-flag restore. Graph gets full center-column height on both session and vendor routes.
+
+**Alternatives considered:** Deleting the audit panel and its composable state — rejected per explicit "hide don't delete" direction. Keeping step detail bottom and audit right — rejected because the operator's primary action surface (corrections, evidence, policy check) deserves persistent width, not a split-height strip under the graph. Renaming `auditWidth` to `detailWidth` with localStorage migration — rejected as unnecessary churn when the same physical column slot is reused.
+
+**Reasoning:** Bottom step detail competed with graph height on a 15-vendor lane view; promoting it to the right column matches how operators read the debugger (scan graph left-to-right, drill into the selected step beside it). Reusing `auditWidth` / `resizeAudit` for the detail column avoids a storage-key migration. Gating audit behind a constant keeps export, filters, and follow-selection intact without maintaining two right columns.
+
+**Deliberately cut:** Simultaneous audit + step-detail right columns — only one right panel is shown. Bottom-panel `detailHeight` resize path — unused while audit is hidden; composable fields kept for restore.
+
+---
+
+## Graph interaction mode + toolbar tooltips — 2026-08-07
+
+**Decision:** `GraphControls` defaults to pan mode (`panOnDrag` on, `nodesDraggable` off) with explicit pan/move toggles; a comprehensive reset restores pan mode, layout positions from `buildGraph`, and the default viewport; every toolbar button is wrapped in `UTooltip`.
+
+**Alternatives considered:** Leaving Vue Flow defaults (both pan and drag enabled simultaneously) — rejected because accidental node drags distort the algorithmic lane layout. Viewport-only reset on the maximize button — rejected; operators who rearrange nodes need one action that also snaps layout back. Separate layout-reset and viewport-reset buttons — rejected as redundant once the user chose full reset.
+
+**Reasoning:** The graph layout is computed, not hand-placed — pan-first interaction matches how operators read lanes, while move mode is opt-in for temporary rearrangement. Reset reads positions from the same `nodes` / `pendingNodes` props that feed `flowNodes`, so replay and correction refresh stay aligned. Tooltips on icon-only controls match vendor gutter labels and the worklist debug button pattern.
+
+**Deliberately cut:** Persisting custom node positions across sessions — reset and graph refresh always return to `buildGraph` output. Pan/move toggles on `zoom-only` variant (vendor fallback graph) — zoom + reset only there. Playwright coverage for drag/reset — hand-verified once per project convention.
+
+---
+
+## Graph toolbar — Vue Flow defaults, reset icon, in-app fullscreen — 2026-08-07
+
+**Decision:** Removed pan/move mode toggles from `GraphControls`; Vue Flow defaults restored (trackpad/two-finger pan, drag nodes on the card). Reset uses `rotate-ccw` with tooltip "Reset layout and zoom" (layout positions + default viewport). Added in-app fullscreen overlay (`fixed inset-0 z-50`) toggled from the toolbar (`maximize` / `minimize` icons), exit via button or Escape. Tooltips on all toolbar buttons retained.
+
+**Alternatives considered:** Keeping pan-first toggles from the earlier pass — rejected; operators preferred native trackpad pan and select-to-drag without mode switching. Browser Fullscreen API — rejected; user chose an in-app overlay that stays inside the debugger chrome. Keeping `maximize-2` for reset — rejected; it read as expand and collided visually with the new fullscreen control.
+
+**Reasoning:** Mode toggles added friction for a layout operators rarely rearrange; reset still snaps accidental drags back to `buildGraph` output. In-app fullscreen gives more canvas without leaving the session URL or fighting browser fullscreen permissions. Distinct icons separate "restore layout" from "expand graph panel."
+
+**Deliberately cut:** Re-introducing pan/move toggles. Browser-native fullscreen. Persisting fullscreen state across navigation. Covering the step detail panel — fullscreen hides the task panel and page header, keeps Step detail visible on the right. Graph panel collapse — removed; header uses `bg-default` chrome on the muted canvas for AA text hierarchy.
+
+---
+
+## Vendor lane path-trail animation — 2026-08-07
+
+**Decision:** When a vendor lane is selected, a staggered `stroke-dashoffset` animation travels along that vendor's execution edges (Perceive → Decide → … → pending placeholders) via custom `LaneTrailEdge` — primary cobalt on live flow edges, dimmed token on un-run pending edges, primary on gated Act pending. Per-node border spinning was rejected after review.
+
+**Alternatives considered:** Conic-gradient border beam on each card perimeter — implemented first but reads as independent circles, not a path through the chain; user redirected to edge-path animation. Static brighter edges without motion — rejected; the trail is the spatial "follow the chain" cue. One combined SVG polyline for the whole lane — rejected as heavier than per-edge stagger on an already-built edge list.
+
+**Reasoning:** Operators select a vendor to read a *chain*, not four isolated cards. Animating the connectors matches Perceive→Observe semantics and scales with partial chains (blocked at Decide still trails into pending columns). Staggered delays on ordered flow+pending edges approximate one highlight moving down the lane without a custom path builder.
+
+**Deliberately cut:** Trail on superseded branch edges. Per-node border animation (`NodeBorderTrail` removed). `VendorStepper` edge trail. Vitest for CSS stroke animation.

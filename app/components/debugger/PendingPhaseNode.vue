@@ -31,7 +31,7 @@ const label = computed(() =>
     is the exact confusion this node exists to prevent.
   -->
   <div
-    class="rounded-panel border bg-muted px-3 py-2 w-[180px] text-left"
+    class="rounded-panel border bg-default px-3 py-2 w-45 text-left"
     :class="data.gated && data.phase === 'act' ? 'border-primary' : 'border-dashed border-muted'"
   >
     <Handle type="target" :position="Position.Left" />

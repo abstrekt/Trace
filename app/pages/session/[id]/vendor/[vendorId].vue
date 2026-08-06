@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { TraceEvent } from '~~/shared/types/events'
+import { SHOW_AUDIT_PANEL } from '~/config/debugger'
 import { auditTimeSpan } from '~~/shared/utils/audit'
 import { activePath, auditTrail, perceivedRecord } from '~~/shared/utils/events'
 import { vendorById } from '~~/fixtures/vendors'
@@ -22,19 +23,16 @@ const { nodeTone } = useStatusTone()
 const toast = useToast()
 
 const centerRef = ref<HTMLElement | null>(null)
+const graphFullscreen = ref(false)
 const auditTrailRef = ref<{ exportAuditTrail: () => void } | null>(null)
 
 const {
   auditOpen,
   detailOpen,
-  graphOpen,
   auditWidth,
-  detailHeight,
   resizeAudit,
-  resizeDetail,
   resetAuditWidth,
-  resetDetailHeight,
-} = useDebuggerLayout(centerRef, { defaults: { auditOpen: false } })
+} = useDebuggerLayout(centerRef)
 
 const selected = ref<TraceEvent | null>(null)
 const graphFocusNodeId = ref<string | null>(null)
@@ -125,8 +123,11 @@ function exportAuditTrail() {
 </script>
 
 <template>
-  <div class="h-dvh flex flex-col bg-muted">
-    <header class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4">
+  <div class="h-dvh flex flex-col bg-default">
+    <header
+      v-show="!graphFullscreen"
+      class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4"
+    >
       <div class="flex flex-wrap items-center gap-3 min-w-0">
         <NuxtLink
           :to="backToVendors"
@@ -209,18 +210,20 @@ function exportAuditTrail() {
         </p>
         <p aria-live="assertive" class="sr-only">{{ correctionAnnouncement }}</p>
 
-        <main ref="centerRef" class="flex-1 min-w-0 min-h-0 flex flex-col gap-0 mb-3 lg:mb-0">
+        <main
+          ref="centerRef"
+          class="flex-1 min-w-0 min-h-0 flex flex-col gap-0 mb-3 lg:mb-0"
+          :class="{ 'lg:mr-2': !detailOpen }"
+        >
           <section
             class="min-h-0 flex flex-col rounded-panel border border-default bg-muted overflow-hidden transition-[height] duration-300 ease-in-out"
-            :class="graphOpen ? (showHistory ? 'h-64' : 'h-40') : 'shrink-0'"
-            :style="!graphOpen ? { height: '2rem' } : undefined"
+            :class="graphFullscreen ? 'flex-1' : showHistory ? 'h-64' : 'h-40'"
           >
             <DebuggerPanelShell
-              v-model:open="graphOpen"
               eyebrow="Execution"
               title="Graph"
-              collapse-edge="bottom"
-              rail-label="Graph"
+              :collapsible="false"
+              header-class="bg-default"
               class="h-full"
             >
               <template #toolbar>
@@ -240,6 +243,7 @@ function exportAuditTrail() {
               />
               <DebuggerExecutionGraph
                 v-else
+                v-model:fullscreen="graphFullscreen"
                 :nodes="nodes"
                 :pending-nodes="pendingNodes"
                 :edges="edges"
@@ -253,80 +257,83 @@ function exportAuditTrail() {
               />
             </DebuggerPanelShell>
           </section>
-
-          <DebuggerPanelResizeHandle
-            v-if="graphOpen && detailOpen"
-            direction="vertical"
-            label="Resize step detail panel"
-            @resize="resizeDetail"
-            @reset="resetDetailHeight"
-          />
-
-          <section
-            id="node-detail"
-            tabindex="-1"
-            class="shrink-0 min-h-60 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:h-(--panel-height)"
-            :style="{ '--panel-height': detailOpen ? `${detailHeight}px` : '2rem' }"
-          >
-            <DebuggerPanelShell
-              v-model:open="detailOpen"
-              eyebrow="Step"
-              title="Step detail"
-              collapse-edge="bottom"
-              rail-label="Detail"
-              class="h-full"
-            >
-              <DebuggerNodeDetail
-                :event="detailEvent"
-                :replay="replay"
-                :record="record"
-                :events="vendorEvents"
-                @select="select"
-              />
-            </DebuggerPanelShell>
-          </section>
         </main>
 
         <DebuggerPanelResizeHandle
-          v-if="auditOpen"
+          v-if="detailOpen"
           direction="horizontal"
-          label="Resize audit trail panel"
+          label="Resize step detail panel"
           @resize="resizeAudit"
           @reset="resetAuditWidth"
         />
 
+        <!-- Step detail panel (right column) -->
         <aside
+          id="node-detail"
+          tabindex="-1"
           class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width) lg:self-stretch"
-          :style="{ '--panel-width': auditOpen ? `${auditWidth}px` : '2rem' }"
+          :style="{ '--panel-width': detailOpen ? `${auditWidth}px` : '2rem' }"
         >
           <DebuggerPanelShell
-            v-model:open="auditOpen"
-            eyebrow="Audit"
-            title="Audit trail"
-            :meta="auditMeta"
+            v-model:open="detailOpen"
+            eyebrow="Step"
+            title="Step detail"
             collapse-edge="right"
-            rail-label="Audit"
+            rail-label="Detail"
+            class="h-full"
           >
-            <template #toolbar>
-              <UButton
-                icon="i-lucide-download"
-                variant="ghost"
-                size="xs"
-                aria-label="Export audit trail as JSON"
-                data-testid="export-audit-trail"
-                @click="exportAuditTrail"
-              />
-            </template>
-            <DebuggerAuditTrail
-              ref="auditTrailRef"
-              headless
-              default-activity-filter="human"
+            <DebuggerNodeDetail
+              :event="detailEvent"
+              :replay="replay"
+              :record="record"
               :events="vendorEvents"
-              :selected-id="selected?.id ?? defaultEvent?.id ?? null"
               @select="select"
             />
           </DebuggerPanelShell>
         </aside>
+
+        <template v-if="SHOW_AUDIT_PANEL">
+          <DebuggerPanelResizeHandle
+            v-if="auditOpen"
+            direction="horizontal"
+            label="Resize audit trail panel"
+            @resize="resizeAudit"
+            @reset="resetAuditWidth"
+          />
+
+          <aside
+            class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width) lg:self-stretch"
+            :style="{ '--panel-width': auditOpen ? `${auditWidth}px` : '2rem' }"
+          >
+            <DebuggerPanelShell
+              v-model:open="auditOpen"
+              eyebrow="Audit"
+              title="Audit trail"
+              :meta="auditMeta"
+              collapse-edge="right"
+              rail-label="Audit"
+            >
+              <template #toolbar>
+                <UButton
+                  icon="i-lucide-download"
+                  variant="ghost"
+                  size="xs"
+                  aria-label="Export audit trail as JSON"
+                  data-testid="export-audit-trail"
+                  @click="exportAuditTrail"
+                />
+              </template>
+              <DebuggerAuditTrail
+                ref="auditTrailRef"
+                headless
+                default-activity-filter="human"
+                :events="vendorEvents"
+                :selected-id="selected?.id ?? defaultEvent?.id ?? null"
+                @select="select"
+              />
+            </DebuggerPanelShell>
+          </aside>
+        </template>
       </div>
     </Transition>
   </div>

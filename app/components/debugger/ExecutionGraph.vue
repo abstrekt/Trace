@@ -103,15 +103,70 @@ const flowNodes = computed(() => [
     data: n.data,
     selectable: false,
     focusable: false,
+    draggable: false,
   })),
 ])
 
+const selectedVendorId = computed(() => {
+  const node = props.nodes.find((n) => n.id === props.selectedId)
+  return node?.data.event.vendorId ?? null
+})
+
 /** Animate flow edges only when the target step is actively running. */
+function vendorIdForNodeId(id: string): string | null {
+  const node = props.nodes.find((n) => n.id === id)
+  if (node) return node.data.event.vendorId
+  const pending = props.pendingNodes.find((n) => n.id === id)
+  return pending?.data.vendorId ?? null
+}
+
+/** Stagger indices for lane-trail animation along the selected vendor's chain. */
+const laneTrailMeta = computed(() => {
+  const vendorId = selectedVendorId.value
+  if (!vendorId) return new Map<string, { trailIndex: number; trailCount: number; variant: 'flow' | 'pending'; gated?: boolean }>()
+
+  const xById = new Map<string, number>()
+  for (const n of props.nodes) {
+    if (n.data.event.vendorId === vendorId) xById.set(n.id, n.position.x)
+  }
+  for (const n of props.pendingNodes) {
+    if (n.data.vendorId === vendorId) xById.set(n.id, n.position.x)
+  }
+
+  const chainEdges = props.edges
+    .filter((e) => e.kind === 'flow' || e.kind === 'pending')
+    .filter((e) => vendorIdForNodeId(e.source) === vendorId)
+    .sort((a, b) => (xById.get(a.source) ?? 0) - (xById.get(b.source) ?? 0))
+
+  const map = new Map<string, { trailIndex: number; trailCount: number; variant: 'flow' | 'pending'; gated?: boolean }>()
+  chainEdges.forEach((e, i) => {
+    const pendingTarget = props.pendingNodes.find((n) => n.id === e.target)
+    map.set(e.id, {
+      trailIndex: i,
+      trailCount: chainEdges.length,
+      variant: e.kind === 'pending' ? 'pending' : 'flow',
+      gated: pendingTarget?.data.gated === true && pendingTarget?.data.phase === 'act',
+    })
+  })
+  return map
+})
+
 const flowEdges = computed(() => {
   const nodeById = new Map(props.nodes.map((n) => [n.id, n]))
   const pendingById = new Map(props.pendingNodes.map((n) => [n.id, n]))
 
   return props.edges.map((e) => {
+    const trailMeta = laneTrailMeta.value.get(e.id)
+    if (trailMeta) {
+      return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        type: 'lane-trail',
+        data: trailMeta,
+      }
+    }
+
     const target = nodeById.get(e.target)
     const targetRunning = target?.data.event.status === 'running'
     const animated = e.kind === 'flow' && targetRunning
@@ -165,11 +220,6 @@ const orderedPending = computed(() =>
  */
 const { viewport } = useVueFlow()
 
-const selectedVendorId = computed(() => {
-  const node = props.nodes.find((n) => n.id === props.selectedId)
-  return node?.data.event.vendorId ?? null
-})
-
 function phaseHeaderStyle(column: number) {
   return { left: `${viewport.value.x + column * COLUMN_WIDTH * viewport.value.zoom}px` }
 }
@@ -214,6 +264,22 @@ function selectVendorLane(vendorId: string) {
 function vendorName(vendorId: string) {
   return vendorById(vendorId)?.name ?? vendorId
 }
+
+const fullscreen = defineModel<boolean>('fullscreen', { default: false })
+
+function toggleFullscreen() {
+  fullscreen.value = !fullscreen.value
+}
+
+function onFullscreenKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && fullscreen.value) {
+    event.preventDefault()
+    fullscreen.value = false
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onFullscreenKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
 </script>
 
 <template>
@@ -277,16 +343,23 @@ function vendorName(vendorId: string) {
           <DebuggerPendingPhaseNode :data="nodeProps.data" />
         </template>
 
+        <template #edge-lane-trail="edgeProps">
+          <DebuggerLaneTrailEdge v-bind="edgeProps" />
+        </template>
+
         <template #edge-supersedes="edgeProps">
           <DebuggerSupersedesEdge v-bind="edgeProps" />
         </template>
 
         <DebuggerGraphControls
           :nodes="nodes"
+          :pending-nodes="pendingNodes"
           :selected-id="selectedId"
           :attention-node-ids="attentionNodeIds"
           :variant="controlsVariant"
           :default-viewport="DEFAULT_VIEWPORT"
+          :fullscreen="fullscreen"
+          @toggle-fullscreen="toggleFullscreen"
         />
       </VueFlow>
 

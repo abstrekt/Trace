@@ -30,6 +30,13 @@ const challengeable = computed(
 const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
 const input = computed(() => (props.event?.input ?? {}) as Record<string, unknown>)
 
+const rawEventData = computed(() => {
+  const value = props.event?.input
+  if (value == null) return ''
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+})
+
 const { nodeTone } = useStatusTone()
 
 const vendorName = computed(() => props.record?.name ?? props.event?.vendorId ?? '')
@@ -411,7 +418,9 @@ const { slideUp } = useMotionPresets()
             />
             Raw event data
           </summary>
-          <pre class="text-xs whitespace-pre-wrap mt-2">{{ event.input }}</pre>
+          <pre
+            class="mt-2 rounded-panel border border-default bg-muted p-3 text-xs font-mono whitespace-pre-wrap overflow-x-auto"
+          >{{ rawEventData }}</pre>
         </details>
 
         <div v-if="challengeable && replay.isEditing.value" class="border-t border-default pt-4 space-y-2">

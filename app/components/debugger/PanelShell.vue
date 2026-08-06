@@ -8,6 +8,7 @@ const props = withDefaults(
     collapsible?: boolean
     collapseEdge?: 'left' | 'right' | 'bottom'
     railLabel?: string
+    headerClass?: string
   }>(),
   {
     open: true,
@@ -104,6 +105,7 @@ function toggle() {
         <header
           ref="headerRef"
           class="shrink-0 flex items-center gap-2 border-b border-default px-4 py-2.5"
+          :class="headerClass"
         >
           <div class="min-w-0 flex-1">
             <slot name="eyebrow">
