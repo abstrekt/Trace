@@ -190,7 +190,7 @@ const summaryTooltipUi = {
              color alone. -->
         <td
           class="px-4 py-3 font-medium border-l-2"
-          :class="row.status === 'blocked' ? 'border-l-red-500' : 'border-l-transparent'"
+          :class="row.status === 'blocked' ? 'border-l-amber-500' : 'border-l-transparent'"
         >
           <span class="flex items-center gap-2 whitespace-nowrap">
             <UiVendorLogo :vendor-id="row.vendorId" :name="row.name" :size="26" />

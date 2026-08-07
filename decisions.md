@@ -659,6 +659,8 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 
 ## Step detail in right column — 2026-08-07
 
+> **Partly superseded 2026-08-07** by *The audit trail comes back, in the column that had room* — the flag and the column it gated are deleted; the trail renders in the agent panel instead. Step detail keeping the right-hand slot stands.
+
 > **Superseded 2026-08-07** by *One route, two views* — there is one route now, so "both session and vendor routes" reads as `/`; the right column additionally carries the vendor detail card in `table` view.
 
 
@@ -842,6 +844,12 @@ Two overlaps were chrome sitting on data. `GraphControls` was pinned `absolute t
 
 **Reverted in the same pass:** Thinning the canvas `Background` from a 20px dot pitch to 32px on the border token. It went in with the rest as "less texture behind sixty cards" and came straight back out — the user liked the grid. Worth recording because the reasoning was wrong, not just the taste: the dots are the only thing that reads the canvas as a canvas, and pan and zoom are legible *because* they move against it. The clutter was the type on the cards, and thinning the ground was reaching past the actual cause.
 
+**Refined 2026-08-07 — the trail falls off behind its head.** One dash reads as a marker sliding along a wire; a stack of them, each a fraction of a dash behind the last and weaker and thinner than it, reads as something *moving* — the falloff is what carries direction. Every layer runs the same animation at the same duration, so they can't drift apart; only their `animation-delay` differs, by the time a dash takes to pass a point (`dash × overlap × duration`), which keeps the spacing right at any edge length without measuring one.
+
+Three layers were not enough: at one dash apart they only abut, and the result banded rather than graded. Eight at half-overlap put a colour step every half dash — a couple of pixels at these edge lengths — with a `(1 - t) ** 1.4` falloff that keeps weight in the head and thins the tail faster, and a width ramp from 2px to 0.9px alongside it. `TRAIL_DASH` came down to 0.18 so eight of them still make a comet about four fifths of an edge long.
+
+The falloff is real transparency, and the first attempt at avoiding that was wrong. Mixing toward `--ui-bg-muted` keeps every layer a solid checkable colour, which sounds like the right answer to `AGENTS.md`'s objection to opacity fades — but the faintest layers then paint the canvas *over the base edge*, punching a hole in the very line the trail travels along. The rule is about fading AA-tuned colours through unverified intermediate values; this is a decorative accent over an edge that stays fully drawn underneath, and the alpha is fixed per layer rather than animated. Overlapping translucent strokes also composite instead of occluding, which is what turns eight steps into a ramp. The stroke colour did move out of CSS into the component either way, so `.lane-trail-edge--pending` is gone — the class had been carrying a colour the layer style now computes.
+
 **Deliberately cut:** Hiding the expand chevron behind hover. It would clear sixty affordances at once, but a hover-only control is unreachable by keyboard, and the opacity transition it wants is the thing `AGENTS.md` prohibits over AA-tuned colours. Gating it on whether the popover has content removes it from most cards for a reason that stays true. Also cut: shrinking the toolbar to fewer buttons, which was the wrong end of the problem — it wasn't too big, it was in the wrong place. The clamp still lets the Observe column clip by a few pixels at the panel's right edge; the alternative was leaving the first column illegible, and these cards already truncate by design.
 
 ---
@@ -861,4 +869,58 @@ Two heights rather than one because a gated decide genuinely carries more: the c
 Verified on the canvas: distinct card heights collapsed to exactly `[64, 96]`, centre-to-centre spacing is exactly `144` between lanes and `92` within a superseded stack, and every card in a row shares one centre value.
 
 **Deliberately cut:** Variable lane heights — a lane whose tallest card is 64px could be 112 rather than 144, but uniform rows are what make the rules read as a grid, and the saving is invisible next to the scroll a fifteen-lane run already has. The two layout tests that asserted `position.y === lane.y` were rewritten rather than deleted: they now assert that every card in a lane shares a computed centre line, which is a stronger claim than the equal-tops one they replaced.
+
+---
+
+## The audit trail comes back, in the column that had room — 2026-08-07
+
+> **Superseded 2026-08-07** by *Activity beside the vendor decision* — the log moved from the agent panel to the vendor Decision panel (table view only).
+
+**Decision:** `DebuggerAuditTrail` renders in the agent panel, under the run's framing and filling the height below it. `SHOW_AUDIT_PANEL` and `app/config/debugger.ts` are deleted along with the fourth column they gated. The activity filter (All / Human actions / Superseded), the vendor scope select and the JSON export all stay; the follow-selection toggle does not. Its heading is "Activity", its redundant summary line is gone, and `AgentCard`'s three-sentence description is now one. `taskWidth` defaults to 300 to suit a list rather than a card.
+
+**Alternatives considered:** A policy reference in the space instead — the criteria this run checks, stated once at run level rather than inside every Decide card. Real, and smaller, but it's reference material read once where the log is read on every visit. Leaving the space empty and starting the panel collapsed, which is a legitimate answer to dead space and was rejected because it answers the wrong question: the space wasn't the problem, the missing surface was. Keeping the fourth column and simply flipping the flag to `true` — rejected because four columns is what pushed the audit out in the first place.
+
+**Reasoning:** Two problems solved each other. The panel had roughly 250px of nothing under its stats, and the audit trail was a requirement the app had stopped meeting — FR9–FR11 and `AGENTS.md`'s "UI must show: audit trail", switched off behind a default-`false` flag since the step detail took its column. The component was never unbuilt: filters, superseded markers, vendor scoping, JSON export and a `headless` mode all sat there rendering to nobody.
+
+It belongs in this column specifically. Nothing else on screen shows the run in chronological order — the table is one row per vendor, the graph is structural, the step panel is a single step — and "what has happened in this run" is the same kind of fact as "what this run is", which is what the panel already held. It also closes the gap the header entry named: a correction's toast fades and the graph marks only the edge you happen to be looking at, so an operator had no standing answer to "did my override land". Now the log says so, and the Human actions filter says only that.
+
+The chrome had to come down to fit. On first paint the entries sat below the fold behind a heading, a summary line, three filter chips and a vendor select — so the summary went (the chips already carry those counts), the heading became an eyebrow, and `AgentCard`'s description lost two sentences: one listed document types that appear on every policy check, the other explained that the agent pauses on low confidence, which the header now states as a live count.
+
+**Deliberately cut:** The follow-selection toggle. Scoping the log to whatever is selected is useful, but it is a fourth control in a 300px column, and the vendor select already does it explicitly. Also cut, in the same pass: `detailHeight`, `graphOpen`, `auditOpen`, three `*ColumnStyle` computeds, four toggles and the deprecated `usePanelCollapse` — every one of them orphaned as the layouts they served were replaced, and `useDebuggerLayout` went from 233 lines to 139. Persisted state that nothing reads is worse than none; it writes a shape the next reader has to reason about before discovering it means nothing.
+
+---
+
+## Activity beside the vendor decision — 2026-08-07
+
+**Decision:** `DebuggerAuditTrail` moves from the agent panel to the vendor Decision panel (`#node-detail`), below `HomeVendorDetailCard`, **table view only**. Graph view keeps the right column for step detail alone. A new `vendorScope` prop auto-filters activity to the selected vendor and hides the vendor dropdown; when no vendor is selected, all vendors show. Activity row timestamps render in the reader's local timezone after hydration (`formatTimestampLocal`); UTC stays on the `title` tooltip. `taskWidth` reverts to 260 — the agent panel is card-only again.
+
+**Alternatives considered:** Keeping the log in the agent panel — rejected because chronological activity belongs next to the vendor decision the operator is reading, not beside run-level framing. Showing local time everywhere including `NodeDetail` — rejected for now; step detail stays UTC to avoid widening the hydration surface. Keeping the manual vendor dropdown in the scoped panel — rejected; the table selection already names the vendor.
+
+**Reasoning:** In table view the operator's job is one vendor at a time: what did we conclude, and what happened on the way there. Parking the activity log under the agent card forced a context switch — run facts on the left, vendor facts on the right, chronology in between. Co-locating activity with the decision card answers both questions in one panel. Scoping to `selectedVendorId` removes a redundant control; the vendor name on each row is enough when browsing all vendors with nothing selected. Local timestamps match how operators read their own working day; the stored instant stays UTC and the hover tooltip preserves audit precision.
+
+**Deliberately cut:** Activity in graph view — the step panel already carries the one-step debugger surface, and a second chronological list would compete with the graph's structural view. Follow-selection toggle remains cut. `formatDay`, `auditTimeSpan`, and `NodeDetail` timestamps stay UTC.
+
+---
+
+## Activity rows open in graph — 2026-08-07
+
+**Decision:** Activity rows are read-only summaries — not selectable. Each row carries an **Open in graph** icon button (hover reveals the label via max-width transition); click switches to graph view, selects the step, and frames its node. "View current step" is removed. Superseded rows use warning-toned dashed borders (`border-warning/70`, `bg-warning/5`). Filter chip counts (`All` / `Human` / `Superseded`) derive from vendor-scoped entries, not the global run total.
+
+**Alternatives considered:** Keeping row click → `selectStep` in table view — rejected; selection without navigation left the operator on the table with a highlighted row and no step detail. Opening superseded rows to the replacement event automatically — rejected; the graph shows the branch the operator clicked, and superseded nodes are on canvas with `showHistory` defaulting on.
+
+**Reasoning:** Activity is a launch pad into the graph, not a second step picker. A whole-row button implied selection; the only action worth taking is seeing the step in context. Vendor-scoped chip counts fix the `(4)` on every tab when one vendor is selected — counts now match the list below them.
+
+**Deliberately cut:** Row highlight via `selectedId`; scroll-into-view from graph back to activity (activity panel is hidden in graph view anyway).
+
+---
+
+## Needs attention warning tone — 2026-08-07
+
+**Decision:** The `blocked` / "Needs attention" status now uses the warning (amber) semantic palette — `text-warning`, amber chrome tints, and a `--ui-warning`-derived pulse — instead of error red. True negatives (revoke decisions, unmet criteria, expired documents, low-confidence scores) stay on `text-error`.
+
+**Alternatives considered:** Keeping red for maximum urgency — rejected because a review gate is a pause for human judgment, not a failure, and red collided visually with revoke recommendations and unmet-criterion tags on the same screen.
+
+**Reasoning:** Zamp's own "Needs attention" product language describes work waiting on an operator, not an error state. Centralizing the shift in `useStatusTone`'s `blocked` entry plus five hardcoded overrides keeps the AA-tuned token layer intact (`--ui-warning` in `main.css`) and leaves `StatusBadge`/`StatusShape` call sites unchanged.
+
+**Deliberately cut:** Renaming the `blocked` enum value — the internal status name stays; only display tone and chrome changed.
 

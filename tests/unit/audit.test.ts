@@ -7,6 +7,7 @@ import {
   isHumanAction,
   isSupersededEntry,
 } from '../../shared/utils/audit'
+import { formatTimestampLocal } from '../../shared/utils/labels'
 
 function evt(overrides: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequence'>): TraceEvent {
   return {
@@ -146,5 +147,15 @@ describe('audit helpers', () => {
       evt({ id: 'b', phase: 'decide', sequence: 2, createdAt: '2026-08-05T12:18:00Z' }),
     ]
     expect(auditTimeSpan(entries)).toBe('12:04–12:18 UTC')
+  })
+
+  it('formats activity timestamps in local time with a timezone label', () => {
+    const originalTz = process.env.TZ
+    process.env.TZ = 'UTC'
+    try {
+      expect(formatTimestampLocal('2026-08-05T12:04:00Z')).toMatch(/^5-Aug-2026, 12:04 /)
+    } finally {
+      process.env.TZ = originalTz
+    }
   })
 })

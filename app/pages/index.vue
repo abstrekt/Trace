@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import type { TraceEvent } from '~~/shared/types/events'
 import type { VendorFilters } from '~/composables/useAuditRows'
-import { SHOW_AUDIT_PANEL } from '~/config/debugger'
-import { auditTimeSpan } from '~~/shared/utils/audit'
-import { activePath, auditTrail, perceivedRecord } from '~~/shared/utils/events'
+import { activePath, perceivedRecord } from '~~/shared/utils/events'
 
 /**
  * Trace, whole.
@@ -39,7 +37,6 @@ const {
 const pending = computed(() => demoPending.value || (!!sessionId.value && sessionPending.value))
 const error = computed(() => demoError.value ?? sessionError.value)
 
-const { slideUp } = useMotionPresets()
 const toast = useToast()
 
 /* -------------------------------------------------------------------------
@@ -150,12 +147,9 @@ function filterToAttention() {
 
 const centerRef = ref<HTMLElement | null>(null)
 const graphFullscreen = ref(false)
-const auditTrailRef = ref<{ exportAuditTrail: () => void } | null>(null)
-const auditFollowSelection = ref(false)
 
 const {
   taskOpen,
-  auditOpen,
   detailOpen,
   taskWidth,
   auditWidth,
@@ -163,7 +157,7 @@ const {
   resizeAudit,
   resetTaskWidth,
   resetAuditWidth,
-} = useDebuggerLayout(centerRef)
+} = useDebuggerLayout()
 
 /* -------------------------------------------------------------------------
  * Actions
@@ -219,6 +213,17 @@ function selectStep(event: TraceEvent) {
   ensureDetailOpen()
 }
 
+/** Activity row → graph with that step framed and selected. */
+function openActivityInGraph(event: TraceEvent) {
+  selectedEvent.value = event
+  if (selectedVendorId.value !== event.vendorId) {
+    selectedVendorId.value = event.vendorId
+  }
+  graphFocusNodeId.value = event.id
+  ensureDetailOpen()
+  setView('graph')
+}
+
 /**
  * "Debug this run" — the same destination as the Graph toggle, with the row's
  * vendor selected and its lane framed. It is the graph rather than a view of
@@ -267,23 +272,6 @@ const detailRecord = computed(() =>
 )
 const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null)
 
-const auditEntries = computed(() => auditTrail(events.value))
-const auditSupersededCount = computed(
-  () => auditEntries.value.filter((e) => e.supersededBy).length,
-)
-const auditMeta = computed(() => {
-  const span = auditTimeSpan(auditEntries.value)
-  const count = auditEntries.value.length
-  if (!span) return `${count} events · ${auditSupersededCount.value} superseded`
-  const superseded =
-    auditSupersededCount.value > 0 ? ` · ${auditSupersededCount.value} superseded` : ''
-  return `${count} events · ${span}${superseded}`
-})
-
-function exportAuditTrail() {
-  auditTrailRef.value?.exportAuditTrail()
-}
-
 /* -------------------------------------------------------------------------
  * Headings and announcements
  * ---------------------------------------------------------------------- */
@@ -294,8 +282,9 @@ function exportAuditTrail() {
  * stays `agent`, so this counts overrides rather than rows touched.
  *
  * Stated in the header because nowhere else in the chrome says it: the toast
- * fades, the audit trail is behind `SHOW_AUDIT_PANEL`, and "your change is in
- * the record" is the one claim this product has to keep making.
+ * fades and the graph marks only the edge you happen to be looking at, and
+ * "your change is in the record" is the one claim this product has to keep
+ * making.
  */
 const correctionCount = computed(() => events.value.filter((e) => e.actor === 'human').length)
 
@@ -435,7 +424,7 @@ watch(
 </script>
 
 <template>
-  <div class="h-dvh flex flex-col bg-muted" data-testid="home-shell" :data-hydrated="hydrated">
+  <div class="h-dvh flex flex-col overflow-hidden bg-muted" data-testid="home-shell" :data-hydrated="hydrated">
     <header
       v-show="!graphFullscreen"
       class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4"
@@ -472,7 +461,7 @@ watch(
                  can click narrows the run to the gated set. -->
             <button
               type="button"
-              class="shrink-0 rounded font-medium text-error hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              class="shrink-0 rounded font-medium text-warning hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               :aria-label="`Show only the ${attentionCount} vendors at the review gate`"
               data-testid="header-gate-count"
               @click="filterToAttention"
@@ -521,10 +510,7 @@ watch(
 
     <div
       v-else
-      v-motion
-      :initial="slideUp.initial"
-      :enter="slideUp.enter"
-      class="flex-1 flex flex-col lg:flex-row gap-0 p-3 min-h-0"
+      class="flex-1 flex flex-col lg:flex-row gap-0 overflow-hidden p-3 min-h-0"
     >
       <!-- Agent panel -->
       <aside
@@ -573,6 +559,7 @@ watch(
             :collapsible="false"
             :title="centerTitle"
             :meta="centerMeta"
+            :scroll-body="false"
             class="h-full"
           >
             <template #eyebrow>
@@ -678,16 +665,40 @@ watch(
           :title="view === 'table' ? 'Decision' : 'Step detail'"
           collapse-edge="right"
           rail-label="Detail"
+          :scroll-body="view !== 'table'"
           class="h-full"
         >
-          <HomeVendorDetailCard
-            v-if="view === 'table'"
-            :vendor="selectedVendor"
-            :queue="attentionQueue"
-            @close="clearSelection"
-            @select="selectVendor"
-            @debug="debugVendor"
-          />
+          <template v-if="view === 'table'">
+            <div class="flex h-full min-h-0 flex-col">
+              <HomeVendorDetailCard
+                class="shrink-0"
+                :vendor="selectedVendor"
+                :queue="attentionQueue"
+                @close="clearSelection"
+                @select="selectVendor"
+                @debug="debugVendor"
+              />
+              <div class="min-h-0 flex-1 border-t border-default">
+                <!-- Client-only: USelect chrome hydrates with a different child
+                     count than SSR. -->
+                <ClientOnly>
+                  <DebuggerAuditTrail
+                    :events="events"
+                    :vendor-scope="selectedVendorId"
+                    @open-in-graph="openActivityInGraph"
+                  />
+                  <template #fallback>
+                    <div
+                      class="flex h-full min-h-32 items-center justify-center p-4 text-xs text-muted"
+                      role="status"
+                    >
+                      Loading activity…
+                    </div>
+                  </template>
+                </ClientOnly>
+              </div>
+            </div>
+          </template>
           <DebuggerNodeDetail
             v-else
             :event="detailEvent"
@@ -698,51 +709,6 @@ watch(
           />
         </DebuggerPanelShell>
       </aside>
-
-      <template v-if="SHOW_AUDIT_PANEL">
-        <DebuggerPanelResizeHandle
-          v-if="auditOpen"
-          direction="horizontal"
-          label="Resize audit trail panel"
-          @resize="resizeAudit"
-          @reset="resetAuditWidth"
-        />
-
-        <aside
-          class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width)"
-          :style="{ '--panel-width': auditOpen ? `${auditWidth}px` : '2rem' }"
-        >
-          <DebuggerPanelShell
-            v-model:open="auditOpen"
-            eyebrow="Audit"
-            title="Audit trail"
-            :meta="auditMeta"
-            collapse-edge="right"
-            rail-label="Audit"
-          >
-            <template #toolbar>
-              <UButton
-                icon="i-lucide-download"
-                variant="ghost"
-                size="xs"
-                aria-label="Export audit trail as JSON"
-                data-testid="export-audit-trail"
-                @click="exportAuditTrail"
-              />
-            </template>
-            <DebuggerAuditTrail
-              ref="auditTrailRef"
-              v-model:follow-selection="auditFollowSelection"
-              headless
-              show-follow-toggle
-              :events="events"
-              :selected-id="effectiveSelectedId"
-              :follow-vendor-id="selectedVendorId"
-              @select="selectStep"
-            />
-          </DebuggerPanelShell>
-        </aside>
-      </template>
     </div>
   </div>
 </template>

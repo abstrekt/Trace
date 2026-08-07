@@ -2,7 +2,7 @@
 
 ## In scope (MVP)
 
-1. Three-panel layout on a single route: agent/task framing + a centre column switching between worklist and execution graph + step detail (audit trail behind `SHOW_AUDIT_PANEL`)
+1. Three-panel layout on a single route: agent framing, a centre column switching between worklist and execution graph, and a right panel that carries vendor decision + chronological activity log in table view or step detail in graph view
 2. Vendor compliance audit demo: 15 vendors, agent incorrectly recommends revoking a compliant vendor's access (Meridian Data Services)
 3. Vue Flow graph rendering the Perceive → Decide → Act → Observe phases per vendor as a live, inspectable structure
 4. Node-level detail: opening a Decide node shows the evidence and reasoning behind it

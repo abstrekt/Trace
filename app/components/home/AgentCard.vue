@@ -17,6 +17,8 @@ defineProps<{
  *  count in the app now narrows to the gated set rather than each one doing
  *  something subtly different. */
 defineEmits<{ 'open-queue': [] }>()
+
+const { nodeTone } = useStatusTone()
 </script>
 
 <template>
@@ -29,10 +31,12 @@ defineEmits<{ 'open-queue': [] }>()
       {{ AGENT_NAME }}
     </p>
 
+    <!-- One sentence, not three. The second explained that the agent pauses on
+         low confidence, which the header states as a live count, and the list
+         of document types is on every Decide card's policy check. -->
     <p class="text-sm text-muted">
-      Quarterly review of vendor compliance documentation — SOC 2, DPA, and tax filings —
-      for continued processor-tier access. The agent runs the review and pauses for you
-      when its own confidence drops.
+      Quarterly review of vendor compliance documentation for continued
+      processor-tier access.
     </p>
 
     <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -42,7 +46,7 @@ defineEmits<{ 'open-queue': [] }>()
       </div>
       <div>
         <dt class="text-xs text-muted">Needs attention</dt>
-        <dd :class="attentionCount ? 'text-error' : 'text-success'">
+        <dd :class="attentionCount ? nodeTone('blocked').text : 'text-success'">
           <component
             :is="attentionCount ? 'button' : 'span'"
             :type="attentionCount ? 'button' : undefined"

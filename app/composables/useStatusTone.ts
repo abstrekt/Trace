@@ -46,11 +46,11 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     label: 'done',
   },
   blocked: {
-    badge: 'text-error',
-    // `text-muted` measures 4.35:1 on a red tint — a hairline AA miss, since
+    badge: 'text-warning',
+    // `text-muted` measures 4.35:1 on an amber tint — a hairline AA miss, since
     // that token is tuned for a neutral background. Overridden here, not
     // globally, since it's fine everywhere else.
-    text: 'text-red-900/70 dark:text-red-200/70',
+    text: 'text-amber-900/70 dark:text-amber-200/70',
     icon: 'i-lucide-circle-alert',
     // Zamp's own product language for a paused item — reads as "here's what
     // to do," not just a status word.
@@ -71,7 +71,7 @@ const NODE_CHROME: Record<NodeTone, { border: string; pulse?: boolean }> = {
   pending: { border: 'border-default' },
   running: { border: 'border-primary' },
   done: { border: 'border-default' },
-  blocked: { border: 'border-red-500 bg-red-50 dark:bg-red-950/40', pulse: true },
+  blocked: { border: 'border-amber-500 bg-amber-50 dark:bg-amber-950/40', pulse: true },
   superseded: { border: 'border-dashed border-default' },
 }
 

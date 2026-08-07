@@ -8,12 +8,16 @@ import {
 import { buildAuditExport } from '~~/shared/utils/auditExport'
 import type { TraceEvent } from '~~/shared/types/events'
 import { auditTrail } from '~~/shared/utils/events'
-import { actorLabel, formatTimestamp } from '~~/shared/utils/labels'
+import {
+  actorLabel,
+  formatTimestamp,
+  formatTimestampLocal,
+  toIsoTimestamp,
+} from '~~/shared/utils/labels'
 import { vendorById } from '~~/fixtures/vendors'
 
 const props = defineProps<{
   events: TraceEvent[]
-  selectedId: string | null
   /** Vendor id from the graph selection — used when follow-selection is on. */
   followVendorId?: string | null
   /** Hide header, filter, and export — parent PanelShell owns the chrome. */
@@ -22,23 +26,42 @@ const props = defineProps<{
   defaultActivityFilter?: AuditActivityFilter
   /** Show the follow-selection toggle (session debugger). */
   showFollowToggle?: boolean
+  /** When defined, parent owns vendor filtering and the vendor select is hidden. */
+  vendorScope?: string | null
 }>()
 
-const emit = defineEmits<{ select: [event: TraceEvent] }>()
+const emit = defineEmits<{ openInGraph: [event: TraceEvent] }>()
 
 const followSelection = defineModel<boolean>('followSelection', { default: false })
 
 const listRef = ref<HTMLDivElement | null>(null)
 const selectedVendorId = ref<string | null>(null)
 const activityFilter = ref<AuditActivityFilter>(props.defaultActivityFilter ?? 'all')
+const localTimesReady = ref(false)
+
+onMounted(() => {
+  localTimesReady.value = true
+})
 
 const entries = computed(() => auditTrail(props.events))
 
 const effectiveVendorId = computed(() => {
+  if (props.vendorScope !== undefined) return props.vendorScope
   if (selectedVendorId.value) return selectedVendorId.value
   if (followSelection.value && props.followVendorId) return props.followVendorId
   return null
 })
+
+/** Vendor scope only — chip counts match what the list can show. */
+const scopedEntries = computed(() =>
+  filterAuditEntries(entries.value, { vendorId: effectiveVendorId.value }),
+)
+
+const filterCounts = computed(() => ({
+  all: scopedEntries.value.length,
+  human: scopedEntries.value.filter(isHumanAction).length,
+  superseded: scopedEntries.value.filter((e) => e.supersededBy).length,
+}))
 
 const visibleEntries = computed(() =>
   filterAuditEntries(entries.value, {
@@ -49,10 +72,6 @@ const visibleEntries = computed(() =>
 
 const vendorIds = computed(() => [...new Set(props.events.map((e) => e.vendorId))])
 
-const supersededCount = computed(() => entries.value.filter((e) => e.supersededBy).length)
-
-const humanActionCount = computed(() => entries.value.filter(isHumanAction).length)
-
 const activityFilters: { id: AuditActivityFilter; label: string }[] = [
   { id: 'all', label: 'All activity' },
   { id: 'human', label: 'Human actions' },
@@ -62,16 +81,6 @@ const activityFilters: { id: AuditActivityFilter; label: string }[] = [
 watch(followSelection, (on) => {
   if (on) selectedVendorId.value = null
 })
-
-watch(
-  () => props.selectedId,
-  async (id) => {
-    if (!id) return
-    await nextTick()
-    const button = listRef.value?.querySelector<HTMLButtonElement>(`[data-event-id="${id}"]`)
-    button?.scrollIntoView({ block: 'nearest' })
-  },
-)
 
 function actorIcon(actor: TraceEvent['actor']) {
   return actor === 'human' ? 'i-lucide-user' : 'i-lucide-bot'
@@ -97,10 +106,8 @@ function onVendorSelect(value: string) {
   followSelection.value = false
 }
 
-function viewCurrentStep(entry: TraceEvent) {
-  if (!entry.supersededBy) return
-  const replacement = props.events.find((e) => e.id === entry.supersededBy)
-  if (replacement) emit('select', replacement)
+function displayTimestamp(value: Date | string): string {
+  return localTimesReady.value ? formatTimestampLocal(value) : formatTimestamp(value)
 }
 
 function exportAuditTrail() {
@@ -120,7 +127,7 @@ function exportAuditTrail() {
 defineExpose({
   exportAuditTrail,
   entries,
-  supersededCount,
+  filterCounts,
   vendorIds,
   vendorName,
   visibleEntries,
@@ -130,8 +137,8 @@ defineExpose({
 <template>
   <div class="flex h-full min-h-0 flex-col p-4 text-sm">
     <template v-if="!headless">
-      <div class="mb-1 flex items-center justify-between gap-2">
-        <h2 class="font-semibold">Audit trail</h2>
+      <div class="mb-2 flex items-center justify-between gap-2">
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">Activity</h2>
         <UButton
           icon="i-lucide-download"
           variant="ghost"
@@ -141,9 +148,6 @@ defineExpose({
           @click="exportAuditTrail"
         />
       </div>
-      <p data-testid="audit-summary" class="mb-3 text-xs text-muted">
-        Activity log · {{ entries.length }} events · {{ supersededCount }} superseded
-      </p>
     </template>
 
     <div class="mb-3 shrink-0 space-y-2">
@@ -168,11 +172,8 @@ defineExpose({
           @click="activityFilter = filter.id"
         >
           {{ filter.label }}
-          <span v-if="filter.id === 'human' && humanActionCount" class="text-muted">
-            ({{ humanActionCount }})
-          </span>
-          <span v-else-if="filter.id === 'superseded' && supersededCount" class="text-muted">
-            ({{ supersededCount }})
+          <span v-if="filterCounts[filter.id]" class="text-muted">
+            ({{ filterCounts[filter.id] }})
           </span>
         </button>
       </div>
@@ -185,7 +186,10 @@ defineExpose({
         />
       </div>
 
-      <div v-if="vendorIds.length > 1" class="flex flex-wrap items-center gap-2">
+      <div
+        v-if="vendorScope === undefined && vendorIds.length > 1"
+        class="flex flex-wrap items-center gap-2"
+      >
         <label class="sr-only" for="audit-vendor-filter">Filter by vendor</label>
         <USelect
           id="audit-vendor-filter"
@@ -211,59 +215,69 @@ defineExpose({
         No events match this filter.
       </p>
 
-      <TransitionGroup v-else tag="ol" name="audit-item" class="space-y-1.5">
+      <ol v-else class="space-y-1.5">
         <li v-for="entry in visibleEntries" :key="entry.id">
-          <button
-            type="button"
-            :data-event-id="entry.id"
-            :title="`Step ${entry.sequence}`"
-            class="w-full rounded-[--ui-radius] border px-2.5 py-2 text-left hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            :class="[
-              entry.supersededBy ? 'border-dashed bg-muted' : 'border-default',
-              entry.id === selectedId ? 'bg-elevated' : '',
-            ]"
-            @click="emit('select', entry)"
+          <article
+            class="flex items-start gap-2 rounded-[--ui-radius] border px-2.5 py-2"
+            :class="
+              entry.supersededBy
+                ? 'border-dashed border-warning/70 bg-warning/5'
+                : 'border-default'
+            "
           >
-            <div class="mb-1 flex items-start justify-between gap-2">
-              <time class="shrink-0 text-xs tabular-nums text-muted">
-                {{ formatTimestamp(entry.createdAt) }}
-              </time>
-              <span class="truncate text-xs text-muted" :title="entry.vendorId">
-                {{ vendorName(entry.vendorId) }}
-              </span>
+            <div class="min-w-0 flex-1">
+              <div class="mb-1 flex items-start justify-between gap-2">
+                <time
+                  class="shrink-0 text-xs tabular-nums text-muted"
+                  :datetime="toIsoTimestamp(entry.createdAt)"
+                  :title="formatTimestamp(entry.createdAt)"
+                >
+                  {{ displayTimestamp(entry.createdAt) }}
+                </time>
+                <span class="truncate text-xs text-muted" :title="entry.vendorId">
+                  {{ vendorName(entry.vendorId) }}
+                </span>
+              </div>
+
+              <p class="truncate font-medium text-default">
+                {{ auditEntrySummary(entry, events) }}
+              </p>
+
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <UiStatusBadge
+                  variant="plain"
+                  class="shrink-0"
+                  :label="actorLabel(entry.actor)"
+                  :icon="actorIcon(entry.actor)"
+                  :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
+                />
+                <span class="text-xs capitalize text-muted">{{ entry.phase }}</span>
+              </div>
+
+              <p v-if="entry.supersededBy" class="mt-1.5 text-xs text-warning">
+                Replaced by a later correction
+              </p>
             </div>
 
-            <p class="truncate font-medium text-default">
-              {{ auditEntrySummary(entry, events) }}
-            </p>
-
-            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <UiStatusBadge
-                variant="plain"
-                class="shrink-0"
-                :label="actorLabel(entry.actor)"
-                :icon="actorIcon(entry.actor)"
-                :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
-              />
-              <span class="text-xs capitalize text-muted">{{ entry.phase }}</span>
-            </div>
-
-            <div v-if="entry.supersededBy" class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span class="text-xs text-error">Replaced by a later correction</span>
-              <UButton
-                size="xs"
-                variant="link"
-                color="warning"
-                class="p-0"
-                data-testid="audit-view-current-step"
-                @click.stop="viewCurrentStep(entry)"
+            <button
+              type="button"
+              class="group/open shrink-0 flex items-center gap-1 rounded-[--ui-radius] px-1.5 py-1 text-xs text-muted hover:bg-elevated hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :aria-label="`Open ${auditEntrySummary(entry, events)} in graph`"
+              :data-event-id="entry.id"
+              data-testid="audit-open-in-graph"
+              @click="emit('openInGraph', entry)"
+            >
+              <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" aria-hidden="true" />
+              <span
+                class="max-w-0 overflow-hidden whitespace-nowrap transition-[max-width] duration-200 ease-out group-hover/open:max-w-22"
+                aria-hidden="true"
               >
-                View current step
-              </UButton>
-            </div>
-          </button>
+                Open in graph
+              </span>
+            </button>
+          </article>
         </li>
-      </TransitionGroup>
+      </ol>
     </div>
   </div>
 </template>

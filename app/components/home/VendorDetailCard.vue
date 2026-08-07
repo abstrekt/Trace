@@ -27,7 +27,7 @@ const { nodeTone } = useStatusTone()
       <UIcon
         :name="queue.length ? 'i-lucide-circle-alert' : 'i-lucide-mouse-pointer-click'"
         class="size-5"
-        :class="queue.length ? 'text-error' : 'text-muted'"
+        :class="queue.length ? nodeTone('blocked').text : 'text-muted'"
         aria-hidden="true"
       />
       <template v-if="queue.length">

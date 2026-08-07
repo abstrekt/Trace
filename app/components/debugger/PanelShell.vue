@@ -9,11 +9,14 @@ const props = withDefaults(
     collapseEdge?: 'left' | 'right' | 'bottom'
     railLabel?: string
     headerClass?: string
+    /** When false, the slot owns scrolling (table, graph, activity log). */
+    scrollBody?: boolean
   }>(),
   {
     open: true,
     collapsible: true,
     collapseEdge: 'left',
+    scrollBody: true,
   },
 )
 
@@ -134,7 +137,10 @@ function toggle() {
           />
         </header>
 
-        <div class="flex-1 min-h-0 overflow-y-auto">
+        <div
+          class="flex-1 min-h-0"
+          :class="scrollBody ? 'overflow-y-auto' : 'overflow-hidden'"
+        >
           <slot />
         </div>
       </div>

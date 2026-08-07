@@ -133,12 +133,12 @@ html {
 }
 
 /* Review-gate signal: a blocked node should read as "needs you", not just
-   be colored red. Subtle, not distracting — it stops after a few beats.
-   Derived from the error token (not a hardcoded hex) so it stays in sync
+   be colored amber. Subtle, not distracting — it stops after a few beats.
+   Derived from the warning token (not a hardcoded hex) so it stays in sync
    with the AA-tuned shade above in both color modes. */
 @keyframes blocked-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-error) 35%, transparent); }
-  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-error) 0%, transparent); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-warning) 35%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-warning) 0%, transparent); }
 }
 
 .animate-blocked-pulse {
@@ -185,14 +185,9 @@ html {
 }
 
 .lane-trail-edge {
-  stroke: var(--ui-primary);
   animation-name: lane-trail-dash;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-}
-
-.lane-trail-edge--pending {
-  stroke: var(--ui-text-dimmed);
 }
 
 /* Simple crossfade for state swaps (loading → content, form ↔ button). */

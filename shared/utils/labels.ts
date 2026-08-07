@@ -229,3 +229,38 @@ export function formatTimestamp(value: Date | string): string {
   const minutes = String(date.getUTCMinutes()).padStart(2, '0')
   return `${formatDay(date)}, ${hours}:${minutes} UTC`
 }
+
+function formatLocalDay(date: Date): string {
+  return `${date.getDate()}-${MONTH_ABBREVIATIONS[date.getMonth()]}-${date.getFullYear()}`
+}
+
+function localTimezoneLabel(date: Date): string {
+  return (
+    Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
+      .formatToParts(date)
+      .find((part) => part.type === 'timeZoneName')?.value ?? ''
+  )
+}
+
+/**
+ * Activity log display — the reader's local timezone, not UTC.
+ *
+ * Scoped to client-rendered surfaces: local getters differ between the Node
+ * server and the browser, so callers gate on hydration before swapping from
+ * `formatTimestamp`. Stored instants stay UTC; hover `title` carries the UTC
+ * string for audit precision.
+ */
+export function formatTimestampLocal(value: Date | string): string {
+  const date = toDate(value)
+  if (!date) return EMPTY_DATE
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const tz = localTimezoneLabel(date)
+  const day = formatLocalDay(date)
+  return tz ? `${day}, ${hours}:${minutes} ${tz}` : `${day}, ${hours}:${minutes}`
+}
+
+export function toIsoTimestamp(value: Date | string | null | undefined): string {
+  const date = toDate(value)
+  return date ? date.toISOString() : ''
+}

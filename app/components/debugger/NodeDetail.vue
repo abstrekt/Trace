@@ -187,7 +187,7 @@ const { slideUp } = useMotionPresets()
           class="rounded-panel border px-4 py-3 flex flex-wrap items-start justify-between gap-3"
           :class="
             needsReview
-              ? 'border-error bg-red-50 dark:bg-red-950/40'
+              ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
               : 'border-default bg-muted'
           "
         >

@@ -4,24 +4,19 @@ const LEGACY_KEY = 'trace-panel-collapse'
 const DEFAULTS: DebuggerLayoutState = {
   taskWidth: 260,
   auditWidth: 300,
-  detailHeight: 280,
   taskOpen: true,
-  auditOpen: true,
   detailOpen: true,
 }
 
 const LIMITS = {
   taskWidth: { min: 200, max: 420 },
   auditWidth: { min: 240, max: 480 },
-  detailHeight: { min: 160, maxRatio: 0.6 },
 } as const
 
 interface DebuggerLayoutState {
   taskWidth: number
   auditWidth: number
-  detailHeight: number
   taskOpen: boolean
-  auditOpen: boolean
   detailOpen: boolean
 }
 
@@ -41,9 +36,7 @@ function readState(overrides?: Partial<DebuggerLayoutState>): DebuggerLayoutStat
       return {
         taskWidth: parsed.taskWidth ?? base.taskWidth,
         auditWidth: parsed.auditWidth ?? base.auditWidth,
-        detailHeight: parsed.detailHeight ?? base.detailHeight,
         taskOpen: parsed.taskOpen ?? base.taskOpen,
-        auditOpen: parsed.auditOpen ?? base.auditOpen,
         detailOpen: parsed.detailOpen ?? base.detailOpen,
       }
     }
@@ -54,12 +47,8 @@ function readState(overrides?: Partial<DebuggerLayoutState>): DebuggerLayoutStat
   try {
     const legacy = localStorage.getItem(LEGACY_KEY)
     if (legacy) {
-      const parsed = JSON.parse(legacy) as { task?: boolean; audit?: boolean }
-      return {
-        ...base,
-        taskOpen: parsed.task ?? base.taskOpen,
-        auditOpen: parsed.audit ?? base.auditOpen,
-      }
+      const parsed = JSON.parse(legacy) as { task?: boolean }
+      return { ...base, taskOpen: parsed.task ?? base.taskOpen }
     }
   } catch {
     // ignore
@@ -73,48 +62,43 @@ function writeState(state: DebuggerLayoutState) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
 }
 
-/** Persists debugger panel sizes and visibility without adding dependencies. */
-export function useDebuggerLayout(
-  centerRef?: Ref<HTMLElement | null>,
-  options?: { defaults?: Partial<DebuggerLayoutState> },
-) {
+/**
+ * Two side panels: their widths, and whether they're open.
+ *
+ * Deliberately smaller than it was. This carried a `detailHeight` for a
+ * bottom-docked detail pane, a `graphOpen` for a collapsible centre column, an
+ * `auditOpen` for a fourth column, three `*ColumnStyle` computeds, four
+ * toggles and a deprecated `usePanelCollapse` — every one orphaned as those
+ * layouts were replaced, and none with a call site left. Persisted state that
+ * nothing reads is worse than none: it writes a shape the next reader has to
+ * reason about before finding out it means nothing.
+ */
+export function useDebuggerLayout(options?: { defaults?: Partial<DebuggerLayoutState> }) {
   const routeDefaults = options?.defaults ?? {}
   const taskWidth = ref(routeDefaults.taskWidth ?? DEFAULTS.taskWidth)
   const auditWidth = ref(routeDefaults.auditWidth ?? DEFAULTS.auditWidth)
-  const detailHeight = ref(routeDefaults.detailHeight ?? DEFAULTS.detailHeight)
   const taskOpen = ref(routeDefaults.taskOpen ?? DEFAULTS.taskOpen)
-  const auditOpen = ref(routeDefaults.auditOpen ?? DEFAULTS.auditOpen)
   const detailOpen = ref(routeDefaults.detailOpen ?? DEFAULTS.detailOpen)
 
   onMounted(() => {
     const stored = readState(routeDefaults)
     taskWidth.value = stored.taskWidth
     auditWidth.value = stored.auditWidth
-    detailHeight.value = stored.detailHeight
     taskOpen.value = stored.taskOpen
-    auditOpen.value = stored.auditOpen
     detailOpen.value = stored.detailOpen
   })
 
   watch(
-    [taskWidth, auditWidth, detailHeight, taskOpen, auditOpen, detailOpen],
-    ([taskW, auditW, detailH, task, audit, detail]) => {
+    [taskWidth, auditWidth, taskOpen, detailOpen],
+    ([taskW, auditW, task, detail]) => {
       writeState({
         taskWidth: taskW,
         auditWidth: auditW,
-        detailHeight: detailH,
         taskOpen: task,
-        auditOpen: audit,
         detailOpen: detail,
       })
     },
   )
-
-  function maxDetailHeight() {
-    const height = centerRef?.value?.clientHeight ?? 0
-    if (height <= 0) return 480
-    return Math.max(LIMITS.detailHeight.min, height * LIMITS.detailHeight.maxRatio)
-  }
 
   function resizeTask(delta: number) {
     taskWidth.value = clamp(
@@ -132,14 +116,6 @@ export function useDebuggerLayout(
     )
   }
 
-  function resizeDetail(delta: number) {
-    detailHeight.value = clamp(
-      detailHeight.value - delta,
-      LIMITS.detailHeight.min,
-      maxDetailHeight(),
-    )
-  }
-
   function resetTaskWidth() {
     taskWidth.value = DEFAULTS.taskWidth
   }
@@ -148,74 +124,14 @@ export function useDebuggerLayout(
     auditWidth.value = DEFAULTS.auditWidth
   }
 
-  function resetDetailHeight() {
-    detailHeight.value = DEFAULTS.detailHeight
-  }
-
-  function toggleTask() {
-    taskOpen.value = !taskOpen.value
-  }
-
-  function toggleAudit() {
-    auditOpen.value = !auditOpen.value
-  }
-
-  function toggleDetail() {
-    detailOpen.value = !detailOpen.value
-  }
-
-  const COLLAPSED_RAIL = 32
-
-  const taskColumnStyle = computed(() =>
-    taskOpen.value ? { width: `${taskWidth.value}px` } : { width: `${COLLAPSED_RAIL}px` },
-  )
-
-  const auditColumnStyle = computed(() =>
-    auditOpen.value ? { width: `${auditWidth.value}px` } : { width: `${COLLAPSED_RAIL}px` },
-  )
-
-  const detailColumnStyle = computed(() =>
-    detailOpen.value ? { height: `${detailHeight.value}px` } : { height: `${COLLAPSED_RAIL}px` },
-  )
-
   return {
     taskWidth,
     auditWidth,
-    detailHeight,
     taskOpen,
-    auditOpen,
     detailOpen,
-    taskColumnStyle,
-    auditColumnStyle,
-    detailColumnStyle,
-    toggleTask,
-    toggleAudit,
-    toggleDetail,
     resizeTask,
     resizeAudit,
-    resizeDetail,
     resetTaskWidth,
     resetAuditWidth,
-    resetDetailHeight,
-  }
-}
-
-/** @deprecated Use useDebuggerLayout */
-export function usePanelCollapse() {
-  const layout = useDebuggerLayout()
-  const gridClass = computed(() => {
-    const parts = ['grid-cols-1']
-    if (layout.taskOpen.value && layout.auditOpen.value) parts.push('lg:grid-cols-[260px_1fr_300px]')
-    else if (layout.taskOpen.value) parts.push('lg:grid-cols-[260px_1fr]')
-    else if (layout.auditOpen.value) parts.push('lg:grid-cols-[1fr_300px]')
-    else parts.push('lg:grid-cols-[1fr]')
-    return parts.join(' ')
-  })
-  return {
-    taskOpen: layout.taskOpen,
-    auditOpen: layout.auditOpen,
-    toggleTask: layout.toggleTask,
-    toggleAudit: layout.toggleAudit,
-    gridClass,
   }
 }
