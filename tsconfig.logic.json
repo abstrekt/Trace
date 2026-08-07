@@ -1,0 +1,42 @@
+{
+  // Typechecks everything that isn't a Vue SFC.
+  //
+  // `pnpm typecheck` (vue-tsc) is currently dead through no fault of this
+  // project: Nuxt writes `vueCompilerOptions.plugins:
+  // ["vue-router/volar/sfc-route-blocks"]` into .nuxt/tsconfig.json, and
+  // vue-router 4.6 removed that file outright — not just from its exports map,
+  // so no alias or shim resolves it. vue-tsc walks every config in the extends
+  // chain, so overriding the plugin list downstream doesn't help either. It
+  // crashes on config resolution before compiling a single file, which means
+  // `pnpm typecheck` was silently passing while checking nothing.
+  //
+  // Fixing it properly means moving a dependency version, which isn't worth it
+  // here. This config covers the surface where the logic actually lives —
+  // lineage planning, the event schema, fixtures, server utils, tests — and
+  // runs in about a second. SFC templates stay unchecked; that gap is real and
+  // is why browser behaviour is still verified by hand.
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "forceConsistentCasingInFileNames": true,
+    // pnpm doesn't hoist @types/* to node_modules/@types, so the default
+    // typeRoots lookup finds nothing. pnpm's own hidden hoist directory holds
+    // them and is version-independent, unlike the versioned store path.
+    "typeRoots": ["./node_modules/.pnpm/node_modules/@types"],
+    "types": ["node"],
+    // Mirrors Nuxt's own aliases so files shared with the app (machines,
+    // reached through the test suite) resolve the same way here.
+    "baseUrl": ".",
+    "paths": {
+      "~~/*": ["./*"],
+      "~/*": ["./app/*"]
+    }
+  },
+  "include": ["shared/**/*.ts", "fixtures/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"]
+}

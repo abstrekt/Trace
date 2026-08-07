@@ -727,6 +727,7 @@ watch(
             :replay="replay"
             :record="detailRecord"
             :events="events"
+            :challenge-enabled="demo?.challengeEnabled ?? false"
             @select="selectStep"
           />
         </DebuggerPanelShell>

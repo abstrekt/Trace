@@ -34,6 +34,17 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Server-only. Override with NUXT_DATABASE_URL or DATABASE_URL.
     databaseUrl: process.env.DATABASE_URL ?? '',
+
+    // Server-only, and deliberately not under `runtimeConfig.public` — a key
+    // exposed to the client bundle in a public repo is a security finding, not
+    // a bug. Absent is a supported state: the challenge surface disables
+    // itself and the form-based correction path is unaffected.
+    groqApiKey: process.env.GROQ_API_KEY ?? '',
+
+    // Picked by probing the four gated vendors rather than from a spec sheet:
+    // it was the only candidate that refused to cite a document an operator
+    // invented. Overridable so the choice can move without a code change.
+    challengeModel: process.env.CHALLENGE_MODEL ?? 'openai/gpt-oss-120b',
   },
 
   typescript: {

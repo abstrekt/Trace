@@ -1,0 +1,130 @@
+import type { EvidenceDocument } from './events'
+
+/**
+ * Grounding rules for what a model is allowed to hand back from a challenge.
+ *
+ * Pure and provider-agnostic on purpose. Everything about *which* model runs
+ * the conversation lives in `server/utils/challengeModel.ts`; this module is
+ * the boundary that decides what its answer is permitted to become.
+ *
+ * The rule that matters: a suggestion may only cite documents that are in the
+ * agent's own perceived record, and may only dispute a criterion the policy
+ * actually states. A model that invents a document the operator then cites
+ * would put a fabricated citation onto a compliance record — the same class of
+ * failure as a follow-up that names the wrong remediation, and this product
+ * has no business claiming an audit trail is trustworthy if it can happen.
+ *
+ * **This is necessary, not sufficient.** It catches fabricated *citations*. It
+ * cannot catch a model that is talked into a wrong conclusion while citing
+ * nothing at all — see `decisions.md` on why the model choice carries that
+ * half. Treat this as the floor, not the guarantee.
+ */
+
+export type ChallengeRole = 'operator' | 'agent'
+
+export interface ChallengeMessage {
+  role: ChallengeRole
+  content: string
+}
+
+/** What the agent proposes the operator submit. Never applied automatically. */
+export interface SuggestedCorrection {
+  recommendation: string
+  reasoning: string
+  disputedCriterion?: string
+  evidenceRefs?: string[]
+}
+
+export interface GroundingContext {
+  /** The policy's own criteria wording, verbatim. */
+  criteria: string[]
+  /** Documents the agent actually perceived for this vendor. */
+  documents: EvidenceDocument[]
+}
+
+/** The only directions a decision can take. */
+export const RECOMMENDATIONS = ['retain', 'revoke'] as const
+
+function trimmed(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * Reduces a model's raw suggestion to what the evidence supports, or null.
+ *
+ * Two different failure responses, deliberately:
+ *
+ * - **Null** when the suggestion can't stand at all — no usable direction, or
+ *   no reasoning. There is nothing to pre-fill a form with, and inventing a
+ *   default would put words in the operator's mouth on an audit record.
+ * - **Field dropped** when one part is unusable but the rest holds. An
+ *   unresolvable citation is removed and the suggestion survives, because the
+ *   operator still has to read, edit and submit it — a missing chip costs them
+ *   a moment, a fabricated one costs the record its credibility.
+ */
+export function groundSuggestion(
+  raw: unknown,
+  { criteria, documents }: GroundingContext,
+): SuggestedCorrection | null {
+  if (!raw || typeof raw !== 'object') return null
+
+  const candidate = raw as Record<string, unknown>
+
+  const recommendation = trimmed(candidate.recommendation)
+  if (!RECOMMENDATIONS.includes(recommendation as (typeof RECOMMENDATIONS)[number])) {
+    return null
+  }
+
+  const reasoning = trimmed(candidate.reasoning)
+  if (!reasoning) return null
+
+  // Exact match against the policy's wording. A near-miss is dropped rather
+  // than fuzzy-matched: "corrects: <criterion>" is rendered verbatim beside
+  // the decision, so a paraphrase would misquote the policy on the record.
+  const disputed = trimmed(candidate.disputedCriterion)
+  const disputedCriterion = criteria.includes(disputed) ? disputed : undefined
+
+  const onFile = new Set(documents.map((doc) => doc.type))
+  const evidenceRefs = Array.isArray(candidate.evidenceRefs)
+    ? candidate.evidenceRefs
+        .map(trimmed)
+        .filter((ref) => ref.length > 0 && onFile.has(ref))
+    : []
+
+  return {
+    recommendation,
+    reasoning,
+    disputedCriterion,
+    // Omitted rather than stored empty, matching how a human correction records
+    // "cited nothing" — the two should not read differently on an audit record.
+    evidenceRefs: evidenceRefs.length ? evidenceRefs : undefined,
+  }
+}
+
+/**
+ * Caps how much of a thread is replayed to the model and stored on the record.
+ *
+ * A challenge that has run this long has stopped being a challenge; the
+ * operator should submit or walk away. Bounded here rather than in the UI so
+ * the request body can't be driven past it by a crafted client.
+ */
+export const MAX_CHALLENGE_TURNS = 12
+
+export function isChallengeMessage(value: unknown): value is ChallengeMessage {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as Record<string, unknown>
+  return (
+    (candidate.role === 'operator' || candidate.role === 'agent') &&
+    typeof candidate.content === 'string' &&
+    candidate.content.trim().length > 0
+  )
+}
+
+/** Keeps the most recent turns, so a long thread truncates from the front. */
+export function boundedThread(messages: unknown): ChallengeMessage[] {
+  if (!Array.isArray(messages)) return []
+  return messages
+    .filter(isChallengeMessage)
+    .map((m) => ({ role: m.role, content: m.content.trim() }))
+    .slice(-MAX_CHALLENGE_TURNS)
+}

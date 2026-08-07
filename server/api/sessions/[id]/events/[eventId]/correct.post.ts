@@ -1,3 +1,4 @@
+import { boundedThread } from '../../../../../../shared/utils/challenge'
 import { useDb } from '../../../../../db'
 import {
   applyCorrection,
@@ -9,6 +10,7 @@ interface CorrectionBody {
   recommendation?: unknown
   disputedCriterion?: unknown
   evidenceRefs?: unknown
+  challengeTranscript?: unknown
 }
 
 /**
@@ -54,11 +56,16 @@ export default defineEventHandler(async (event) => {
         .map((ref) => ref.trim())
     : undefined
 
+  // Same validator the challenge route uses, so a transcript reaching the
+  // record can't be a shape the conversation could never have produced.
+  const transcript = boundedThread(body?.challengeTranscript)
+
   const result = await applyCorrection(useDb(), sessionId, eventId, {
     recommendation,
     reasoning,
     disputedCriterion,
     evidenceRefs,
+    challengeTranscript: transcript.length ? transcript : undefined,
   })
 
   if (!result.ok) {

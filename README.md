@@ -22,7 +22,9 @@ flowchart LR
 
 **One route, two views.** The whole product is `/`: an agent panel carrying the run's framing, a centre column that switches between the vendor worklist and the full execution graph (a Vue Flow rendering of the PDAO phases per vendor), and a right panel carrying either the selected vendor's decision and its chronological activity log, or the selected step's detail and correction form. One selection (`?vendor=`) and one filter model drive both — narrowing the table narrows the graph's lanes. Session status (`planning → running → blocked → done`) is derived from the event log, never stored; XState drives the correction flow.
 
-**Fixture-driven, not live-LLM-driven.** The graph structure and the four review gates are scripted via fixtures rather than left to a live model. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. Full reasoning: [`decisions.md`](./decisions.md).
+**Argue with the decision, then correct it.** At the review gate the operator can challenge the agent in plain language. It defends its call from the evidence it actually had, concedes when the argument holds, and proposes a correction — which the operator edits and submits through the same structured form as before. The conversation isn't the audit record; it's stored *on* the corrected decision as provenance, so a reviewer can see how the operator got there, not just what they concluded.
+
+**Fixture-driven everywhere it matters.** The graph structure, the seed, the lineage planner and replay are scripted via fixtures — no model is involved in any of them. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. The one live model call is the challenge thread, and it degrades to a disabled surface without an API key: the form-based correction path never depends on it. Full reasoning: [`decisions.md`](./decisions.md).
 
 ## Status
 
@@ -58,6 +60,8 @@ Copy [`.env.example`](.env.example) to `.env` — `pnpm setup` does this automat
 | Variable | Purpose |
 |----------|---------|
 | `DATABASE_URL` | Postgres connection string. Defaults to `postgresql://trace:trace@localhost:5432/trace` for the local Docker service (`pnpm db:up`). In production, point at Neon. |
+| `GROQ_API_KEY` | **Optional.** Enables the challenge thread at the review gate ([console.groq.com/keys](https://console.groq.com/keys)). Without it that one surface disables itself with an explanation and everything else — correcting, forking, replaying — works normally. Server-side only; never exposed to the client bundle. |
+| `CHALLENGE_MODEL` | **Optional.** Which model answers a challenge. Defaults to `openai/gpt-oss-120b`. |
 
 ## Stack
 
@@ -75,9 +79,11 @@ Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
 pnpm test   # Vitest — unit tests
 ```
 
-Six files, scoped on purpose: `replay`, `graph`, `correction-machine`, `session-status`, `fixtures`, `audit`. Each maps to a claim the product actually makes — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence, audit-trail shape.
+Seven files, scoped on purpose: `replay`, `graph`, `correction-machine`, `session-status`, `fixtures`, `audit`, `challenge`. Each maps to a claim the product actually makes — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence, audit-trail shape, and the grounding rule that a model can't put a citation on the record that the agent never saw.
 
-There is no browser suite. Browser behaviour is checked by hand against `pnpm dev`.
+There is no browser suite, and no test calls a live model. Browser behaviour is checked by hand against `pnpm dev`.
+
+`pnpm typecheck` (vue-tsc) is currently broken by a Nuxt/vue-router toolchain mismatch — see the comment in [`tsconfig.logic.json`](./tsconfig.logic.json). `pnpm typecheck:logic` covers everything that isn't a Vue SFC.
 
 ## Decisions
 

@@ -1,6 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { continuationFor } from '../../fixtures/vendors'
 import type { TraceEvent } from '../../shared/types/events'
+import type { ChallengeMessage } from '../../shared/utils/challenge'
 import { planCorrection, type CorrectionRefusal } from '../../shared/utils/replay'
 import { agentEvents } from '../db/schema'
 import type { AgentEvent } from '../db/schema'
@@ -25,6 +26,8 @@ interface CorrectionInput {
   disputedCriterion?: string
   /** Documents from the perceived record the operator relied on. */
   evidenceRefs?: string[]
+  /** The challenge conversation this correction came out of, if any. */
+  challengeTranscript?: ChallengeMessage[]
 }
 
 // Minimal shape of what we need from a Drizzle instance, so callers can pass

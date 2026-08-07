@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CriterionResult, TraceEvent } from '~~/shared/types/events'
+import type { ChallengeMessage } from '~~/shared/utils/challenge'
 import type { PerceivedRecord } from '~~/shared/utils/events'
 
 const props = defineProps<{
@@ -10,6 +11,10 @@ const props = defineProps<{
   record?: PerceivedRecord | null
   /** Full event list — used to jump from superseded steps to their replacement. */
   events?: TraceEvent[]
+  /** Whether a model is configured for the challenge thread. When false the
+   *  operator goes straight to the form and is told why, rather than being
+   *  offered a conversation that cannot happen. */
+  challengeEnabled?: boolean
 }>()
 
 const emit = defineEmits<{ select: [event: TraceEvent] }>()
@@ -78,6 +83,25 @@ const citations = computed(() => {
   return refs.filter((ref): ref is string => typeof ref === 'string')
 })
 
+/**
+ * The conversation this correction came out of, if there was one.
+ *
+ * Reasoning prose says *what* the operator concluded; this says how they got
+ * there — including what the agent argued back before it conceded. On a record
+ * someone may read a quarter later, that's the difference between a decision
+ * and a defensible one.
+ */
+const challengeTranscript = computed(() => {
+  const transcript = output.value.challengeTranscript
+  if (!Array.isArray(transcript)) return []
+  return transcript.filter(
+    (turn): turn is ChallengeMessage =>
+      !!turn &&
+      typeof turn === 'object' &&
+      typeof (turn as ChallengeMessage).content === 'string',
+  )
+})
+
 const documentsOpen = ref(false)
 const highlightedDoc = ref<string | null>(null)
 
@@ -129,6 +153,22 @@ watch(
 function startEditing() {
   if (props.event) props.replay.edit(props.event.id)
 }
+
+/**
+ * One entry point, two destinations. With a model configured the operator
+ * argues first and the form is one click further in; without one they land
+ * straight on the form. The button never promises a conversation that cannot
+ * happen.
+ */
+function startCorrection() {
+  if (!props.event) return
+  if (props.challengeEnabled) props.replay.discuss(props.event.id)
+  else props.replay.edit(props.event.id)
+}
+
+const correctionIdle = computed(
+  () => !props.replay.isEditing.value && !props.replay.isDiscussing.value,
+)
 
 function viewCurrentStep() {
   if (!props.event?.supersededBy || !props.events) return
@@ -228,26 +268,26 @@ const { slideUp } = useMotionPresets()
           </div>
 
           <UButton
-            v-if="needsReview && !replay.isEditing.value"
+            v-if="needsReview && correctionIdle"
             data-testid="start-correction"
-            icon="i-lucide-pencil"
+            :icon="challengeEnabled ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
             size="sm"
             class="shrink-0"
-            @click="startEditing"
+            @click="startCorrection"
           >
-            Correct this decision
+            {{ challengeEnabled ? 'Challenge agent' : 'Correct this decision' }}
           </UButton>
           <UButton
-            v-else-if="challengeable && !replay.isEditing.value"
+            v-else-if="challengeable && correctionIdle"
             data-testid="start-challenge"
             variant="ghost"
             color="neutral"
             size="xs"
-            icon="i-lucide-pencil"
+            :icon="challengeEnabled ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
             class="shrink-0"
-            @click="startEditing"
+            @click="startCorrection"
           >
-            Challenge this decision
+            {{ challengeEnabled ? 'Challenge agent' : 'Challenge this decision' }}
           </UButton>
         </div>
 
@@ -423,8 +463,52 @@ const { slideUp } = useMotionPresets()
           >{{ rawEventData }}</pre>
         </details>
 
+        <!--
+          How the operator got here, not just what they concluded. Collapsed by
+          default — it's provenance for someone auditing the decision later,
+          not part of reading it now.
+        -->
+        <details v-if="challengeTranscript.length" class="group">
+          <summary
+            class="flex cursor-pointer items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"
+          >
+            <UIcon
+              name="i-lucide-chevron-right"
+              class="size-3.5 shrink-0 transition-transform duration-200 [details[open]_&]:rotate-90"
+              aria-hidden="true"
+            />
+            Corrected after a {{ challengeTranscript.length }}-turn challenge
+          </summary>
+          <div class="mt-2 rounded-panel border border-default bg-muted p-3 space-y-3">
+            <div v-for="(turn, index) in challengeTranscript" :key="index" class="space-y-1">
+              <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+                {{ turn.role === 'operator' ? 'Operator' : AGENT_NAME }}
+              </p>
+              <p class="max-w-[70ch] whitespace-pre-wrap">{{ turn.content }}</p>
+            </div>
+          </div>
+        </details>
+
+        <div
+          v-if="challengeable && replay.isDiscussing.value"
+          class="border-t border-default pt-4"
+        >
+          <DebuggerChallengeThread :replay="replay" :documents="documents" />
+        </div>
+
         <div v-if="challengeable && replay.isEditing.value" class="border-t border-default pt-4 space-y-2">
           <div class="space-y-2">
+            <!--
+              Stated where the operator would otherwise wonder what happened to
+              the conversation, rather than as a global banner. The correction
+              path is fully functional without a key; only the argument is
+              missing.
+            -->
+            <p v-if="!challengeEnabled" class="max-w-[70ch] text-xs text-muted">
+              Arguing with the agent needs a model API key
+              (<code class="font-mono">GROQ_API_KEY</code>). Correcting the decision
+              directly works without one.
+            </p>
             <label v-if="disputedCriterionOptions.length > 1" class="block">
               <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
               <USelect
@@ -504,14 +588,17 @@ const { slideUp } = useMotionPresets()
               >
                 Correct and replay
               </UButton>
+              <!-- "Back" rather than "Cancel" when a conversation is waiting
+                   behind this form — cancel implies the thread is discarded,
+                   and it isn't. -->
               <UButton
                 size="sm"
                 variant="ghost"
-                icon="i-lucide-x"
+                :icon="replay.thread.value.length ? 'i-lucide-arrow-left' : 'i-lucide-x'"
                 :disabled="replay.isSubmitting.value"
                 @click="replay.cancel()"
               >
-                Cancel
+                {{ replay.thread.value.length ? 'Back to the conversation' : 'Cancel' }}
               </UButton>
             </div>
           </div>

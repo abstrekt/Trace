@@ -1,6 +1,7 @@
 import { createActor } from 'xstate'
 import { describe, expect, it, vi } from 'vitest'
 import { classify, createCorrectionMachine } from '../../app/machines/correction'
+import type { SuggestedCorrection } from '../../shared/utils/challenge'
 
 function httpError(statusCode: number, statusMessage = 'nope') {
   return Object.assign(new Error(statusMessage), { statusCode, statusMessage })
@@ -8,10 +9,12 @@ function httpError(statusCode: number, statusMessage = 'nope') {
 
 function start(services: {
   submit?: () => Promise<unknown>
+  ask?: () => Promise<{ reply: string; suggestedCorrection: SuggestedCorrection | null }>
   refresh?: () => Promise<unknown>
 }) {
   const machine = createCorrectionMachine({
     submit: services.submit ?? (async () => ({ ok: true })),
+    ask: services.ask ?? (async () => ({ reply: 'I stand by it.', suggestedCorrection: null })),
     refresh: services.refresh ?? (async () => ({})),
   })
   const actor = createActor(machine, { input: { sessionId: 's1' } })
@@ -217,5 +220,142 @@ describe('correction machine — failure branches', () => {
 
     await vi.waitFor(() => expect(actor.getSnapshot().value).toBe('failed'))
     expect(actor.getSnapshot().context.message).toMatch(/saved/i)
+  })
+})
+
+describe('correction machine — challenge thread', () => {
+  const proposal: SuggestedCorrection = {
+    recommendation: 'retain',
+    reasoning: 'Interim attestation covers the gap.',
+    disputedCriterion: 'Current SOC 2 Type II required for processor-tier access',
+    evidenceRefs: ['security-attestation'],
+  }
+
+  it('opens a thread on DISCUSS and sends the operator’s turn', async () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true)
+
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+    expect(actor.getSnapshot().matches({ discussing: 'asking' })).toBe(true)
+    expect(actor.getSnapshot().context.thread).toEqual([
+      { role: 'operator', content: 'Why revoke?' },
+    ])
+
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+    expect(actor.getSnapshot().context.thread.map((m) => m.role)).toEqual([
+      'operator',
+      'agent',
+    ])
+  })
+
+  it('keeps the thread when a turn fails, so it can be retried', async () => {
+    // The distinction the nested state exists for: a failed *turn* is not a
+    // failed *correction*. Losing the conversation to a rate limit would make
+    // the operator retype an argument they already made.
+    const actor = start({
+      ask: async () => {
+        throw httpError(429, 'Rate limited by the model provider.')
+      },
+    })
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+    expect(actor.getSnapshot().context.threadError).toMatch(/rate limited/i)
+    expect(actor.getSnapshot().context.thread).toHaveLength(1)
+
+    actor.send({ type: 'MESSAGE', content: 'Try again' })
+    expect(actor.getSnapshot().context.threadError).toBe('')
+  })
+
+  it('carries an accepted proposal into the form, every field editable', async () => {
+    const actor = start({
+      ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
+    })
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'You ignored the attestation.' })
+    await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
+
+    actor.send({ type: 'ACCEPT_PROPOSAL' })
+    const { value, context } = actor.getSnapshot()
+    expect(value).toBe('editing')
+    expect(context.reasoning).toBe(proposal.reasoning)
+    expect(context.recommendation).toBe('retain')
+    expect(context.disputedCriterion).toBe(proposal.disputedCriterion)
+    expect(context.evidenceRefs).toEqual(['security-attestation'])
+  })
+
+  it('refuses to accept a proposal the agent never made', async () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+
+    actor.send({ type: 'ACCEPT_PROPOSAL' })
+    expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true)
+  })
+
+  it('drops a stale proposal when the operator asks something new', async () => {
+    // A concession made against an earlier turn must not sit on screen looking
+    // like an answer to the question just asked.
+    const actor = start({
+      ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
+    })
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'first' })
+    await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
+
+    actor.send({ type: 'MESSAGE', content: 'second' })
+    expect(actor.getSnapshot().context.suggestion).toBeNull()
+  })
+
+  it('lets the operator skip the conversation entirely', () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'SKIP_TO_FORM' })
+    expect(actor.getSnapshot().value).toBe('editing')
+  })
+
+  it('backing out of the form returns to the conversation, not to nothing', async () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+    actor.send({ type: 'SKIP_TO_FORM' })
+
+    actor.send({ type: 'CANCEL' })
+    expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true)
+    expect(actor.getSnapshot().context.thread).toHaveLength(2)
+  })
+
+  it('still cancels to idle when there was no conversation', () => {
+    const actor = start({})
+    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'CANCEL' })
+    expect(actor.getSnapshot().value).toBe('idle')
+  })
+
+  it('clears the thread once the correction lands', async () => {
+    const actor = start({
+      ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
+    })
+    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'MESSAGE', content: 'You ignored the attestation.' })
+    await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
+    actor.send({ type: 'ACCEPT_PROPOSAL' })
+    actor.send({ type: 'SUBMIT' })
+
+    await vi.waitFor(() => expect(actor.getSnapshot().value).toBe('idle'))
+    expect(actor.getSnapshot().context.thread).toEqual([])
+    expect(actor.getSnapshot().context.suggestion).toBeNull()
   })
 })

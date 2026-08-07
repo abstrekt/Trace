@@ -1,6 +1,7 @@
 import { useMachine } from '@xstate/vue'
 import { $fetch } from 'ofetch'
 import { createCorrectionMachine } from '~/machines/correction'
+import type { ChallengeMessage, SuggestedCorrection } from '~~/shared/utils/challenge'
 
 /**
  * A near-instant correction reads as suspicious rather than as an agent
@@ -46,6 +47,7 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
       recommendation,
       disputedCriterion,
       evidenceRefs,
+      challengeTranscript,
     }) =>
       withMinDelay(
         $fetch(`/api/sessions/${id}/events/${eventId}/correct`, {
@@ -55,19 +57,37 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
             recommendation,
             disputedCriterion: disputedCriterion || undefined,
             evidenceRefs: evidenceRefs.length ? evidenceRefs : undefined,
+            challengeTranscript: challengeTranscript.length
+              ? challengeTranscript
+              : undefined,
           },
         }),
         MIN_SUBMIT_DELAY_MS,
+      ),
+    // No minimum delay here, unlike `submit`. A correction is the agent
+    // re-running work and should feel like it; a reply in a conversation is
+    // someone answering you, and padding that just reads as lag.
+    ask: ({ sessionId: id, eventId, messages }) =>
+      $fetch<{ reply: string; suggestedCorrection: SuggestedCorrection | null }>(
+        `/api/sessions/${id}/events/${eventId}/challenge`,
+        { method: 'POST', body: { messages } },
       ),
     refresh: onApplied,
   })
 
   const { snapshot, send } = useMachine(machine, { input: { sessionId } })
 
-  const state = computed(() => snapshot.value.value as string)
+  /** Top-level state name. `discussing` is nested, so the raw value is an
+   *  object there — flattened so every existing string comparison still holds. */
+  const state = computed(() => {
+    const value = snapshot.value.value
+    return typeof value === 'string' ? value : Object.keys(value)[0]!
+  })
   const context = computed(() => snapshot.value.context)
 
   const isEditing = computed(() => state.value === 'editing')
+  const isDiscussing = computed(() => state.value === 'discussing')
+  const isAsking = computed(() => snapshot.value.matches({ discussing: 'asking' }))
   const isSubmitting = computed(() =>
     ['submitting', 'applied', 'refreshing'].includes(state.value),
   )
@@ -79,14 +99,27 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
   /** Conflicts can't be resolved by resubmitting the same event. */
   const canRetry = computed(() => ['rejected', 'failed'].includes(state.value))
 
+  const thread = computed<ChallengeMessage[]>(() => context.value.thread)
+  const suggestion = computed(() => context.value.suggestion)
+  const threadError = computed(() => context.value.threadError)
+
   return {
     state,
     context,
     isEditing,
+    isDiscussing,
+    isAsking,
     isSubmitting,
     failure,
     canRetry,
+    thread,
+    suggestion,
+    threadError,
     edit: (eventId: string) => send({ type: 'EDIT', eventId }),
+    discuss: (eventId: string) => send({ type: 'DISCUSS', eventId }),
+    message: (content: string) => send({ type: 'MESSAGE', content }),
+    acceptProposal: () => send({ type: 'ACCEPT_PROPOSAL' }),
+    skipToForm: () => send({ type: 'SKIP_TO_FORM' }),
     // Positional and partial: each call site passes the fields it owns, and
     // the machine merges the rest from context — the criterion select, the
     // textarea and the citation chips all fire CHANGE without clobbering

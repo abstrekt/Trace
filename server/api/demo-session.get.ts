@@ -1,6 +1,7 @@
 import { desc, sql } from 'drizzle-orm'
 import { useDb } from '../db'
 import { sessions } from '../db/schema'
+import { isChallengeConfigured } from '../utils/challengeModel'
 import { seedCurrentRun } from '../utils/seed'
 
 /**
@@ -24,6 +25,12 @@ const SEED_LOCK_KEY = 8317
 export default defineEventHandler(async () => {
   const db = useDb()
 
+  // Rides along on the call the page already makes rather than costing a
+  // second request. It's a property of the deployment, not the session, but
+  // this is the "what am I working with" endpoint and the alternative is an
+  // extra round trip to learn whether one button should be enabled.
+  const challengeEnabled = isChallengeConfigured()
+
   // Unlocked fast path. Once seeded — which is every request after the first
   // — this is a plain read, so the steady state costs nothing.
   const [latest] = await db
@@ -35,7 +42,7 @@ export default defineEventHandler(async () => {
   // No status here — it's derived from events, and the index only needs a
   // session to link into.
   if (latest) {
-    return { id: latest.id, seeded: false }
+    return { id: latest.id, seeded: false, challengeEnabled }
   }
 
   // Empty database: re-check under an advisory lock. Without it, two cold
@@ -58,12 +65,12 @@ export default defineEventHandler(async () => {
       .limit(1)
 
     if (existing) {
-      return { id: existing.id, seeded: false }
+      return { id: existing.id, seeded: false, challengeEnabled }
     }
 
     // Seeded inside this transaction rather than through `seedSession`, so
     // the advisory lock above still covers the write.
     const current = await seedCurrentRun(tx)
-    return { id: current.id, seeded: true }
+    return { id: current.id, seeded: true, challengeEnabled }
   })
 })

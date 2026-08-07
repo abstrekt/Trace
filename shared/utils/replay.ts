@@ -4,6 +4,7 @@ import type {
   PlanStep,
   TraceEvent,
 } from '../types/events'
+import type { ChallengeMessage } from './challenge'
 import { activePath } from './events'
 
 /**
@@ -42,6 +43,16 @@ export interface CorrectionInput {
    * so an operator's citation is as clickable as the agent's.
    */
   evidenceRefs?: string[]
+  /**
+   * The challenge conversation that produced this correction, if there was one.
+   *
+   * Stored on the corrected decide rather than as its own events: it is
+   * provenance for one decision, not a phase of execution, and giving it
+   * event rows would put chat turns in the graph and the phase sequence. It
+   * answers "how did the operator arrive at this?" — which a reviewer of a
+   * compliance record will ask, and which reasoning prose alone can't show.
+   */
+  challengeTranscript?: ChallengeMessage[]
 }
 
 export interface PlanOptions {
@@ -99,6 +110,9 @@ export function planCorrection(
           // "cited no documents" and "this field didn't exist" should not read
           // differently on an audit record.
           evidenceRefs: correction.evidenceRefs?.length ? correction.evidenceRefs : undefined,
+          challengeTranscript: correction.challengeTranscript?.length
+            ? correction.challengeTranscript
+            : undefined,
           correctedFrom: target.id,
         },
         actor: 'human',
