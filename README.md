@@ -24,6 +24,8 @@ flowchart LR
 
 **Argue with the decision, then correct it.** At the review gate the operator can challenge the agent in plain language. It defends its call from the evidence it actually had, concedes when the argument holds, and proposes a correction — which the operator edits and submits through the same structured form as before. The conversation isn't the audit record; it's stored *on* the corrected decision as provenance, so a reviewer can see how the operator got there, not just what they concluded.
 
+**A correction doesn't stop at one vendor.** Once it lands, Trace asks whether the defect the operator named applies anywhere else in the run and says so on the corrected decision — including when the answer is "nowhere". Correcting Solstice, where the agent read a missing DPA as a failed check, surfaces Orillion Cloud: same absent record, decided at 96% confidence, and its access was already revoked. Nothing is applied automatically; each match is a vendor to open and judge. Bulk-applying one person's call across a dataset is the unsupervised action this product exists to argue against.
+
 **Fixture-driven everywhere it matters.** The graph structure, the seed, the lineage planner and replay are scripted via fixtures — no model is involved in any of them. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. The one live model call is the challenge thread, and it degrades to a disabled surface without an API key: the form-based correction path never depends on it. Full reasoning: [`decisions.md`](./decisions.md).
 
 ## Status
@@ -79,7 +81,7 @@ Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
 pnpm test   # Vitest — unit tests
 ```
 
-Seven files, scoped on purpose: `replay`, `graph`, `correction-machine`, `session-status`, `fixtures`, `audit`, `challenge`. Each maps to a claim the product actually makes — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence, audit-trail shape, and the grounding rule that a model can't put a citation on the record that the agent never saw.
+Eight files, scoped on purpose: `replay`, `graph`, `correction-machine`, `session-status`, `fixtures`, `audit`, `challenge`, `generalize`. Each maps to a claim the product actually makes — checkpoint replay, graph legibility, HITL correction, agent state, fixture coherence, audit-trail shape, the grounding rule that a model can't put a citation on the record that the agent never saw, and that a correction generalises only to the vendors it genuinely covers.
 
 There is no browser suite, and no test calls a live model. Browser behaviour is checked by hand against `pnpm dev`.
 

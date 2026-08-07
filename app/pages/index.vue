@@ -204,6 +204,13 @@ function selectVendor(vendorId: string) {
   syncUrl()
 }
 
+/** A generalisation match → that vendor's lane, framed and selected. The
+ *  operator decides what to do with it; nothing is applied on their behalf. */
+function openVendorLane(vendorId: string) {
+  selectVendor(vendorId)
+  focusVendorLane(vendorId)
+}
+
 function clearSelection() {
   selectedVendorId.value = null
   selectedEvent.value = null
@@ -729,6 +736,7 @@ watch(
             :events="events"
             :challenge-enabled="demo?.challengeEnabled ?? false"
             @select="selectStep"
+            @select-vendor="openVendorLane"
           />
         </DebuggerPanelShell>
       </aside>

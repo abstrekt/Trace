@@ -2,6 +2,7 @@
 import type { CriterionResult, TraceEvent } from '~~/shared/types/events'
 import type { ChallengeMessage } from '~~/shared/utils/challenge'
 import type { PerceivedRecord } from '~~/shared/utils/events'
+import { generalizeCorrection } from '~~/shared/utils/generalize'
 
 const props = defineProps<{
   event: TraceEvent | null
@@ -17,7 +18,10 @@ const props = defineProps<{
   challengeEnabled?: boolean
 }>()
 
-const emit = defineEmits<{ select: [event: TraceEvent] }>()
+const emit = defineEmits<{
+  select: [event: TraceEvent]
+  selectVendor: [vendorId: string]
+}>()
 
 const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
 
@@ -91,6 +95,23 @@ const citations = computed(() => {
  * someone may read a quarter later, that's the difference between a decision
  * and a defensible one.
  */
+/**
+ * Where else in this run the operator's correction applies.
+ *
+ * Shown on the corrected decision rather than as a toast when it lands: it is
+ * a property of the correction, not a one-time notification, and a reviewer
+ * opening this step a week later should see the same thing the operator did.
+ */
+const generalization = computed(() => {
+  if (!props.event || props.event.actor !== 'human' || !props.events) return null
+  const disputed = output.value.disputedCriterion
+  return generalizeCorrection(
+    props.events,
+    props.event.vendorId,
+    typeof disputed === 'string' ? disputed : undefined,
+  )
+})
+
 const challengeTranscript = computed(() => {
   const transcript = output.value.challengeTranscript
   if (!Array.isArray(transcript)) return []
@@ -462,6 +483,57 @@ const { slideUp } = useMotionPresets()
             class="mt-2 rounded-panel border border-default bg-muted p-3 text-xs font-mono whitespace-pre-wrap overflow-x-auto"
           >{{ rawEventData }}</pre>
         </details>
+
+        <!--
+          What the operator just taught the agent, applied to the rest of the
+          run. Never acts on it: each match is a vendor to open and decide
+          about, one at a time. Bulk-applying one human's judgement across a
+          dataset is the unsupervised action this product argues against.
+        -->
+        <div
+          v-if="generalization"
+          v-motion
+          :initial="slideUp.initial"
+          :enter="slideUp.enter"
+          class="rounded-panel border border-default bg-muted p-4 space-y-2"
+        >
+          <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+            This correction generalises
+          </p>
+          <p class="max-w-[70ch]">{{ generalization.rule }}</p>
+
+          <template v-if="generalization.matches.length">
+            <p class="max-w-[70ch] text-muted">{{ generalization.implication }}</p>
+            <ul class="space-y-1.5 pt-0.5">
+              <li v-for="match in generalization.matches" :key="match.vendorId">
+                <button
+                  type="button"
+                  class="w-full rounded-[--ui-radius] border border-default px-2 py-1.5 text-left transition-colors duration-200 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  @click="emit('selectVendor', match.vendorId)"
+                >
+                  <span class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-medium">{{ match.vendorName }}</span>
+                    <!-- The distinction that matters: one of these already
+                         changed the world, the other is still waiting. -->
+                    <UiStatusBadge
+                      v-if="match.executed"
+                      status="done"
+                      label="Already executed"
+                    />
+                    <UiStatusBadge v-else status="blocked" label="Still at the gate" />
+                  </span>
+                  <span class="mt-0.5 block text-xs text-muted">{{ match.note }}</span>
+                </button>
+              </li>
+            </ul>
+          </template>
+
+          <!-- A checked-and-empty result, said out loud. Hiding the panel here
+               would leave the operator assuming nobody looked. -->
+          <p v-else class="max-w-[70ch] text-muted">
+            No other vendor in this run matches. This one was the only case.
+          </p>
+        </div>
 
         <!--
           How the operator got here, not just what they concluded. Collapsed by
