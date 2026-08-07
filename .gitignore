@@ -25,3 +25,6 @@ dist/
 
 # agent worktrees (scratch)
 .claude/worktrees/
+
+# vercel build output
+.vercel/
