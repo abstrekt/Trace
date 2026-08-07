@@ -30,6 +30,15 @@ export function useExecutionGraph(events: Ref<TraceEvent[]>) {
     () => events.value.filter((e) => e.supersededBy !== null).length,
   )
 
+  // A run with no history has nothing to hide, so its toggle is hidden too —
+  // and a toggle nobody can see must not be able to hold "off". Reseeding
+  // during a session is the way that happens: the count drops to zero, the
+  // control goes away, and the next correction's branch would be missing with
+  // no visible reason why.
+  watch(supersededCount, (count) => {
+    if (count === 0) showHistory.value = true
+  })
+
   return {
     nodes,
     pendingNodes,

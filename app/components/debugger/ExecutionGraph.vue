@@ -4,7 +4,13 @@ import { VueFlow, useVueFlow } from '@vue-flow/core'
 import type { EventPhase } from '~~/shared/types/events'
 import type { TraceEvent } from '~~/shared/types/events'
 import type { GraphEdge, GraphNode, Lane, PendingNode } from '~~/shared/utils/graph'
-import { COLUMN_WIDTH, columnFor, GENERATION_OFFSET, LANE_PADDING } from '~~/shared/utils/graph'
+import {
+  COLUMN_WIDTH,
+  columnFor,
+  edgeSpan,
+  GENERATION_OFFSET,
+  LANE_PADDING,
+} from '~~/shared/utils/graph'
 import { activePath } from '~~/shared/utils/events'
 import { vendorById } from '~~/fixtures/vendors'
 
@@ -112,20 +118,48 @@ const selectedVendorId = computed(() => {
   return node?.data.event.vendorId ?? null
 })
 
+/** Node lookup, built once per node change rather than per consumer. */
+const nodeById = computed(() => new Map(props.nodes.map((n) => [n.id, n])))
+
 interface LaneTrailMeta {
-  trailIndex: number
-  trailCount: number
+  /** Where this edge's slice of the sweep begins, as a fraction of it. */
+  trailStart: number
+  /** How much of the sweep this edge takes — its share of the chain's length. */
+  trailSpan: number
   variant: 'flow' | 'pending'
 }
 
+/** How long an edge is on the canvas, from the two nodes it joins. */
+function spanOf(edge: GraphEdge): number {
+  const source = nodeById.value.get(edge.source)
+  const target = nodeById.value.get(edge.target)
+  if (!source || !target) return 0
+  return edgeSpan(
+    source.data.event.phase,
+    target.data.event.phase,
+    Math.abs(target.data.cycle - source.data.cycle),
+  )
+}
+
 /**
- * Stagger positions for the lane-trail animation along the selected vendor's
- * chain — index within the chain, and how long the chain is.
+ * Each edge's slice of one sweep along **the flow that stands**.
  *
- * Walks the live path in execution order (via `activePath`), then pending
- * placeholders in phase-column order. Canvas `(y, x)` sort was rejected
- * because multi-cycle diagonals and row offsets can reorder edges relative to
- * the actual Perceive → Observe sequence.
+ * Walked backwards from the vendor's newest step through incoming `flow` edges,
+ * then reversed, then extended forwards through any pending placeholders. On a
+ * clean vendor that is the whole chain. On a corrected one it is only the branch
+ * that survived: the marker runs `perceive → decide (Operator) → act → observe`
+ * and leaves the superseded pass alone.
+ *
+ * Walking the live path pairwise instead — what this did — swept every edge in
+ * the lane, so a corrected vendor's marker traced the run it had *replaced* as
+ * well as the one that replaced it, and the animation stopped meaning "this is
+ * where the work currently is". Walking back from the tail can only ever
+ * produce one route, and it is the current one by construction.
+ *
+ * Sliced **by length, not by count**. An equal share each meant the comet took
+ * as long to cross a 40px hop as a 260px one — six times the speed on the long
+ * edge — so length shares make the marker travel at one speed and the sweep
+ * still take `LANE_TRAIL_DURATION`.
  */
 const laneTrailMeta = computed(() => {
   const map = new Map<string, LaneTrailMeta>()
@@ -133,37 +167,48 @@ const laneTrailMeta = computed(() => {
   if (!vendorId || !props.events?.length) return map
 
   const live = activePath(props.events, vendorId)
-  const chainEdges: GraphEdge[] = []
+  const chain: { edge: GraphEdge; span: number }[] = []
 
-  for (let i = 1; i < live.length; i++) {
-    const edgeId = `flow-${live[i - 1]!.id}-${live[i]!.id}`
-    const edge = props.edges.find((e) => e.id === edgeId)
-    if (edge) chainEdges.push(edge)
+  const seen = new Set<string>()
+  let current = live[live.length - 1]?.id
+  while (current && !seen.has(current)) {
+    seen.add(current)
+    const incoming = props.edges.find((e) => e.kind === 'flow' && e.target === current)
+    if (!incoming) break
+    chain.unshift({ edge: incoming, span: spanOf(incoming) })
+    current = incoming.source
   }
 
   const vendorPending = props.pendingNodes
     .filter((n) => n.data.vendorId === vendorId)
     .sort((a, b) => columnFor(a.data.phase) - columnFor(b.data.phase))
 
-  let previousId = live[live.length - 1]?.id
-  if (previousId) {
+  let previous = live[live.length - 1]
+  if (previous) {
+    let previousPhase = previous.phase
+    let previousId: string = previous.id
     for (const pending of vendorPending) {
-      const edgeId = `pending-${previousId}-${pending.id}`
-      const edge = props.edges.find((e) => e.id === edgeId)
+      const edge = props.edges.find((e) => e.id === `pending-${previousId}-${pending.id}`)
       if (edge) {
-        chainEdges.push(edge)
+        chain.push({ edge, span: edgeSpan(previousPhase, pending.data.phase) })
+        previousPhase = pending.data.phase
         previousId = pending.id
       }
     }
   }
 
-  chainEdges.forEach((e, i) => {
-    map.set(e.id, {
-      trailIndex: i,
-      trailCount: chainEdges.length,
-      variant: e.kind === 'pending' ? 'pending' : 'flow',
+  const total = chain.reduce((sum, link) => sum + link.span, 0)
+  if (total === 0) return map
+
+  let travelled = 0
+  for (const { edge, span } of chain) {
+    map.set(edge.id, {
+      trailStart: travelled / total,
+      trailSpan: span / total,
+      variant: edge.kind === 'pending' ? 'pending' : 'flow',
     })
-  })
+    travelled += span
+  }
   return map
 })
 
@@ -174,11 +219,9 @@ const laneTrailMeta = computed(() => {
  * rebuild all sixty edge objects with fresh identities and re-diff the whole
  * canvas. Selection is layered on separately in `flowEdges` below.
  */
-const baseFlowEdges = computed(() => {
-  const nodeById = new Map(props.nodes.map((n) => [n.id, n]))
-
-  return props.edges.map((e) => {
-    const target = nodeById.get(e.target)
+const baseFlowEdges = computed(() =>
+  props.edges.map((e) => {
+    const target = nodeById.value.get(e.target)
     const targetRunning = target?.data.event.status === 'running'
     const animated = e.kind === 'flow' && targetRunning
 
@@ -211,8 +254,8 @@ const baseFlowEdges = computed(() => {
               ? { strokeDasharray: '6 3', animationDuration: '2.5s' }
               : { stroke: 'var(--ui-border-accented)' },
     }
-  })
-})
+  }),
+)
 
 /**
  * The selected lane's edges swapped for their animated variant.

@@ -62,26 +62,25 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone();
       />
       <div class="min-w-0 space-y-1">
         <h2 class="text-lg font-semibold leading-tight">{{ vendor.name }}</h2>
-        <UiStatusBadge
-          :label="nodeTone(vendor.status).label"
-          :status="vendor.status"
-        />
+        <div class="flex flex-wrap items-center gap-1">
+          <UiStatusBadge
+            :label="nodeTone(vendor.status).label"
+            :status="vendor.status"
+          />
+          <UiStatusBadge
+            variant="pill"
+            :label="tierLabel(vendor.tier)"
+            tone="paper-status-chip paper-meta-tier"
+          />
+          <UiStatusBadge
+            v-for="scope in vendor.accessScope"
+            :key="scope"
+            variant="pill"
+            :label="scopeLabel(scope)"
+            tone="paper-status-chip paper-meta-scope"
+          />
+        </div>
       </div>
-    </div>
-
-    <div class="flex flex-wrap gap-1">
-      <UBadge color="neutral" variant="subtle" size="sm">{{
-        tierLabel(vendor.tier)
-      }}</UBadge>
-      <UBadge
-        v-for="scope in vendor.accessScope"
-        :key="scope"
-        color="neutral"
-        variant="subtle"
-        size="sm"
-      >
-        {{ scopeLabel(scope) }}
-      </UBadge>
     </div>
 
     <div class="rounded-panel border border-default bg-muted p-3 space-y-2">

@@ -27,6 +27,17 @@ export const COLUMN_WIDTH = 220
 export const CARD_HEIGHT = 64
 export const GATED_CARD_HEIGHT = 96
 
+/**
+ * Card width, pinned the same way the heights above are — `w-45` in both
+ * `PhaseNode` and `PendingPhaseNode`.
+ *
+ * Here so the gap between two cards is derivable without measuring the DOM. A
+ * flow edge runs from one card's right edge to the next card's left, and both
+ * sit on the same row axis, so its length is exactly the columns it spans less
+ * one card. That is what lets the trail hold a constant speed.
+ */
+export const CARD_WIDTH = 180
+
 /** Clear space between a lane's cards and the rules either side of them. */
 export const LANE_PADDING = 24
 
@@ -68,6 +79,24 @@ export const CYCLE_OFFSET = CARD_HEIGHT + 28
  */
 export function columnFor(phase: EventPhase): number {
   return PHASE_SEQUENCE.indexOf(phase)
+}
+
+/**
+ * How long the edge between two phases is, in canvas pixels.
+ *
+ * Cards centre on their row's axis whatever their height, so an edge within a
+ * row is horizontal and its bezier's length is its chord — the columns it
+ * crosses, less the card it starts inside. A `perceive → act` edge spanning the
+ * column a superseded decision left empty is 260px; the ordinary one-column hop
+ * is 40px. Giving both the same slice of the sweep is what made the trail cross
+ * the long one six times faster.
+ *
+ * `rows` is for the one edge that leaves its row: the fork from a shared
+ * perceive down to the decision that replaced the one it fed.
+ */
+export function edgeSpan(from: EventPhase, to: EventPhase, rows = 0): number {
+  const across = (columnFor(to) - columnFor(from)) * COLUMN_WIDTH - CARD_WIDTH
+  return Math.max(1, Math.hypot(across, rows * CYCLE_OFFSET))
 }
 
 /**
@@ -259,24 +288,92 @@ export function laneOffsets(
   })
 }
 
-/** Longest `forkedFrom` ancestry behind any node on the live path. */
-function countGenerations(events: TraceEvent[], live: TraceEvent[]): number {
+/**
+ * Which pass an event off the live path belonged to.
+ *
+ * `cycleIndex` counts observes ahead of an event *in* the live path, which a
+ * superseded one isn't, so it needs asking by sequence instead.
+ */
+function cycleForSequence(live: TraceEvent[], sequence: number): number {
+  return live.filter((e) => e.phase === 'observe' && e.sequence < sequence).length
+}
+
+function slotKey(cycle: number, column: number): string {
+  return `${cycle}:${column}`
+}
+
+export interface SupersededPlacement {
+  event: TraceEvent
+  /** How many corrections back this is. 1 is the step directly replaced. */
+  depth: number
+  /** Which pass of the loop it ran in. */
+  cycle: number
+  /** Column, i.e. which phase. */
+  column: number
+  /**
+   * 0 when it sits in its own row, in the column it always occupied. 1+ when
+   * a live step holds that column and this has to stack above it.
+   */
+  stack: number
+}
+
+/**
+ * Where each superseded step is drawn.
+ *
+ * Stacking every generation above the live row was right while a correction
+ * replaced its target *in place* — the two compete for one slot, so history
+ * goes above. It is wrong when the correction opens a second pass: the row it
+ * came from is then missing its decision, the live path runs `perceive → act`
+ * straight past the empty column, and the lane reads as though the perception
+ * caused the action on its own.
+ *
+ * So a superseded step takes its own column back whenever nothing live is
+ * standing in it, and only stacks when something is.
+ */
+export function supersededPlacements(
+  events: TraceEvent[],
+  live: TraceEvent[],
+): SupersededPlacement[] {
   const byId = new Map(events.map((e) => [e.id, e]))
-  let deepest = 0
+  const taken = new Set(
+    live.map((e) => slotKey(cycleIndex(live, e), columnFor(e.phase))),
+  )
+  const placements: SupersededPlacement[] = []
 
   for (const anchor of live) {
     let current = anchor
     let depth = 0
+    let stack = 0
+
     while (current.forkedFrom) {
       const previous = byId.get(current.forkedFrom)
       if (!previous) break
+
       depth += 1
+      const cycle = cycleForSequence(live, previous.sequence)
+      const column = columnFor(previous.phase)
+      const key = slotKey(cycle, column)
+
+      if (taken.has(key)) {
+        stack += 1
+      } else {
+        taken.add(key)
+      }
+
+      placements.push({ event: previous, depth, cycle, column, stack })
       current = previous
     }
-    deepest = Math.max(deepest, depth)
   }
 
-  return deepest
+  return placements
+}
+
+/** How many generations have to stack above the live row. */
+function countGenerations(events: TraceEvent[], live: TraceEvent[]): number {
+  return supersededPlacements(events, live).reduce(
+    (deepest, placement) => Math.max(deepest, placement.stack),
+    0,
+  )
 }
 
 /** Column order of the Perceive → Decide → Act → Observe cycle. */
@@ -308,6 +405,26 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
       })
     }
 
+    // Computed whether or not history is drawn. Placement is layout maths about
+    // where a card *would* sit; whether it is rendered is a separate question,
+    // and only the second one is the toggle's business. Reading these under the
+    // toggle meant turning history off changed what the *live* path claimed —
+    // the fork vanished with it, and `perceive → act` came back.
+    const placements = supersededPlacements(events, live)
+
+    /** What fed a superseded step, for the fork to inherit when the edge into
+     *  that step wasn't drawn because history is hidden. */
+    const feeds = new Map<string, string>()
+
+    // Superseded steps standing in their own row, by the slot they hold. These
+    // are the ones the live path has to be routed *through* rather than past.
+    const inRow = new Map<string, SupersededPlacement>()
+    for (const placement of placements) {
+      if (placement.stack === 0) {
+        inRow.set(slotKey(placement.cycle, placement.column), placement)
+      }
+    }
+
     // Execution order along the live path — *within* a pass of the loop.
     //
     // Not across one. Columns only ever advance while a pass runs, so a target
@@ -318,17 +435,86 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     // decision's antecedents are the decision it supersedes and the human who
     // wrote it, which the `supersedes` edge and the card's own `Operator` mark
     // already carry. Drawing it anyway asserted a loop that closed by itself.
+    //
+    // Where a superseded step is standing in the column between two live ones,
+    // the edge goes *through* it. `perceive → act` is what the live path says,
+    // and it is true, but on its own it reads as though the perception caused
+    // the revocation — the decision that did is right there in the row, and
+    // routing through it restores the account of that pass.
     for (let i = 1; i < live.length; i++) {
       const from = live[i - 1]!
       const to = live[i]!
-      if (columnFor(to.phase) <= columnFor(from.phase)) continue
+      const fromColumn = columnFor(from.phase)
+      const toColumn = columnFor(to.phase)
+      if (toColumn <= fromColumn) continue
 
-      edges.push({
-        id: `flow-${from.id}-${to.id}`,
-        source: from.id,
-        target: to.id,
-        kind: 'flow',
-      })
+      const cycle = cycleIndex(live, from)
+      const between = [...inRow.values()].find(
+        (p) => p.cycle === cycle && p.column > fromColumn && p.column < toColumn,
+      )
+
+      // Recorded before anything is drawn, because the fork below needs it in
+      // exactly the case where nothing is: what fed the superseded step still
+      // feeds its replacement.
+      if (between) feeds.set(between.event.id, from.id)
+
+      // With history hidden there is nothing to route through and nothing true
+      // to draw instead: the step that caused `to` is off-screen, so `from → to`
+      // would re-assert the reading this rule exists to remove. The pair is left
+      // unjoined, and the `Reverses` edge is what explains the act.
+      if (between && !showHistory) continue
+
+      for (const [source, target] of between
+        ? ([
+            [from.id, between.event.id],
+            [between.event.id, to.id],
+          ] as const)
+        : ([[from.id, to.id]] as const)) {
+        edges.push({ id: `flow-${source}-${target}`, source, target, kind: 'flow' })
+      }
+    }
+
+    // The fork.
+    //
+    // A corrected step inherits the incoming edge of the step it replaced,
+    // because correcting a decision whose act already ran *is* a new run of the
+    // loop from that checkpoint, taking the same perceived record as its input.
+    // `docs/03-architecture.md` states it directly — upstream events are shared
+    // across branches, never copied, so Perceive feeds both decisions because it
+    // genuinely happened once — and the operator's own citations resolve against
+    // that one perceive. Without this the corrected decision has nothing leading
+    // into it but the `Corrected` chip, and the live perceive appears to run into
+    // a superseded card.
+    //
+    // Self-limiting on purpose. A correction parked at the gate replaces its
+    // target *in place*: the superseded step stacks above the row with no
+    // incoming edge to inherit, and its replacement is already in the live chain
+    // with that edge drawn. The rule fires on nothing there.
+    //
+    // Oldest first, because a vendor corrected twice in `compensate` mode leaves
+    // a chain — d₂ replaced by d₅ replaced by d₈ — and each fork edge is what
+    // the next one inherits. Newest-first stops the cascade after one hop.
+    const drawn = new Set(edges.map((e) => e.id))
+    const oldestFirst = [...inRow.values()].sort((a, b) => b.depth - a.depth)
+
+    for (const placement of oldestFirst) {
+      const replacement = placement.event.supersededBy
+      if (!replacement) continue
+
+      // `feeds` covers the hidden case, where the edge into the superseded step
+      // was never drawn to be read back off.
+      const sources = edges
+        .filter((e) => e.kind === 'flow' && e.target === placement.event.id)
+        .map((e) => e.source)
+      const fed = feeds.get(placement.event.id)
+      if (!sources.length && fed) sources.push(fed)
+
+      for (const source of sources) {
+        const id = `flow-${source}-${replacement}`
+        if (drawn.has(id)) continue
+        drawn.add(id)
+        edges.push({ id, source, target: replacement, kind: 'flow' })
+      }
     }
 
     // A reversal, drawn back to the act it reverses.
@@ -381,37 +567,29 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
 
     if (!showHistory) return
 
-    // Walk each live node's ancestry back through `forkedFrom`, stacking each
-    // superseded generation above the row it replaced.
-    const byId = new Map(events.map((e) => [e.id, e]))
+    // Each superseded step, in its own row where that column is free and
+    // stacked above the live row where it isn't — see `supersededPlacements`.
+    for (const { event, depth, cycle, column, stack } of placements) {
+      nodes.push({
+        id: event.id,
+        type: 'phase',
+        position: {
+          x: column * COLUMN_WIDTH,
+          y:
+            stack === 0
+              ? y + cycle * CYCLE_OFFSET + cardCentreOffset(CARD_HEIGHT)
+              : y - stack * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
+        },
+        data: { event, superseded: true, generation: depth, cycle },
+      })
 
-    for (const anchor of live) {
-      let current = anchor
-      let generation = 0
-
-      while (current.forkedFrom) {
-        const previous = byId.get(current.forkedFrom)
-        if (!previous) break
-
-        generation += 1
-        nodes.push({
-          id: previous.id,
-          type: 'phase',
-          position: {
-            x: columnFor(previous.phase) * COLUMN_WIDTH,
-            y: y - generation * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
-          },
-          data: { event: previous, superseded: true, generation, cycle: 0 },
-        })
-
+      if (event.supersededBy) {
         edges.push({
-          id: `supersedes-${previous.id}-${current.id}`,
-          source: previous.id,
-          target: current.id,
+          id: `supersedes-${event.id}-${event.supersededBy}`,
+          source: event.id,
+          target: event.supersededBy,
           kind: 'supersedes',
         })
-
-        current = previous
       }
     }
   })

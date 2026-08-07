@@ -17,8 +17,14 @@ const DEFAULT_GEO_LENGTH = 40
 const edgePath = computed(() => getBezierPath(props))
 
 const variant = computed(() => (props.data?.variant as 'flow' | 'pending') ?? 'flow')
-const trailIndex = computed(() => (props.data?.trailIndex as number) ?? 0)
-const trailCount = computed(() => Math.max(1, (props.data?.trailCount as number) ?? 1))
+
+/** Where this edge's slice of the sweep starts, as a fraction of the sweep. */
+const trailStart = computed(() => (props.data?.trailStart as number) ?? 0)
+
+/** How much of the sweep it takes — its share of the chain's total length. */
+const trailSpan = computed(() =>
+  Math.min(1, Math.max(0.01, (props.data?.trailSpan as number) ?? 1)),
+)
 
 const measurePath = ref<SVGPathElement | null>(null)
 const geoLength = ref(DEFAULT_GEO_LENGTH)
@@ -80,21 +86,44 @@ const trailColour = computed(() =>
  * fully drawn underneath, and the alpha is fixed per layer rather than
  * animated. Overlapping translucent strokes also composite instead of
  * occluding, which is what turns eight steps into a ramp.
+ *
+ * **Timing.** Every edge runs the *whole* sweep as its period and is lit for
+ * only its own slice of it. The dash pattern is `1 / trailSpan` path-lengths
+ * long, so the comet spends exactly that slice crossing this edge and the rest
+ * of the cycle past its end, and the offset travels the whole pattern in
+ * `LANE_TRAIL_DURATION`. Because the slice is the edge's share of the chain's
+ * *length*, the marker moves at one speed from Perceive to Observe.
+ *
+ * It used to run `segment` as the period with a positive delay of
+ * `trailIndex * segment`. Both halves misfired: identical periods offset by
+ * whole multiples of themselves are *in phase*, so after the first sweep every
+ * edge in the lane pulsed at once rather than one comet travelling down the
+ * chain — and a positive delay leaves each edge showing its from-state until it
+ * starts, which parked a stationary comet at the head of every edge for up to a
+ * full sweep. Negative delays put the chain mid-animation from the first frame.
  */
 function layerStyle(index: number) {
   const t = index / (TRAIL_LAYERS - 1)
   const dash = dashFraction.value
-  const segment = LANE_TRAIL_DURATION / trailCount.value
+  const span = trailSpan.value
+  /** Seconds this edge is lit — and, since the comet crosses it exactly once,
+   *  the time it takes to travel one path length. */
+  const crossing = LANE_TRAIL_DURATION * span
 
-  const lag = index * dash * TRAIL_OVERLAP * segment
+  // Behind the head by a fraction of a dash. `dash * crossing` is the time to
+  // travel the comet's own 24px, so with a constant speed this lag is the same
+  // number of pixels on every edge, however long it is.
+  const lag = index * dash * TRAIL_OVERLAP * crossing
   const strength = (1 - t) ** TRAIL_FALLOFF
+  const pattern = 1 / span
 
   return {
     stroke: `color-mix(in srgb, ${trailColour.value} ${(strength * 100).toFixed(1)}%, transparent)`,
     strokeWidth: 2 - 1.1 * t,
-    strokeDasharray: `${dash} ${1 - dash}`,
-    animationDuration: `${segment}s`,
-    animationDelay: `${trailIndex.value * segment + lag}s`,
+    strokeDasharray: `${dash} ${Math.max(dash, pattern - dash)}`,
+    animationDuration: `${LANE_TRAIL_DURATION}s`,
+    animationDelay: `${-(1 - trailStart.value) * LANE_TRAIL_DURATION + lag}s`,
+    '--lane-trail-span': `${-pattern}`,
   }
 }
 

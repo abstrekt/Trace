@@ -3,10 +3,10 @@
 ## In scope (MVP)
 
 1. Three-panel layout on a single route: agent framing, a centre column switching between worklist and execution graph, and a right panel that carries vendor decision + chronological activity log in table view or step detail in graph view
-2. Vendor compliance audit demo: 15 vendors, agent incorrectly recommends revoking a compliant vendor's access (Meridian Data Services)
+2. Vendor compliance audit demo: 15 vendors. Four stop at the review gate, each wrong in a structurally different way — mitigating evidence ignored (Meridian), criteria misapplied off a bad tier field (Ferrous), every criterion met and the decision still wrong (Ledgerline), absent evidence read as failed evidence (Solstice). At least one that did *not* stop is wrong too, and its act already executed — which is what the compensating-action path exists for
 3. Vue Flow graph rendering the Perceive → Decide → Act → Observe phases per vendor as a live, inspectable structure
 4. Node-level detail: opening a Decide node shows the evidence and reasoning behind it
-5. Correction: edit the reasoning at a Decide node and trigger **replay from here**
+5. Correction: change the outcome and reasoning at a Decide node and trigger **replay from here**
 6. Postgres-backed event log; replay forks a new branch of events, original branch stays visible as superseded — not overwritten
 7. Fixture orchestrator: graph structure and the four gated cases are scripted, not driven by a live model
 8. Pre-seeded demo session, already at the blocked state, so a reviewer lands on something real instead of an empty screen
@@ -35,11 +35,11 @@
 - FR4: The graph reflects a correction or replay immediately — no manual refresh
 
 ### Correction & replay
-- FR5: A Decide node can be opened and its reasoning edited by the operator
+- FR5: A Decide node can be opened and its outcome, disputed criterion, evidence and reasoning edited by the operator. The outcome control opens on what the decision already says, so leaving it alone means "same call, corrected reasoning" rather than a default nobody chose
 - FR6: Submitting a correction creates a new event branch starting at that node; downstream events (Act, Observe) re-run from the corrected state **when they had not already run**
 - FR6a: Correcting a decision whose Act *did* run supersedes the decision only. The executed Act and its Observe stay live, and a compensating Act is appended carrying `compensates` back to the one it reverses
 - FR6b: The Observe recording a reversal states the interval, states what the reversal does not undo, and states any notice as owed rather than sent
-- FR7: The pre-correction branch remains visible, explicitly marked superseded — never deleted or hidden
+- FR7: The pre-correction branch remains visible, explicitly marked superseded — never deleted, and never hidden by the system. The operator can collapse it from the canvas; nothing else can, and nothing removes it from the record
 - FR8: Replay is scoped to the corrected vendor's case; it does not re-run unrelated vendors
 
 ### Audit trail
@@ -79,7 +79,7 @@
 
 ### Reliability
 - The demo path must be deterministic: fixture-driven graph structure and scripted failure mean the same demo session behaves the same way every time, independent of any live model call
-- If an LLM call is used for reasoning text generation, its failure must degrade to a sensible fallback rather than blocking the demo flow
+- The one live model call (the challenge thread) must degrade rather than block: without an API key that surface disables itself with an explanation, and a failed turn preserves the conversation instead of resetting it. Correction and replay never depend on it
 
 ### Security
 - No authentication for the MVP (explicit non-goal, see above) — single demo workspace

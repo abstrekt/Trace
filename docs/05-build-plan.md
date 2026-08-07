@@ -8,6 +8,8 @@
 
 Scope (in/out), functional and non-functional requirements: [`02-requirements.md`](./02-requirements.md). Event schema, API contract, replay mechanics: [`03-architecture.md`](./03-architecture.md).
 
+**Status:** Phases 0–6 shipped and deployed. The depth target extended past its original scope after the fact — see [Depth target](#depth-target). The phases below stay as written rather than being rewritten to match what landed; where the two differ, `decisions.md` records why.
+
 ---
 
 ## Stack
@@ -22,8 +24,8 @@ Scope (in/out), functional and non-functional requirements: [`02-requirements.md
 | Motion    | `@vueuse/motion` (transform-only presets — no `opacity`, keeps AA contrast verified at every frame)                                                                                                                                                                                           |
 | Theme     | Nuxt UI `app.config.ts` (`ui.colors.primary: cobalt`, custom scale in `main.css`; `neutral: zinc`), `@nuxt/fonts` (Geist + Geist Mono), `@iconify-json/lucide` icons, hairline borders over shadows, two-tier radius (6px controls / 14px panels), status shape-encoded via `StatusShape.vue` |
 | DB        | Postgres (Neon), Drizzle for schema + migrations                                                                                                                                                                                                                                              |
-| LLM       | None in MVP — fixture-authored reasoning (stretch goal)                                                                                                                                                                                                                                       |
-| Deploy    | Vercel (Node runtime, not edge) + Neon                                                                                                                                                                                                                                                        |
+| LLM       | None in the execution path — graph structure, seeding, lineage and replay are all fixture-authored. Exactly one live call, at the challenge thread: Groq `openai/gpt-oss-120b` via `server/utils/challengeModel.ts`, which disables that one surface without `GROQ_API_KEY`                                                                                                                                                                                                                                       |
+| Deploy    | Vercel (Node runtime, not edge) + Neon — auto-deploys on push to `main` via `.github/workflows/deploy.yml`                                                                                                                                                                                                                                                        |
 | Tests     | Vitest (unit only)                                                                                                                                                                                                                                                                            |
 
 Rationale for each: [`../decisions.md`](../decisions.md).
@@ -36,18 +38,20 @@ Rationale for each: [`../decisions.md`](../decisions.md).
 ├── README.md
 ├── docker-compose.yml
 ├── .env.example
-├── app/          # pages, components/debugger/, composables/
+├── app/          # pages, components/{debugger,home,ui}/, composables/, machines/
 ├── server/       # api/sessions/, utils/, db/schema.ts
 ├── shared/       # pure fns (replay, events, labels, graph) — auto-imported by app + server
 ├── fixtures/
-└── tests/
+├── scripts/      # setup, seed, wait-for-postgres
+├── tests/
+└── .github/      # deploy.yml — auto-deploy on push to main
 ```
 
 ## Nuxt conventions
 
 - Pages: `pages/index.vue` — the whole product on one route; `?view=table|graph` picks the centre column's representation, `?vendor=` the selection
-- Composables: `useAgentSession`, `useAuditRows`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `useDebuggerLayout`, `useGraphKeyboardNav`
-- Server: event store + correction APIs; fixture orchestrator
+- Composables: `useAgentSession`, `useAuditRows`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `useDebuggerLayout`, `useGraphKeyboardNav`, `useApiToast`, `useLocalTimeDisplay`
+- Server: event store + correction APIs; challenge turn; fixture orchestrator
 
 ---
 

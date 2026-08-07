@@ -87,14 +87,14 @@ flowchart LR
     class D1 superseded
 ```
 
-Both branches stay in `agent_events` — the diagram's dotted "superseded" link *is* the `superseded_by` foreign key, not a separate concept. The audit trail renders both; the graph renders the active (corrected) branch as the primary path with the superseded one available on demand.
+Both branches stay in `agent_events` — the diagram's dotted "superseded" link *is* the `superseded_by` foreign key, not a separate concept. The audit trail renders both, and so does the graph: the superseded branch is drawn by default and **hiding** it is what takes a deliberate act, because that branch is the one thing this canvas shows that a table cannot. The fork above is literal on screen — `Perceive` draws into both decisions, since both were made on the record it captured.
 
 ### Reconstruction rule
 
 > **Active path for a vendor** = every event where `superseded_by IS NULL`, ordered by `sequence`.
 > **Audit trail** = every event chronologically, superseded ones included and marked.
 
-`branch_id` is lineage metadata for grouping and display — it does **not** determine what's current. Upstream events are shared across branches, never copied: in the diagram above, `Perceive` feeds both decisions because it genuinely happened once. A correction to a decision *parked at the gate* reuses the original's `sequence` so ordering stays stable across a fork; one to a decision whose act already ran appends from the live tail instead — see **Two correction modes** below.
+`branch_id` is lineage metadata for grouping and display — it does **not** determine what's current. Upstream events are shared across branches, never copied: in the diagram above, `Perceive` feeds both decisions because it genuinely happened once. A correction to a decision *parked at the gate* reuses the original's `sequence` so ordering stays stable across a fork; one to a decision whose act already ran appends from the live tail instead — unless nothing follows it, in which case it keeps the target's sequence too. See **Two correction modes** below.
 
 | event | seq | branch | `superseded_by` | active? |
 | --- | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ A correction takes one of two shapes, decided by `correctionContext()` on whethe
 
 Superseding the act was rejected once it meant something: it would make the audit record assert that a revocation which really happened never did. The decision is a *derivation* and can stop being true; the act is a *world effect* and can only be reversed. `compensates` is a separate pointer from `forked_from` for exactly that reason — and because `buildGraph` walks `forked_from` to draw superseded generations, so pointing it at a still-live event would render that event twice under one id.
 
-Sequences append from the vendor's live tail in this mode rather than reusing `target.sequence`, which the original act and observe still occupy.
+Sequences append from the vendor's live tail in this mode rather than reusing `target.sequence`, which the original act and observe still occupy — **when a second pass actually follows**. A correction that reaches the same conclusion the executed act already carried out runs nothing at all (see the orphan rule below), so there is no second pass to number: it keeps the target's sequence and stands in the place of the decision it replaces. Appending it past the observe that closed the run instead made the graph read it as a pass of the loop that had begun and then stalled.
 
 **The orphan rule** has four legitimate outcomes for a live downstream event: superseded by a step, compensated by a later act, an act the corrected decision still agrees with (the operator changed the reasoning, not the outcome — so nothing runs at all), or an `observe` recording an act excused by either. Anything else and the planner **refuses** rather than proceeding — silently dropping one would leave it active and orphaned.
 
@@ -161,9 +161,12 @@ Nitro server routes, `server/api/`:
 | `/api/sessions` | `POST` | Create a fresh seeded session |
 | `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
-| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion?, evidenceRefs? }` (`recommendation` defaults to `retain`; `disputedCriterion` names which policy criterion the operator is overriding; `evidenceRefs` are document types from the perceived record the operator is citing, same key space as an agent decision's `output.evidenceRefs`, non-string members filtered rather than rejected). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+| `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion?, evidenceRefs?, challengeTranscript? }` (`recommendation` defaults to `retain` and is checked against `RECOMMENDATIONS`; `disputedCriterion` names which policy criterion the operator is overriding and must be one the decision was actually assessed against; `evidenceRefs` are document types from the perceived record the operator is citing, same key space as an agent decision's `output.evidenceRefs`, non-string members filtered rather than rejected; `challengeTranscript` is the argument that produced the correction, stored as provenance on it). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
+| `/api/sessions/:id/events/:eventId/challenge` | `POST` | One turn of arguing with a decision. Body: `{ messages }` — the whole thread, which the client owns; the route is **stateless** and writes nothing, so a conversation that goes nowhere leaves no trace. Builds the model's context from the *event log* (`perceivedRecord`), never the fixture definition, and returns `{ reply, suggestedCorrection? }` |
 
-Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase or empty reasoning, **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back.
+Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase, empty reasoning, an unrecognised `recommendation`, or a `disputedCriterion` the decision was never assessed against (`not-a-criterion`), **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back. `recommendation` is validated in the handler; the rest are `planCorrection` refusals the handler maps onto status codes, so the same rules hold whether a request comes from the UI or straight from `curl`.
+
+Failure responses from `/challenge`: **404** unknown event, **400** non-`decide` phase, a thread not ending on an operator message, a superseded target, or a decide an *operator* already authored — there is no point arguing with the agent about a sentence a human wrote. The thread is capped at 12 messages and says so in the UI. A failed turn leaves the conversation intact and retryable: the banner changes, the state does not.
 
 ```mermaid
 sequenceDiagram
@@ -221,6 +224,16 @@ XState governs the correction *interaction*, not the session lifecycle — sessi
 stateDiagram-v2
     [*] --> idle
     idle --> editing: EDIT
+    idle --> discussing: DISCUSS
+
+    state discussing {
+        [*] --> ready
+        ready --> asking: MESSAGE
+        asking --> ready: reply / failed turn
+    }
+
+    discussing --> editing: ACCEPT_PROPOSAL / SKIP_TO_FORM
+    discussing --> idle: CANCEL
     editing --> idle: CANCEL
     editing --> submitting: SUBMIT
     submitting --> applied: success
@@ -238,6 +251,8 @@ stateDiagram-v2
 
 Each failure is its own state because each needs different recovery. `conflict` offers no retry — resubmitting an already-superseded event can never succeed, so the only way out is back to idle for a fresh look.
 
+`discussing` is the challenge thread, and it is **scratch work**: nothing reaches the event log until the operator submits through `editing`, so an argument that goes nowhere leaves no trace on the record. A failed turn returns to `ready` rather than to a failure state — the thread is intact and the operator can rephrase. `ACCEPT_PROPOSAL` carries the agent's proposal into the form as a *starting point* with every field still editable, and `SKIP_TO_FORM` is always available, because the conversation is an aid and never a required step. The operator signs the correction, not the agent.
+
 ## Frontend composables
 
 | Composable | Responsibility |
@@ -249,8 +264,13 @@ Each failure is its own state because each needs different recovery. `conflict` 
 | `useDebuggerLayout` | Panel widths and collapse state, persisted to `localStorage` |
 | `useGraphKeyboardNav` | Arrow/Home/End traversal over graph nodes, from pure `graphNav.ts` |
 | `useStatusTone` | The one source of status colour, label and shape, so no call site can drift out of AA compliance |
+| `useApiToast` | Raises API outcomes at the `useReplay` service boundary — human title, the server's own sentence as detail |
+| `useLocalTimeDisplay` | Clock times in the browser's timezone, ISO on hover; calendar dates stay UTC |
+| `useMotionPresets` | Shared transform-only motion presets — no `opacity`, so an AA-verified colour is never rendered at an unverified one |
 
 The audit trail is not a composable: its chronology lives in pure `shared/utils/audit.ts` and is rendered by `components/debugger/AuditTrail.vue`.
+
+Neither is the challenge: the grounding rules that bound what a model may cite are pure `shared/utils/challenge.ts`, the model call itself is `server/utils/challengeModel.ts`, and the conversation is driven by the `discussing` state of the correction machine above. Correction generalisation is the same shape — pure `shared/utils/generalize.ts`, four hand-authored rules, read off the event log.
 
 ## Deliberately not designed yet
 

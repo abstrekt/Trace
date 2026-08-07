@@ -1,5 +1,11 @@
 # Trace
 
+**An execution debugger for AI agents** — inspect what an agent decided, argue with it before it acts, and replay from the exact checkpoint instead of starting the run over.
+
+**[▶ Live demo](https://trace-one-mauve.vercel.app)** · [Three-minute tour](#three-minute-tour) · [Run it locally](#local-setup) · [Scripted challenge flows](#demo-flows) · [Engineering judgment log](./decisions.md)
+
+---
+
 AI agents that take real actions — revoking access, approving payments, escalating a case — are only trustworthy if the person supervising them can see *why* the agent did what it did, argue with it, and correct it without starting over. A chat transcript gives you the argument but not the structure: it's a stream of text, not something you can inspect, fork from, or hold to account afterwards.
 
 Trace keeps both. Each unit of work runs through a **Perceive → Decide → Act → Observe** loop rendered as a live graph. At the one moment that matters — the review gate, before an irreversible action — the operator challenges the agent in plain language; it defends its call from the evidence it actually had, and concedes when the argument holds. That argument resolves into a structured correction that replays execution from the exact checkpoint. The original run stays visible as a superseded branch. And when the action had *already* executed, reversing it appends a compensating action rather than rewriting what happened.
@@ -46,7 +52,7 @@ flowchart LR
 
 **Event-sourced state, not mutation.** Every step — including human corrections — is written to a Postgres event log rather than overwritten in place. Replaying from a corrected Decide node forks a new branch of events from that point forward; the original branch stays in the log, marked superseded. The audit trail shows both what the agent originally did and what was corrected, not just the final state. Zamp's framing for why this shape rather than a transcript: *"The common challenge is converting probabilistic intelligence into an accountable operating system."*
 
-**Reversal, not erasure.** Correcting a decision that already *ran* is a different operation from correcting one parked at the gate. The decision is superseded — it no longer stands — but the action it caused is not, because it happened. A second pass of the loop appends, and its act carries a `compensates` pointer back to the one it reverses. The graph draws it as a second row with a `Reverses` edge running up to the original. The observe refuses to call it undone:
+**Reversal, not erasure.** Correcting a decision that already *ran* is a different operation from correcting one parked at the gate. The decision is superseded — it no longer stands — but the action it caused is not, because it happened. A second pass of the loop appends, and its act carries a `compensates` pointer back to the one it reverses. The graph draws it as a second row with a `Reverses` edge running up to the original — hanging off the same Perceive the first pass did, because both decisions were made on the one record it captured. A correction that changes the reasoning without changing the outcome runs nothing at all, and takes its place in the row it corrects rather than opening a pass that never completes. The observe refuses to call it undone:
 
 > *"Access to customer PII and audit logs restored 8 minutes after it was cut. The revocation is not undone: it executed on 7-Aug-2026, Orillion Cloud was locked out for that window, and any notice already sent stands. A restoration notice to the vendor is owed…"*
 
@@ -58,13 +64,18 @@ flowchart LR
 
 **Fixture-driven everywhere it matters.** The graph structure, the seed, the lineage planner and replay are scripted via fixtures — no model is involved in any of them. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. The one live model call is the challenge thread, and it degrades to a disabled surface without an API key: the form-based correction path never depends on it. Full reasoning: [`decisions.md`](./decisions.md).
 
-## Status
+## Three-minute tour
 
-Deployed on Vercel + Neon. See [`decisions.md`](./decisions.md) for the engineering judgment log.
+Open the [live demo](https://trace-one-mauve.vercel.app) — it lands on a seeded quarterly audit already parked at the review gate, so there is nothing to set up and no empty state to fill.
 
-## Live demo
+1. **Read the header.** *`n` of `15` decided · `n` at the review gate* — the run's state in one line, derived from the event log every time and never stored, so it cannot drift from what actually happened. The gate count is a button: it filters the run down to the vendors waiting on you. A third segment, *`n` corrected*, appears once you've made one.
+2. **Open a vendor marked "Needs attention."** The right panel gives you the decision, the per-criterion verdicts behind it, the documents it cites, and a chronological activity log. Every claim resolves to something the run actually perceived.
+3. **Argue with it.** **Challenge this decision** on a gated Decide opens a thread. Paste the Meridian argument from [Demo flows](#demo-flows) — the agent holds its ground on the first turn, which is the point. It only moves on evidence already on file, a criterion misapplied, or you accepting the residual risk in your own name.
+4. **Correct it.** The argument resolves into a structured form, pre-filled but fully editable — **Write it myself** skips the conversation entirely. You submit it, because your name goes on it.
+5. **Watch what the correction did.** The graph forks a new branch from that checkpoint; **Show superseded history** brings the original back into view, marked, never deleted. Then read **This correction generalises** on the corrected decision — it names where else in the run the same defect applies, and never applies itself.
+6. **Then break the easy assumption.** Steps 1–5 all happen *before* an irreversible action. Try **Driftwood Integrations** instead: it never stopped at the gate — the agent was 93% confident — and its access is already cut. Correcting it cannot supersede an act that really happened, so it appends a compensating action instead, and the observe refuses to call the revocation undone.
 
-[https://trace-one-mauve.vercel.app](https://trace-one-mauve.vercel.app)
+Step 6 is the part worth your time. Everything before it is a review gate; that one is the harder half of the same problem.
 
 ## Local setup
 
@@ -76,6 +87,8 @@ pnpm dev
 ```
 
 Open [http://localhost:4000](http://localhost:4000) — the worklist opens on the first of four blocked cases, each stopped at the review gate for a different reason. "Debug this run" on any row opens the execution graph framed on that vendor's lane — the same place the **Graph** toggle goes, superseded branches included.
+
+To run the [challenge flows](#demo-flows) locally you also need a `GROQ_API_KEY` in `.env` ([free key](https://console.groq.com/keys)). Without one, **Challenge this decision** disables itself with an explanation and everything else — correcting, forking, replaying, compensating — works exactly as it does with it.
 
 | Command | Purpose |
 |---------|---------|
@@ -177,11 +190,12 @@ Copy [`.env.example`](.env.example) to `.env` — `pnpm setup` does this automat
 
 - **App:** Nuxt 3/4 + TypeScript, Nitro server routes (`server/api/`)
 - **Agent graph UI:** Vue Flow
-- **Session state:** XState + composables
+- **Session state:** XState + composables — the statechart governs the *correction* interaction, not the session lifecycle, which is a projection of the event log
 - **Data:** Postgres (Neon) — append-only event log, replay via superseded branches
-- **Deploy:** Vercel or Netlify
+- **Model:** Groq `openai/gpt-oss-120b`, at the challenge thread only — nothing in the execution path
+- **Deploy:** Vercel + Neon, auto-deploying on push to `main`
 
-Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md).
+Full build plan: [`docs/05-build-plan.md`](./docs/05-build-plan.md). Event schema, API contract and replay mechanics: [`docs/03-architecture.md`](./docs/03-architecture.md).
 
 ## Tests
 

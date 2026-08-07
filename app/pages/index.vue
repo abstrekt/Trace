@@ -633,7 +633,7 @@ watch(
                 :active-count="activeFilterCount"
                 :shown-count="filteredRows.length"
                 :total-count="rows.length"
-                :show-superseded-option="view === 'graph'"
+                :show-superseded-option="view === 'graph' && supersededCount > 0"
                 v-model:show-history="showHistory"
                 :superseded-count="supersededCount"
                 @update:filters="applyFilters"

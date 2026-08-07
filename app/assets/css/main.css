@@ -123,6 +123,15 @@ html {
   --paper-status-running-text: #0044cc;
   --paper-status-neutral-bg: #f3f3f3;
   --paper-status-neutral-text: #636369;
+  /* Metadata chips — tier (policy) and scope (data domain). */
+  --paper-meta-tier-bg: #e8eef9;
+  --paper-meta-tier-text: #0036a3;
+  --paper-meta-scope-bg: #f0edf5;
+  --paper-meta-scope-text: #5b4d8a;
+  /* Agent identity chip — subtle green fill with border. */
+  --paper-agent-bg: #e7f2ec;
+  --paper-agent-border: #b8dcc8;
+  --paper-agent-text: #256f47;
 
   /* Dropdown / overflow menu — Paper ZPI-0 (11px panel, 7px item rows). */
   --paper-menu-radius: 11px;
@@ -183,6 +192,13 @@ html {
   --paper-status-running-text: #9bbaf0;
   --paper-status-neutral-bg: #242422;
   --paper-status-neutral-text: #a8a8a4;
+  --paper-meta-tier-bg: #1a2438;
+  --paper-meta-tier-text: #9bbaf0;
+  --paper-meta-scope-bg: #252030;
+  --paper-meta-scope-text: #b8a8d4;
+  --paper-agent-bg: #1a2e24;
+  --paper-agent-border: #2e4a38;
+  --paper-agent-text: #8fd4a8;
 
   --paper-menu-border: var(--ui-border);
   --paper-menu-shadow: 0 12px 28px #00000040, 0 2px 6px #00000026;
@@ -401,6 +417,29 @@ input[type="radio"]:not(:disabled) {
   color: var(--paper-status-neutral-text);
 }
 
+.paper-meta-tier {
+  background-color: var(--paper-meta-tier-bg);
+  color: var(--paper-meta-tier-text);
+}
+
+.paper-meta-scope {
+  background-color: var(--paper-meta-scope-bg);
+  color: var(--paper-meta-scope-text);
+}
+
+.paper-agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--paper-agent-border);
+  background-color: var(--paper-agent-bg);
+  color: var(--paper-agent-text);
+}
+
 /* Paper checkbox — flat squircle, cobalt checked fill, thick rounded check. */
 [role="checkbox"][data-slot="base"] {
   border-radius: var(--paper-checkbox-radius);
@@ -475,9 +514,12 @@ input[type="radio"]:not(:disabled) {
    The endpoint stays a literal on purpose. `calc(-1 * var(--period))` here
    reports a running animation and interpolates nothing: an untyped custom
    property gives the browser no type to tween, so the offset pins to 0. */
+/* Travels one *pattern* period, not one path length. The pattern is as long as
+   the chain has edges (see `LaneTrailEdge`), so every edge shares the sweep's
+   duration and lights only during its own slice of it. */
 @keyframes lane-trail-dash {
   to {
-    stroke-dashoffset: -1;
+    stroke-dashoffset: var(--lane-trail-span, -1);
   }
 }
 

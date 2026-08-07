@@ -26,9 +26,11 @@ const { nodeTone } = useStatusTone();
        the panel's subject, so stating it again here would be the second of
        two identical headings inside 60px. -->
   <section class="p-4 space-y-3">
-    <p class="flex items-center gap-1.5 text-xs text-muted">
-      <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
-      {{ AGENT_NAME }}
+    <p>
+      <span class="paper-agent-chip">
+        <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
+        {{ AGENT_NAME }}
+      </span>
     </p>
 
     <!-- One sentence, not three. The second explained that the agent pauses on

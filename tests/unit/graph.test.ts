@@ -3,7 +3,9 @@ import type { TraceEvent } from '../../shared/types/events'
 import {
   COLUMN_WIDTH,
   CARD_HEIGHT,
+  CARD_WIDTH,
   cardHeightFor,
+  edgeSpan,
   GATED_CARD_HEIGHT,
   GENERATION_OFFSET,
   CYCLE_OFFSET,
@@ -234,6 +236,18 @@ describe('buildGraph — superseded history', () => {
     expect(link).toMatchObject({ source: 'd1', target: 'd2' })
   })
 
+  it('draws no second edge into a correction that replaced its target in place', () => {
+    // The fork rule inherits the incoming edge of a superseded step. Here the
+    // superseded step is stacked above the row with no incoming flow edge to
+    // inherit, and its replacement already carries `p → d2` from the live path,
+    // so the rule has to fire on nothing rather than duplicate that edge.
+    const into = buildGraph(corrected).edges.filter(
+      (e) => e.kind === 'flow' && e.target === 'd2',
+    )
+
+    expect(into.map((e) => e.source)).toEqual(['p'])
+  })
+
   it('stacks multiple generations without overlapping', () => {
     const twice: TraceEvent[] = [
       evt({ id: 'p', phase: 'perceive', sequence: 1 }),
@@ -376,12 +390,23 @@ describe('buildGraph — a compensated lane', () => {
     expect(edge!.target).toBe('a1')
   })
 
-  it('grows the lane by exactly one extra pass', () => {
+  it('grows the lane by exactly one extra pass, and nothing above it', () => {
+    // The superseded decision stands in its own row's empty Decide column
+    // rather than above the lane, so there is no generation to make room for.
     const [lane] = laneOffsets(compensated)
 
     expect(lane!.cycles).toBe(2)
-    expect(lane!.generations).toBe(1)
-    expect(lane!.height).toBe(ROW_HEIGHT + GENERATION_OFFSET + CYCLE_OFFSET)
+    expect(lane!.generations).toBe(0)
+    expect(lane!.height).toBe(ROW_HEIGHT + CYCLE_OFFSET)
+  })
+
+  it('puts the superseded decision back in the row it ran in', () => {
+    expect(nodeById('d1').position.y).toBe(nodeById('a1').position.y)
+    expect(nodeById('d1').position.x).toBe(COLUMN_WIDTH)
+    expect(nodeById('d1').data.superseded).toBe(true)
+    expect(nodeById('d1').data.generation).toBe(1)
+    // And the correction is still a row below it, so `Corrected` runs down.
+    expect(nodeById('d2').position.y).toBeGreaterThan(nodeById('d1').position.y)
   })
 
   it('leaves an uncompensated lane on a single pass', () => {
@@ -394,26 +419,107 @@ describe('buildGraph — a compensated lane', () => {
     expect(graph().pendingNodes).toEqual([])
   })
 
-  it('never runs a flow edge from one pass into the next', () => {
-    // `o1 → d2` would say the loop came round on its own. It didn't — a person
-    // overruled the decision, and what leads into `d2` is the decision it
-    // supersedes. `p1 → a1` stays: it spans the column the superseded decision
-    // left empty, but it still runs forwards inside one pass.
+  it('routes the first pass through the decision it superseded, and forks to the correction', () => {
+    // Three claims. `p1 → a1` is gone: the perception did not cause the
+    // revocation, the decision standing in that column did. `p1 → d2` is drawn:
+    // correcting a decision whose act ran is a new run of the loop from that
+    // checkpoint, on the same perceived record — upstream shared, not copied.
+    // And `o1 → d2` never appears: the loop did not come round by itself.
     const flow = graph()
       .edges.filter((e) => e.kind === 'flow')
       .map((e) => [e.source, e.target])
 
     expect(flow).toEqual([
-      ['p1', 'a1'],
+      ['p1', 'd1'],
+      ['d1', 'a1'],
       ['a1', 'o1'],
       ['d2', 'a2'],
       ['a2', 'o2'],
+      ['p1', 'd2'],
     ])
   })
 
-  it('leads into the corrected decision from the one it replaces', () => {
-    const into = graph().edges.filter((e) => e.target === 'd2')
+  it('measures the fork as the diagonal it is', () => {
+    expect(edgeSpan('perceive', 'decide', 1)).toBeGreaterThan(
+      edgeSpan('perceive', 'decide'),
+    )
+  })
 
-    expect(into.map((e) => [e.kind, e.source])).toEqual([['supersedes', 'd1']])
+  describe('with superseded history hidden', () => {
+    const hidden = () => buildGraph(compensated, { showHistory: false })
+
+    it('keeps the fork — both its ends are live', () => {
+      const flow = hidden()
+        .edges.filter((e) => e.kind === 'flow')
+        .map((e) => [e.source, e.target])
+
+      expect(flow).toContainEqual(['p1', 'd2'])
+    })
+
+    it('does not rejoin perceive to the act the hidden decision caused', () => {
+      const flow = hidden()
+        .edges.filter((e) => e.kind === 'flow')
+        .map((e) => [e.source, e.target])
+
+      expect(flow).not.toContainEqual(['p1', 'a1'])
+      expect(flow.some(([, target]) => target === 'd1')).toBe(false)
+    })
+
+    it('still draws the act that ran and the path that reverses it', () => {
+      // The toggle hides superseded events. These two are not superseded — the
+      // revocation happened, and an action has to keep its reversal path.
+      const { nodes, edges } = hidden()
+
+      expect(nodes.map((n) => n.id)).toEqual(expect.arrayContaining(['a1', 'o1']))
+      expect(edges.find((e) => e.kind === 'compensates')).toMatchObject({
+        source: 'a2',
+        target: 'a1',
+      })
+    })
+  })
+
+  it('forks to every generation of a vendor corrected twice', () => {
+    // d2 replaced by d5 replaced by d8, each pass reversing the last. Every
+    // decision was made on the one perceive, so every decision hangs off it.
+    const twice: TraceEvent[] = [
+      ...compensated.map((e) =>
+        e.id === 'd2' ? { ...e, supersededBy: 'd3' } : e,
+      ),
+      evt({ id: 'd3', phase: 'decide', sequence: 8, actor: 'human', forkedFrom: 'd2' }),
+      evt({
+        id: 'a3',
+        phase: 'act',
+        sequence: 9,
+        compensates: 'a2',
+        output: { action: 'access-revoked' },
+      }),
+      evt({ id: 'o3', phase: 'observe', sequence: 10 }),
+    ]
+
+    const into = buildGraph(twice)
+      .edges.filter((e) => e.kind === 'flow' && e.source === 'p1')
+      .map((e) => e.target)
+
+    expect(into).toEqual(expect.arrayContaining(['d1', 'd2', 'd3']))
+  })
+
+  it('measures the edge across an emptied column as the longer one it is', () => {
+    // What the trail divides its sweep by. An equal share each ran the comet
+    // over this edge six times faster than over an ordinary hop.
+    expect(edgeSpan('perceive', 'act')).toBe(2 * COLUMN_WIDTH - CARD_WIDTH)
+    expect(edgeSpan('act', 'observe')).toBe(COLUMN_WIDTH - CARD_WIDTH)
+    expect(edgeSpan('perceive', 'act')).toBeGreaterThan(edgeSpan('act', 'observe') * 5)
+  })
+
+  it('leads into the corrected decision from its evidence and from what it replaces', () => {
+    // Two claims, two edges: it was decided on the same perceived record, and
+    // it stands in place of the decision above it.
+    const into = graph()
+      .edges.filter((e) => e.target === 'd2')
+      .map((e) => [e.kind, e.source])
+
+    expect(into).toHaveLength(2)
+    expect(into).toContainEqual(['flow', 'p1'])
+    expect(into).toContainEqual(['supersedes', 'd1'])
   })
 })
