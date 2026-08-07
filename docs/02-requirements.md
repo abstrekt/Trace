@@ -10,13 +10,18 @@
 6. Postgres-backed event log; replay forks a new branch of events, original branch stays visible as superseded — not overwritten
 7. Fixture orchestrator: graph structure and the four gated cases are scripted, not driven by a live model
 8. Pre-seeded demo session, already at the blocked state, so a reviewer lands on something real instead of an empty screen
+9. Challenge thread at the review gate: the operator argues with a Decide in plain language and the agent answers from the evidence it perceived, resolving into the same structured correction
+10. Compensating actions: correcting a decision whose Act already executed appends a reversal rather than superseding the act
+11. Correction generalisation: a landed correction reports where else in the run its defect applies, and never applies itself
 
 ## Out of scope (deliberately cut)
 
 - Multi-agent fleet management — one agent, one workflow
 - Automated process discovery from company data — the workflow is hand-scripted via fixtures, not learned
 - Real vendor/ERP integrations — fixture data only
-- Live LLM driving graph structure — fixtures keep the demo deterministic; an LLM may still generate reasoning *text* within a fixture-scripted flow, but doesn't control what phases run
+- Live LLM driving graph structure, seeding, lineage or replay — fixtures keep those deterministic. Exactly one live model call exists, at the challenge thread, and the app runs fully without it
+- Learned generalisation rules — the rules that carry a correction across vendors are hand-authored per criterion, not inferred from corrections
+- Auto-applying a correction to matched vendors — each match is opened and judged individually
 - Multi-user collaboration — single operator, single session
 - Authentication — single demo workspace, no login
 - Full time-travel scrubber across arbitrary history — replay targets the specific corrected checkpoint, not free scrubbing
@@ -31,7 +36,9 @@
 
 ### Correction & replay
 - FR5: A Decide node can be opened and its reasoning edited by the operator
-- FR6: Submitting a correction creates a new event branch starting at that node; downstream events (Act, Observe) re-run from the corrected state
+- FR6: Submitting a correction creates a new event branch starting at that node; downstream events (Act, Observe) re-run from the corrected state **when they had not already run**
+- FR6a: Correcting a decision whose Act *did* run supersedes the decision only. The executed Act and its Observe stay live, and a compensating Act is appended carrying `compensates` back to the one it reverses
+- FR6b: The Observe recording a reversal states the interval, states what the reversal does not undo, and states any notice as owed rather than sent
 - FR7: The pre-correction branch remains visible, explicitly marked superseded — never deleted or hidden
 - FR8: Replay is scoped to the corrected vendor's case; it does not re-run unrelated vendors
 
@@ -43,6 +50,17 @@
 ### Session / demo flow
 - FR12: A visitor lands on a pre-seeded session already at the blocked state, opened on the first of four gated vendors — not an empty workspace
 - FR13: The full flow — see the block, correct it, replay, reach done — completes without a page reload, and without leaving `/`
+
+### Challenge thread
+- FR14: Any live Decide can be challenged in natural language; the agent answers from the perceived record and may propose a correction
+- FR15: A proposed correction may only cite documents present in that run's perceived record, and may only name a criterion the policy states. Anything else is dropped rather than passed through
+- FR16: The operator edits and submits the proposal themselves — nothing is applied on their behalf
+- FR17: Without a model API key the thread is disabled with an explanation; every other flow, including correction and replay, is unaffected
+- FR18: A failed turn (rate limit, timeout, truncation) preserves the conversation and is retryable
+
+### Generalisation
+- FR19: After a correction lands, the run is checked for other vendors exhibiting the defect the operator named, keyed on the criterion they disputed
+- FR20: Matches are reported with whether each already executed; an empty result is stated rather than hidden
 
 ## Non-functional requirements
 

@@ -2,19 +2,21 @@
 
 ## The problem
 
-AI agents that take real actions — revoking access, approving payments, escalating a case — are only trustworthy if the person supervising them can see *why* the agent did what it did, and correct it without starting the whole run over. A chat transcript doesn't provide that: it's a stream of text, not a structure a person can inspect, branch from, or verify against evidence.
+AI agents that take real actions — revoking access, approving payments, escalating a case — are only trustworthy if the person supervising them can see *why* the agent did what it did, argue with it, and correct it without starting the whole run over. A chat transcript gives you the argument and not the structure: it's a stream of text, not something a person can inspect, branch from, or verify against evidence — and once the agent has actually done something, a transcript has no way to say what was undone and what wasn't.
 
 ## What Trace is
 
-Trace is an execution debugger for AI agents. It renders an agent's work as a structural graph — **Perceive → Decide → Act → Observe** per unit of work — instead of a conversation. An operator can open any step, see the evidence and reasoning behind it, correct a wrong decision, and replay execution from that exact checkpoint. The original run stays visible as a superseded branch, so correcting the agent never erases what actually happened.
+Trace is an execution debugger for AI agents. It renders an agent's work as a structural graph — **Perceive → Decide → Act → Observe** per unit of work — and puts the conversation where it earns its place rather than everywhere. An operator opens any step, sees the evidence and reasoning behind it, argues with the agent in plain language at the review gate, and turns that argument into a structured correction that replays from the exact checkpoint. The original run stays visible as a superseded branch. When the action had already executed, the correction appends a compensating action instead — so the record says what was reversed, and what the reversal did not buy back.
 
 ## Who it's for
 
-IT / governance operators running compliance-sensitive workflows — people who need to *supervise* an agent, not just chat with one. The concrete scenario built here is a vendor access compliance audit: the agent reviews fifteen vendors' compliance documentation and decides whether to retain or revoke each vendor's access. Four cases stop at the review gate, each for a structurally different reason, so there's a real correction to make rather than a scripted happy path.
+IT / governance operators running compliance-sensitive workflows — people who need to *supervise* an agent, not just talk to one. The concrete scenario built here is a quarterly vendor access compliance audit: the agent reviews fifteen vendors' compliance documentation and decides whether to retain or revoke each vendor's access. Four cases stop at the review gate, each for a structurally different reason. A fifth did *not* stop, was wrong anyway, and had already executed — which is what the compensating-action path exists for.
 
-## Why this shape, not a chatbot
+## Why this shape, not a chat log
 
-A chat-only interface hides the thing that actually matters for this kind of work: the decision structure. Two operators looking at the same chat transcript can walk away with different guesses about what the agent actually checked before acting. Trace forces every step into a schema — phase, evidence, reasoning, outcome — so the graph is the same regardless of who's reading it, and a correction targets one exact node instead of a fuzzy point in a scrollback.
+This is not an argument against talking to the agent — the review gate is a conversation. It is an argument against the *transcript* being the artefact. Two operators reading the same scrollback walk away with different guesses about what the agent actually checked before acting, and neither can fork it. Trace forces every step into a schema — phase, evidence, reasoning, outcome — so the graph reads the same regardless of who opens it, and a correction targets one exact node rather than a fuzzy point in a conversation.
+
+The conversation is kept where it helps and bounded where it would hurt: it happens at one node, it may only cite evidence the run actually perceived, and it ends in the same structured form an operator would otherwise have filled in by hand. What it produces is stored *on* the correction as provenance, so the reasoning behind a decision is legible without the transcript becoming the record.
 
 ## Status
 

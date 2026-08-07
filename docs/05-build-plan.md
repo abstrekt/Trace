@@ -158,6 +158,10 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 Checkpoint correction + replay with superseded branches — proven in Phase 1, hardened in Phase 2.
 
+Extended after the fact, once the original target held: **reversibility**. Correcting a decision whose action already ran can't supersede that action without the record claiming it never happened, so `planCorrection` splits into replay and compensate modes and the graph grew a second row per pass. That is the harder half of the same problem, and the one the shipped "Challenge this decision" button had quietly walked into.
+
+Two smaller ones ride alongside it: the operator's argument at the gate (one live model call, everything else deterministic) and correction generalisation (a landed correction reports where else its defect applies, and never applies itself).
+
 ## Tests
 
 Tests land with the code they cover, not in a separate pass at the end:
@@ -168,7 +172,10 @@ Tests land with the code they cover, not in a separate pass at the end:
 | `fixtures.test.ts` | 3 | fifteen vendors, one block, the confidence gate, deterministic seed (unit) |
 | `session-status.test.ts` | 4 | derived session status and per-vendor progress (unit) |
 | `graph.test.ts` | 4 | node layout, superseded stacking, edges (unit) |
-| `correction-machine.test.ts` | 4 | every failure branch and recovery path (unit) |
+| `correction-machine.test.ts` | 4 | every failure branch and recovery path, plus the challenge thread's states (unit) |
+| `audit.test.ts` | — | activity-log shape and superseded markers (unit) |
+| `challenge.test.ts` | — | the grounding rule: a model can't cite what the run never perceived (unit) |
+| `generalize.test.ts` | — | a correction generalises only to the vendors it genuinely covers (unit) |
 
 `session-machine.test.ts` was originally listed for Phase 6. XState now governs the correction flow rather than the session lifecycle, so it ships as `correction-machine.test.ts` alongside that code in Phase 4.
 
