@@ -243,6 +243,48 @@ describe('planCorrection — continuation', () => {
     expect(planned.filter((s) => live.includes(s))).toEqual([])
   })
 
+  // The operator changed the reasoning, not the outcome, so `continuationFor`
+  // returns nothing to run. Appending the decision after the observe that
+  // closed the run made `cycleIndex` read it as a second pass, which
+  // `buildGraph` then completed with "not yet run" placeholders for an act and
+  // an observe that never come.
+  describe('when the correction changes no outcome', () => {
+    /** An act with a real effect, so `actAgrees` can recognise it — unlike the
+     *  shared fixture's, which carries no output at all. */
+    const retained: TraceEvent[] = completedChain.map((e) =>
+      e.id === 'a1' ? { ...e, output: { action: 'access-retained' } } : e,
+    )
+
+    function noOpPlan() {
+      const result = planCorrection(retained, 'd1', correction, {
+        branchId: NEW_BRANCH,
+        continuation: [],
+      })
+      if (!result.ok) throw new Error(`expected plan, got ${result.refusal.reason}`)
+      return result.plan
+    }
+
+    it('plans the decision alone, in the place of the one it replaces', () => {
+      const steps = noOpPlan().steps
+
+      expect(steps).toHaveLength(1)
+      expect(steps[0]!.event.sequence).toBe(2)
+      expect(steps[0]!.supersedes).toBe('d1')
+      expect(steps[0]!.event.compensates).toBeNull()
+    })
+
+    it('leaves the live path reading perceive → decide → act → observe', () => {
+      const applied = applyPlan(retained, noOpPlan())
+
+      expect(activePath(applied, 'vendor-1').map((e) => e.phase)).toEqual([
+        'perceive',
+        'decide',
+        'act',
+        'observe',
+      ])
+    })
+  })
+
   it('only the act compensates — the observe records, it does not reverse', () => {
     const steps = plan(completedChain).steps
     expect(steps[2]!.event.compensates).toBeNull()
@@ -337,6 +379,42 @@ describe('planCorrection — refusals', () => {
     if (!result.ok) {
       expect(result.refusal).toEqual({ reason: 'already-superseded', supersededBy: 'd2' })
     }
+  })
+
+  // The criterion is quoted verbatim on the record as "corrects: …", picks
+  // which follow-up the continuation writes, and is what generalisation
+  // matches on. The model's suggestion is already held to the policy's exact
+  // wording; a correction posted straight to the API was the way round it.
+  it('refuses a disputed criterion the decision was never assessed against', () => {
+    const assessed = blockedChain.map((e) =>
+      e.id === 'd1' ? { ...e, input: { policy: 'p', criteria: ['Signed DPA required'] } } : e,
+    )
+    const result = planCorrection(
+      assessed,
+      'd1',
+      { ...correction, disputedCriterion: 'Invented criterion' },
+      { branchId: NEW_BRANCH, continuation },
+    )
+    expect(result.ok).toBe(false)
+    if (!result.ok) {
+      expect(result.refusal).toEqual({
+        reason: 'not-a-criterion',
+        criterion: 'Invented criterion',
+      })
+    }
+  })
+
+  it('accepts a disputed criterion the decision does state', () => {
+    const assessed = blockedChain.map((e) =>
+      e.id === 'd1' ? { ...e, input: { policy: 'p', criteria: ['Signed DPA required'] } } : e,
+    )
+    const result = planCorrection(
+      assessed,
+      'd1',
+      { ...correction, disputedCriterion: 'Signed DPA required' },
+      { branchId: NEW_BRANCH, continuation },
+    )
+    expect(result.ok).toBe(true)
   })
 
   it('allows a live act to stay live when a later step compensates it', () => {

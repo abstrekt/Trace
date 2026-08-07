@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VendorRow } from '~/composables/useAuditRows'
+import type { VendorRow } from "~/composables/useAuditRows";
 
 /**
  * One vendor, opened alongside the table: what this run concluded.
@@ -7,14 +7,14 @@ import type { VendorRow } from '~/composables/useAuditRows'
  * Fetches nothing — a pure rendering of whatever it's handed.
  */
 const props = defineProps<{
-  vendor: VendorRow | null
+  vendor: VendorRow | null;
   /** Everyone still waiting on a human, in table order. */
-  queue: VendorRow[]
-}>()
+  queue: VendorRow[];
+}>();
 
-defineEmits<{ select: [vendorId: string]; debug: [vendorId: string] }>()
+defineEmits<{ select: [vendorId: string]; debug: [vendorId: string] }>();
 
-const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
+const { nodeTone, decisionTone, confidenceTone } = useStatusTone();
 </script>
 
 <template>
@@ -24,17 +24,26 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
   <div v-if="!vendor" class="h-full flex items-center justify-center p-6">
     <div class="max-w-56 text-center space-y-2">
       <UIcon
-        :name="queue.length ? 'i-lucide-circle-alert' : 'i-lucide-mouse-pointer-click'"
+        :name="
+          queue.length
+            ? 'i-lucide-circle-alert'
+            : 'i-lucide-mouse-pointer-click'
+        "
         class="size-5"
         :class="queue.length ? nodeTone('blocked').text : 'text-muted'"
         aria-hidden="true"
       />
       <template v-if="queue.length">
         <p class="text-sm">
-          {{ queue.length }} {{ queue.length === 1 ? 'vendor is' : 'vendors are' }} waiting on your
+          {{ queue.length }}
+          {{ queue.length === 1 ? "vendor is" : "vendors are" }} waiting on your
           review.
         </p>
-        <UButton size="xs" variant="subtle" @click="$emit('select', queue[0]!.vendorId)">
+        <UButton
+          size="xs"
+          variant="subtle"
+          @click="$emit('select', queue[0]!.vendorId)"
+        >
           Start with {{ queue[0]!.name }}
         </UButton>
       </template>
@@ -46,18 +55,24 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
 
   <div v-else class="p-4 space-y-4">
     <div class="flex items-start gap-2.5 min-w-0">
-      <UiVendorLogo :vendor-id="vendor.vendorId" :name="vendor.name" :size="34" />
+      <UiVendorLogo
+        :vendor-id="vendor.vendorId"
+        :name="vendor.name"
+        :size="34"
+      />
       <div class="min-w-0 space-y-1">
         <h2 class="text-lg font-semibold leading-tight">{{ vendor.name }}</h2>
-          <UiStatusBadge
-            :label="nodeTone(vendor.status).label"
-            :status="vendor.status"
-          />
+        <UiStatusBadge
+          :label="nodeTone(vendor.status).label"
+          :status="vendor.status"
+        />
       </div>
     </div>
 
     <div class="flex flex-wrap gap-1">
-      <UBadge color="neutral" variant="subtle" size="sm">{{ tierLabel(vendor.tier) }}</UBadge>
+      <UBadge color="neutral" variant="subtle" size="sm">{{
+        tierLabel(vendor.tier)
+      }}</UBadge>
       <UBadge
         v-for="scope in vendor.accessScope"
         :key="scope"
@@ -70,7 +85,9 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
     </div>
 
     <div class="rounded-panel border border-default bg-muted p-3 space-y-2">
-      <p class="text-xs font-semibold uppercase tracking-wide text-muted">This run</p>
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+        This run
+      </p>
       <UiStatusBadge
         v-if="vendor.recommendation"
         variant="plain"
@@ -78,7 +95,9 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
         :tone="decisionTone(vendor.recommendation).text"
         :icon="decisionTone(vendor.recommendation).icon"
       />
-      <p v-if="vendor.reasoning" class="text-sm text-muted">{{ vendor.reasoning }}</p>
+      <p v-if="vendor.reasoning" class="text-sm text-muted">
+        {{ vendor.reasoning }}
+      </p>
       <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <UiStatusBadge
           v-if="vendor.confidence !== undefined"
@@ -87,8 +106,12 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
           :tone="confidenceTone(vendor.confidence).text"
           :icon="confidenceTone(vendor.confidence).icon"
         />
-        <span v-if="vendor.confidence !== undefined" class="text-xs text-muted">·</span>
-        <span class="text-xs text-muted">Decided {{ formatDay(vendor.decidedAt) }}</span>
+        <span v-if="vendor.confidence !== undefined" class="text-xs text-muted"
+          >·</span
+        >
+        <span class="text-xs text-muted"
+          >Decided {{ formatDay(vendor.decidedAt) }}</span
+        >
       </div>
     </div>
 

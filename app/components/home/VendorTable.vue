@@ -109,7 +109,7 @@ function summaryNeedsTooltip(text: string) {
  */
 const summaryTooltipUi = {
   content:
-    'tooltip-surface flex flex-col items-start gap-0 h-auto max-h-none rounded-sm ring ring-[#3a3a36] p-2 leading-relaxed shadow-sm max-w-[50ch] select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
+    'tooltip-surface !text-xs flex flex-col items-start gap-0 h-auto max-h-none rounded-sm ring ring-[#3a3a36] p-2 leading-relaxed shadow-sm max-w-[50ch] select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
 }
 </script>
 
@@ -184,12 +184,12 @@ const summaryTooltipUi = {
              happens to be. Paired with the status column's shape, never
              color alone. -->
         <td
-          class="px-4 py-3.5 font-medium border-l-2"
+          class="px-4 py-3.5 border-l-2"
           :class="row.status === 'blocked' ? 'border-l-amber-500' : 'border-l-transparent'"
         >
           <span class="flex items-center gap-2 whitespace-nowrap">
             <UiVendorLogo :vendor-id="row.vendorId" :name="row.name" :size="26" />
-            <span>{{ row.name }}</span>
+            <span class="font-semibold">{{ row.name }}</span>
           </span>
         </td>
         <td class="px-4 py-3.5">

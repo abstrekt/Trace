@@ -1,16 +1,19 @@
-import { boundedThread } from '../../../../../../shared/utils/challenge'
-import { useDb } from '../../../../../db'
+import {
+  boundedThread,
+  RECOMMENDATIONS,
+} from "../../../../../../shared/utils/challenge";
+import { useDb } from "../../../../../db";
 import {
   applyCorrection,
   type CorrectionFailure,
-} from '../../../../../utils/corrections'
+} from "../../../../../utils/corrections";
 
 interface CorrectionBody {
-  reasoning?: unknown
-  recommendation?: unknown
-  disputedCriterion?: unknown
-  evidenceRefs?: unknown
-  challengeTranscript?: unknown
+  reasoning?: unknown;
+  recommendation?: unknown;
+  disputedCriterion?: unknown;
+  evidenceRefs?: unknown;
+  challengeTranscript?: unknown;
 }
 
 /**
@@ -21,29 +24,49 @@ interface CorrectionBody {
  * status codes — nothing else.
  */
 export default defineEventHandler(async (event) => {
-  const sessionId = getRouterParam(event, 'id')
-  const eventId = getRouterParam(event, 'eventId')
+  const sessionId = getRouterParam(event, "id");
+  const eventId = getRouterParam(event, "eventId");
 
   if (!sessionId || !eventId) {
-    throw createError({ statusCode: 400, statusMessage: 'Missing session or event id' })
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Missing session or event id",
+    });
   }
 
-  const body = await readBody<CorrectionBody>(event)
-  const reasoning = typeof body?.reasoning === 'string' ? body.reasoning.trim() : ''
+  const body = await readBody<CorrectionBody>(event);
+  const reasoning =
+    typeof body?.reasoning === "string" ? body.reasoning.trim() : "";
   if (!reasoning) {
     throw createError({
       statusCode: 400,
-      statusMessage: 'A correction must include reasoning',
-    })
+      statusMessage: "A correction must include reasoning",
+    });
   }
+  // Checked against the same list that bounds the *model's* suggestion, and
+  // for the same reason. Anything other than `retain` is treated as a revoke
+  // downstream (`continuationFor`), so an unrecognised value would write a
+  // decision saying one thing above an action that did another — a record that
+  // contradicts itself is worse than a rejected request. The UI only ever
+  // sends these two; this closes the direct-API path.
   const recommendation =
-    typeof body?.recommendation === 'string' && body.recommendation.trim()
+    typeof body?.recommendation === "string" && body.recommendation.trim()
       ? body.recommendation.trim()
-      : 'retain'
+      : "retain";
+  if (
+    !RECOMMENDATIONS.includes(
+      recommendation as (typeof RECOMMENDATIONS)[number],
+    )
+  ) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `A correction must recommend ${RECOMMENDATIONS.join(" or ")} (got "${recommendation}")`,
+    });
+  }
   const disputedCriterion =
-    typeof body?.disputedCriterion === 'string' && body.disputedCriterion.trim()
+    typeof body?.disputedCriterion === "string" && body.disputedCriterion.trim()
       ? body.disputedCriterion.trim()
-      : undefined
+      : undefined;
 
   // Filtered rather than rejected on a bad member: a citation is supporting
   // context, and dropping an unusable ref is preferable to failing a
@@ -52,13 +75,16 @@ export default defineEventHandler(async (event) => {
   // looks it up in the perceived record and shows nothing if it misses.
   const evidenceRefs = Array.isArray(body?.evidenceRefs)
     ? body.evidenceRefs
-        .filter((ref): ref is string => typeof ref === 'string' && ref.trim().length > 0)
+        .filter(
+          (ref): ref is string =>
+            typeof ref === "string" && ref.trim().length > 0,
+        )
         .map((ref) => ref.trim())
-    : undefined
+    : undefined;
 
   // Same validator the challenge route uses, so a transcript reaching the
   // record can't be a shape the conversation could never have produced.
-  const transcript = boundedThread(body?.challengeTranscript)
+  const transcript = boundedThread(body?.challengeTranscript);
 
   const result = await applyCorrection(useDb(), sessionId, eventId, {
     recommendation,
@@ -66,40 +92,45 @@ export default defineEventHandler(async (event) => {
     disputedCriterion,
     evidenceRefs,
     challengeTranscript: transcript.length ? transcript : undefined,
-  })
+  });
 
   if (!result.ok) {
-    throw failureToError(result.failure)
+    throw failureToError(result.failure);
   }
 
   return {
     corrected: result.created[0],
     created: result.created,
     branchId: result.created[0]?.branchId,
-  }
-})
+  };
+});
 
 function failureToError(failure: CorrectionFailure) {
   switch (failure.reason) {
-    case 'not-found':
+    case "not-found":
       return createError({
         statusCode: 404,
-        statusMessage: 'Event not found in this session',
-      })
-    case 'not-decide':
+        statusMessage: "Event not found in this session",
+      });
+    case "not-decide":
       return createError({
         statusCode: 400,
         statusMessage: `Only decide events can be corrected (got "${failure.phase}")`,
-      })
-    case 'already-superseded':
+      });
+    case "already-superseded":
       return createError({
         statusCode: 409,
-        statusMessage: 'This event has already been superseded by a correction',
-      })
-    case 'concurrent':
+        statusMessage: "This event has already been superseded by a correction",
+      });
+    case "not-a-criterion":
+      return createError({
+        statusCode: 400,
+        statusMessage: `"${failure.criterion}" is not one of the criteria this decision was assessed against`,
+      });
+    case "concurrent":
       return createError({
         statusCode: 409,
-        statusMessage: 'This event was superseded by a concurrent correction',
-      })
+        statusMessage: "This event was superseded by a concurrent correction",
+      });
   }
 }

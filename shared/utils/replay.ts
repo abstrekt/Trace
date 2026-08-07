@@ -22,6 +22,7 @@ export type CorrectionRefusal =
   | { reason: 'not-found' }
   | { reason: 'not-decide'; phase: string }
   | { reason: 'already-superseded'; supersededBy: string }
+  | { reason: 'not-a-criterion'; criterion: string }
 
 export type PlanResult =
   | { ok: true; plan: CorrectionPlan }
@@ -200,6 +201,15 @@ function planReplay(
  * Sequences run from the vendor's live tail rather than reusing
  * `target.sequence`, because the original act and observe still occupy the
  * numbers after it.
+ *
+ * Unless nothing follows. An empty continuation means the corrected decision
+ * reaches the conclusion the executed act already carried out, so there is no
+ * second pass to number — the operator changed the reasoning, not the outcome.
+ * Appending anyway put the decision after the observe that closed the run,
+ * which `cycleIndex` reads as a second pass of the loop and `buildGraph` then
+ * completes with `not yet run` placeholders for an act and an observe that will
+ * never happen. Taking the target's own sequence puts the decision back where
+ * the one it replaces stood, which is the same rule `planReplay` states above.
  */
 function planCompensation(
   target: TraceEvent,
@@ -207,7 +217,7 @@ function planCompensation(
   { branchId, continuation }: PlanOptions,
   { priorAct, maxLiveSequence }: CorrectionContext,
 ): PlanStep[] {
-  const base = maxLiveSequence + 1
+  const base = continuation.length === 0 ? target.sequence : maxLiveSequence + 1
   const steps = [correctedDecide(target, correction, branchId, base)]
 
   // Only the first act compensates. A continuation's observe records what the
@@ -327,6 +337,24 @@ export function planCorrection(
     return {
       ok: false,
       refusal: { reason: 'already-superseded', supersededBy: target.supersededBy },
+    }
+  }
+
+  // The criterion is rendered verbatim beside the decision as "corrects: …",
+  // drives which follow-up the continuation writes, and is what the
+  // generalisation rules match on. `groundSuggestion` already holds the model
+  // to the policy's exact wording; a correction arriving straight from the API
+  // was the one path that could put a criterion on the record which the policy
+  // being applied never stated.
+  const criteria = (target.input as { criteria?: unknown } | null)?.criteria
+  if (
+    correction.disputedCriterion &&
+    Array.isArray(criteria) &&
+    !criteria.includes(correction.disputedCriterion)
+  ) {
+    return {
+      ok: false,
+      refusal: { reason: 'not-a-criterion', criterion: correction.disputedCriterion },
     }
   }
 

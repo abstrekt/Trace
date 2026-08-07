@@ -62,6 +62,18 @@ export default defineEventHandler(async (event) => {
       statusMessage: 'This event has already been superseded by a correction',
     })
   }
+  // A correction is the operator's, not the agent's. Arguing with it would put
+  // the model in the position of defending words it never wrote — the prompt
+  // opens "you are the compliance agent that produced the decision below", and
+  // a corrected decide carries no confidence and no per-criterion verdicts for
+  // it to reason from either. Correcting it again is the supported move.
+  if (target.actor === 'human') {
+    throw createError({
+      statusCode: 400,
+      statusMessage:
+        'This decision is an operator correction, not the agent’s — there is nothing for it to defend. Correct it again instead.',
+    })
+  }
 
   const record = perceivedRecord(events, target.vendorId)
   const input = (target.input ?? {}) as { policy?: string; criteria?: string[] }

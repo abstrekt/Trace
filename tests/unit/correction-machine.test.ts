@@ -1,6 +1,6 @@
 import { createActor } from 'xstate'
 import { describe, expect, it, vi } from 'vitest'
-import { classify, createCorrectionMachine } from '../../app/machines/correction'
+import { classify, classifyTurn, createCorrectionMachine } from '../../app/machines/correction'
 import type { SuggestedCorrection } from '../../shared/utils/challenge'
 
 function httpError(statusCode: number, statusMessage = 'nope') {
@@ -24,7 +24,7 @@ function start(services: {
 
 /** Drives the machine to the point of submitting. */
 function submitWith(actor: ReturnType<typeof start>, reasoning = 'because') {
-  actor.send({ type: 'EDIT', eventId: 'e1' })
+  actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
   actor.send({ type: 'CHANGE', reasoning })
   actor.send({ type: 'SUBMIT' })
 }
@@ -42,6 +42,37 @@ describe('classify', () => {
       'already superseded',
     )
   })
+
+  // What production actually hands back. `ofetch` maps `statusMessage` onto the
+  // HTTP reason phrase, HTTP/2 has none, and `??` passes '' straight through —
+  // so every alert rendered blank on Vercel while reading fine on the HTTP/1.1
+  // dev server. The body is the copy that survives.
+  it('reads the message from the body when the reason phrase is empty', () => {
+    const overHttp2 = Object.assign(new Error('[POST] "/api/…": 409'), {
+      statusCode: 409,
+      statusMessage: '',
+      data: { statusCode: 409, statusMessage: 'This event has already been superseded' },
+    })
+
+    expect(classify(overHttp2).failure).toBe('conflict')
+    expect(classify(overHttp2).message).toBe('This event has already been superseded')
+    expect(classifyTurn(overHttp2)).toBe('This event has already been superseded')
+  })
+
+  it('never renders an empty explanation', () => {
+    const blank = Object.assign(new Error(''), { statusCode: 502, statusMessage: '' })
+
+    expect(classify(blank).message).not.toBe('')
+    expect(classifyTurn(blank)).not.toBe('')
+  })
+
+  it('does not surface ofetch’s synthetic message as operator copy', () => {
+    const network = Object.assign(new Error('[POST] "/api/x": <no response>'), {
+      statusCode: 500,
+    })
+
+    expect(classify(network).message).toBe('The correction could not be applied.')
+  })
 })
 
 describe('correction machine — happy path', () => {
@@ -52,14 +83,14 @@ describe('correction machine — happy path', () => {
     actor.send({ type: 'SUBMIT' })
     expect(actor.getSnapshot().value).toBe('idle')
 
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     expect(actor.getSnapshot().value).toBe('editing')
     expect(actor.getSnapshot().context.eventId).toBe('e1')
   })
 
   it('refuses to submit empty reasoning', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: '   ' })
     actor.send({ type: 'SUBMIT' })
 
@@ -80,7 +111,7 @@ describe('correction machine — happy path', () => {
 
   it('CANCEL abandons the draft', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'half-written' })
     actor.send({ type: 'CANCEL' })
 
@@ -91,7 +122,7 @@ describe('correction machine — happy path', () => {
   it('CHANGE carries disputedCriterion through to submit', async () => {
     const submit = vi.fn(async () => ({ ok: true }))
     const actor = start({ submit })
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'because', disputedCriterion: 'Signed DPA required' })
     expect(actor.getSnapshot().context.disputedCriterion).toBe('Signed DPA required')
 
@@ -104,7 +135,7 @@ describe('correction machine — happy path', () => {
 
   it('a CHANGE that only sets reasoning does not clobber an already-picked criterion', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'first', disputedCriterion: 'Signed DPA required' })
     actor.send({ type: 'CHANGE', reasoning: 'first draft' })
 
@@ -118,7 +149,7 @@ describe('correction machine — happy path', () => {
   it('CHANGE merges cited documents and survives an unrelated CHANGE', async () => {
     const submit = vi.fn(async () => ({ ok: true }))
     const actor = start({ submit })
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'because', evidenceRefs: ['security-attestation'] })
     expect(actor.getSnapshot().context.evidenceRefs).toEqual(['security-attestation'])
 
@@ -134,22 +165,117 @@ describe('correction machine — happy path', () => {
 
   it('EDIT on a new event starts with no citations carried over', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'x', evidenceRefs: ['dpa'] })
     actor.send({ type: 'CANCEL' })
     expect(actor.getSnapshot().context.evidenceRefs).toEqual([])
 
-    actor.send({ type: 'EDIT', eventId: 'e2' })
+    actor.send({ type: 'EDIT', eventId: 'e2', recommendation: 'retain' })
     expect(actor.getSnapshot().context.evidenceRefs).toEqual([])
+  })
+
+  // The outcome used to be a hidden constant: written only by
+  // ACCEPT_PROPOSAL, cleared by nothing, initialised to 'retain'. A
+  // hand-written correction of a revoke therefore submitted a retain nobody
+  // chose, and an accepted proposal leaked into the next vendor's form.
+  it('opens on the outcome the decision already carries', () => {
+    const actor = start({})
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'revoke' })
+
+    expect(actor.getSnapshot().context.recommendation).toBe('revoke')
+  })
+
+  it('submits the outcome the operator chose', async () => {
+    const submit = vi.fn(async () => ({ ok: true }))
+    const actor = start({ submit })
+
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'revoke' })
+    actor.send({ type: 'SET_RECOMMENDATION', recommendation: 'retain' })
+    actor.send({ type: 'CHANGE', reasoning: 'the attestation covers the gap' })
+    actor.send({ type: 'SUBMIT' })
+
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ recommendation: 'retain' }),
+    )
+  })
+
+  it('submits the standing outcome when the operator only fixes the reasoning', async () => {
+    const submit = vi.fn(async () => ({ ok: true }))
+    const actor = start({ submit })
+
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'revoke' })
+    actor.send({ type: 'CHANGE', reasoning: 'right call, wrong criterion cited' })
+    actor.send({ type: 'SUBMIT' })
+
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ recommendation: 'revoke' }),
+    )
+  })
+
+  it('does not carry an accepted proposal’s outcome to the next decision', async () => {
+    const actor = start({
+      ask: async () => ({
+        reply: 'You are right.',
+        suggestedCorrection: { recommendation: 'revoke', reasoning: 'scope gap' },
+      }),
+    })
+
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
+    actor.send({ type: 'MESSAGE', content: 'The report excludes this pipeline.' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.suggestion).not.toBeNull(),
+    )
+    actor.send({ type: 'ACCEPT_PROPOSAL' })
+    expect(actor.getSnapshot().context.recommendation).toBe('revoke')
+
+    // What moving the panel to another step does.
+    actor.send({ type: 'RESET' })
+    actor.send({ type: 'EDIT', eventId: 'e2', recommendation: 'retain' })
+
+    expect(actor.getSnapshot().context.recommendation).toBe('retain')
   })
 
   it('CANCEL also resets disputedCriterion', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CHANGE', reasoning: 'x', disputedCriterion: 'Signed DPA required' })
     actor.send({ type: 'CANCEL' })
 
     expect(actor.getSnapshot().context.disputedCriterion).toBe('')
+  })
+
+  it('RESET abandons a challenge thread when the operator moves to another step', async () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+
+    actor.send({ type: 'RESET' })
+
+    expect(actor.getSnapshot().value).toBe('idle')
+    expect(actor.getSnapshot().context.eventId).toBeNull()
+    expect(actor.getSnapshot().context.thread).toEqual([])
+  })
+
+  it('RESET drops a form mid-draft even when a conversation preceded it', async () => {
+    const actor = start({})
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
+    actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
+    )
+    actor.send({ type: 'SKIP_TO_FORM' })
+    actor.send({ type: 'CHANGE', reasoning: 'half-written' })
+
+    actor.send({ type: 'RESET' })
+
+    expect(actor.getSnapshot().value).toBe('idle')
+    expect(actor.getSnapshot().context.reasoning).toBe('')
+    expect(actor.getSnapshot().context.thread).toEqual([])
   })
 })
 
@@ -233,7 +359,7 @@ describe('correction machine — challenge thread', () => {
 
   it('opens a thread on DISCUSS and sends the operator’s turn', async () => {
     const actor = start({})
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true)
 
     actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
@@ -260,7 +386,7 @@ describe('correction machine — challenge thread', () => {
         throw httpError(429, 'Rate limited by the model provider.')
       },
     })
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
 
     await vi.waitFor(() =>
@@ -277,7 +403,7 @@ describe('correction machine — challenge thread', () => {
     const actor = start({
       ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
     })
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'You ignored the attestation.' })
     await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
 
@@ -292,7 +418,7 @@ describe('correction machine — challenge thread', () => {
 
   it('refuses to accept a proposal the agent never made', async () => {
     const actor = start({})
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
     await vi.waitFor(() =>
       expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
@@ -308,7 +434,7 @@ describe('correction machine — challenge thread', () => {
     const actor = start({
       ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
     })
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'first' })
     await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
 
@@ -318,14 +444,14 @@ describe('correction machine — challenge thread', () => {
 
   it('lets the operator skip the conversation entirely', () => {
     const actor = start({})
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'SKIP_TO_FORM' })
     expect(actor.getSnapshot().value).toBe('editing')
   })
 
   it('backing out of the form returns to the conversation, not to nothing', async () => {
     const actor = start({})
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'Why revoke?' })
     await vi.waitFor(() =>
       expect(actor.getSnapshot().matches({ discussing: 'ready' })).toBe(true),
@@ -339,7 +465,7 @@ describe('correction machine — challenge thread', () => {
 
   it('still cancels to idle when there was no conversation', () => {
     const actor = start({})
-    actor.send({ type: 'EDIT', eventId: 'e1' })
+    actor.send({ type: 'EDIT', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'CANCEL' })
     expect(actor.getSnapshot().value).toBe('idle')
   })
@@ -348,7 +474,7 @@ describe('correction machine — challenge thread', () => {
     const actor = start({
       ask: async () => ({ reply: 'You are right.', suggestedCorrection: proposal }),
     })
-    actor.send({ type: 'DISCUSS', eventId: 'e1' })
+    actor.send({ type: 'DISCUSS', eventId: 'e1', recommendation: 'retain' })
     actor.send({ type: 'MESSAGE', content: 'You ignored the attestation.' })
     await vi.waitFor(() => expect(actor.getSnapshot().context.suggestion).not.toBeNull())
     actor.send({ type: 'ACCEPT_PROPOSAL' })

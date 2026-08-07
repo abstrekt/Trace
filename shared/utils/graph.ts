@@ -308,12 +308,25 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
       })
     }
 
-    // Execution order along the live path.
+    // Execution order along the live path — *within* a pass of the loop.
+    //
+    // Not across one. Columns only ever advance while a pass runs, so a target
+    // that doesn't sit to the right of its source is the loop starting again —
+    // and in this system the loop only ever starts again because a person
+    // reached in. `flow` means execution caused the next step, and nothing the
+    // first pass observed caused the operator to overrule it: the corrected
+    // decision's antecedents are the decision it supersedes and the human who
+    // wrote it, which the `supersedes` edge and the card's own `Operator` mark
+    // already carry. Drawing it anyway asserted a loop that closed by itself.
     for (let i = 1; i < live.length; i++) {
+      const from = live[i - 1]!
+      const to = live[i]!
+      if (columnFor(to.phase) <= columnFor(from.phase)) continue
+
       edges.push({
-        id: `flow-${live[i - 1]!.id}-${live[i]!.id}`,
-        source: live[i - 1]!.id,
-        target: live[i]!.id,
+        id: `flow-${from.id}-${to.id}`,
+        source: from.id,
+        target: to.id,
         kind: 'flow',
       })
     }

@@ -8,12 +8,7 @@ import {
 import { buildAuditExport } from '~~/shared/utils/auditExport'
 import type { TraceEvent } from '~~/shared/types/events'
 import { auditTrail } from '~~/shared/utils/events'
-import {
-  actorLabel,
-  formatTimestamp,
-  formatTimestampLocal,
-  toIsoTimestamp,
-} from '~~/shared/utils/labels'
+import { actorLabel, toIsoTimestamp } from '~~/shared/utils/labels'
 import { vendorById } from '~~/fixtures/vendors'
 
 const props = defineProps<{
@@ -37,11 +32,8 @@ const followSelection = defineModel<boolean>('followSelection', { default: false
 const listRef = ref<HTMLDivElement | null>(null)
 const selectedVendorId = ref<string | null>(null)
 const activityFilter = ref<AuditActivityFilter>(props.defaultActivityFilter ?? 'all')
-const localTimesReady = ref(false)
 
-onMounted(() => {
-  localTimesReady.value = true
-})
+const { displayLocalTime } = useLocalTimeDisplay()
 
 const entries = computed(() => auditTrail(props.events))
 
@@ -104,10 +96,6 @@ function onVendorSelect(value: string) {
   }
   selectedVendorId.value = value
   followSelection.value = false
-}
-
-function displayTimestamp(value: Date | string): string {
-  return localTimesReady.value ? formatTimestampLocal(value) : formatTimestamp(value)
 }
 
 function exportAuditTrail() {
@@ -214,9 +202,9 @@ defineExpose({
                 <time
                   class="shrink-0 text-xs tabular-nums text-muted"
                   :datetime="toIsoTimestamp(entry.createdAt)"
-                  :title="formatTimestamp(entry.createdAt)"
+                  :title="toIsoTimestamp(entry.createdAt)"
                 >
-                  {{ displayTimestamp(entry.createdAt) }}
+                  {{ displayLocalTime(entry.createdAt) }}
                 </time>
                 <span class="truncate text-xs text-muted" :title="entry.vendorId">
                   {{ vendorName(entry.vendorId) }}
@@ -235,7 +223,7 @@ defineExpose({
                   :icon="actorIcon(entry.actor)"
                   :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
                 />
-                <span class="text-xs capitalize text-muted">{{ entry.phase }}</span>
+                <span class="text-xs uppercase text-muted">{{ entry.phase }}</span>
               </div>
 
               <p v-if="entry.supersededBy" class="mt-1.5 text-xs text-warning">

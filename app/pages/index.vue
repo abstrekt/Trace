@@ -2,6 +2,7 @@
 import type { TraceEvent } from '~~/shared/types/events'
 import type { VendorFilters } from '~/composables/useAuditRows'
 import { activePath, perceivedRecord } from '~~/shared/utils/events'
+import { apiMessage } from '~/machines/correction'
 
 /**
  * Trace, whole.
@@ -37,7 +38,15 @@ const {
 const pending = computed(() => demoPending.value || (!!sessionId.value && sessionPending.value))
 const error = computed(() => demoError.value ?? sessionError.value)
 
-const toast = useToast()
+/**
+ * The server's reason for a failed load. Read out of the response body rather
+ * than off `statusMessage`, which is the HTTP reason phrase and therefore
+ * empty on HTTP/2 — see `apiMessage`. A page that can't load is the worst
+ * place to render a blank explanation.
+ */
+const loadErrorMessage = computed(
+  () => apiMessage(error.value) || 'The run could not be loaded. Reload to try again.',
+)
 
 /* -------------------------------------------------------------------------
  * View + selection, both carried in the URL
@@ -297,6 +306,28 @@ const detailRecord = computed(() =>
 )
 const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null)
 
+/** A challenge or correction draft belongs to one step. Moving the panel to
+ *  another node without resetting would mount the thread on the wrong event. */
+const CORRECTION_UI_STATES = new Set([
+  'discussing',
+  'editing',
+  'submitting',
+  'rejected',
+  'conflict',
+  'notFound',
+  'failed',
+])
+
+watch(
+  () => detailEvent.value?.id,
+  (nextId) => {
+    const { eventId } = replay.context.value
+    if (!eventId || nextId === eventId) return
+    if (!CORRECTION_UI_STATES.has(replay.state.value)) return
+    replay.reset()
+  },
+)
+
 /* -------------------------------------------------------------------------
  * Headings and announcements
  * ---------------------------------------------------------------------- */
@@ -368,12 +399,11 @@ watch(
     if (current === 'applied' && previous === 'submitting') {
       const corrected = events.value.find((e) => e.id === replay.context.value.eventId)
       if (corrected) pendingCorrectionJump.value = corrected.vendorId
-      toast.add({
-        title: 'Correction applied',
-        description: 'Replay started from your checkpoint.',
-        color: 'success',
-      })
-      branchAnnouncement.value = 'Correction applied. Replay started from your checkpoint.'
+      // The toast is raised at the API boundary in `useReplay`, which is the
+      // only place that sees what the correction actually did. This carries
+      // the same sentence to the live region so a screen reader hears the
+      // outcome rather than a generic "applied".
+      branchAnnouncement.value = `Correction applied. ${replay.lastOutcome.value}`
     }
     if (current === 'idle' && previous === 'refreshing') {
       if (pendingCorrectionJump.value) {
@@ -513,7 +543,7 @@ watch(
       v-else-if="error"
       color="error"
       title="Could not load the audit workspace"
-      :description="error.statusMessage ?? error.message"
+      :description="loadErrorMessage"
       variant="subtle"
       icon="i-lucide-triangle-alert"
       class="m-3"

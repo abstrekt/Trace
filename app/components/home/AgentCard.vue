@@ -7,18 +7,18 @@
  * It's a property of the run, so it's stated once, here.
  */
 defineProps<{
-  vendorCount: number
-  attentionCount: number
-  lastRunAt?: string | Date
-}>()
+  vendorCount: number;
+  attentionCount: number;
+  lastRunAt?: string | Date;
+}>();
 
 /** The count named an urgent thing without being able to act on it. Emits
  *  rather than filters directly — the page owns filter state, and every gate
  *  count in the app now narrows to the gated set rather than each one doing
  *  something subtly different. */
-defineEmits<{ 'open-queue': [] }>()
+defineEmits<{ "open-queue": [] }>();
 
-const { nodeTone } = useStatusTone()
+const { nodeTone } = useStatusTone();
 </script>
 
 <template>
@@ -53,12 +53,18 @@ const { nodeTone } = useStatusTone()
             class="flex items-center gap-1 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             :class="attentionCount ? 'hover:underline' : ''"
             :aria-label="
-              attentionCount ? `Show only the ${attentionCount} vendors needing review` : undefined
+              attentionCount
+                ? `Show only the ${attentionCount} vendors needing review`
+                : undefined
             "
             @click="attentionCount && $emit('open-queue')"
           >
             <UIcon
-              :name="attentionCount ? 'i-lucide-circle-alert' : 'i-lucide-circle-check-big'"
+              :name="
+                attentionCount
+                  ? 'i-lucide-circle-alert'
+                  : 'i-lucide-circle-check-big'
+              "
               class="size-3.5 shrink-0"
               aria-hidden="true"
             />

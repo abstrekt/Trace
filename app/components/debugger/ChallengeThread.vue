@@ -30,6 +30,15 @@ const error = computed(() => props.replay.threadError.value)
 
 const canSend = computed(() => draft.value.trim().length > 0 && !asking.value)
 
+/**
+ * The thread is capped server-side at `MAX_CHALLENGE_TURNS` messages, kept
+ * from the tail — so past the cap the agent stops seeing how the argument
+ * opened, and so does the record the correction is stored on. That was
+ * happening silently; an operator who thinks the agent still has their first
+ * point is arguing with something that has forgotten it.
+ */
+const atTurnLimit = computed(() => thread.value.length >= MAX_CHALLENGE_TURNS)
+
 function send() {
   if (!canSend.value) return
   props.replay.message(draft.value.trim())
@@ -104,6 +113,13 @@ const { slideUp } = useMotionPresets()
         {{ AGENT_NAME }} is reviewing its reasoning…
       </p>
     </div>
+
+    <p v-if="atTurnLimit" class="max-w-[70ch] text-xs text-muted">
+      This thread is at its {{ MAX_CHALLENGE_TURNS }}-message limit. From here the agent
+      stops seeing the earliest turns, and only the most recent
+      {{ MAX_CHALLENGE_TURNS }} are kept with the correction. Submit what you have, or
+      make your point again in one message.
+    </p>
 
     <p v-else class="max-w-[70ch] text-muted">
       Ask the agent why it decided this. It answers from the evidence it actually

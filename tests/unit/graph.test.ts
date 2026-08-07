@@ -393,4 +393,27 @@ describe('buildGraph — a compensated lane', () => {
   it('draws no pending placeholders — the loop finished twice', () => {
     expect(graph().pendingNodes).toEqual([])
   })
+
+  it('never runs a flow edge from one pass into the next', () => {
+    // `o1 → d2` would say the loop came round on its own. It didn't — a person
+    // overruled the decision, and what leads into `d2` is the decision it
+    // supersedes. `p1 → a1` stays: it spans the column the superseded decision
+    // left empty, but it still runs forwards inside one pass.
+    const flow = graph()
+      .edges.filter((e) => e.kind === 'flow')
+      .map((e) => [e.source, e.target])
+
+    expect(flow).toEqual([
+      ['p1', 'a1'],
+      ['a1', 'o1'],
+      ['d2', 'a2'],
+      ['a2', 'o2'],
+    ])
+  })
+
+  it('leads into the corrected decision from the one it replaces', () => {
+    const into = graph().edges.filter((e) => e.target === 'd2')
+
+    expect(into.map((e) => [e.kind, e.source])).toEqual([['supersedes', 'd1']])
+  })
 })

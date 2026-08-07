@@ -4,7 +4,9 @@ import type { ChallengeMessage } from '~~/shared/utils/challenge'
 import { activePath, type PerceivedRecord } from '~~/shared/utils/events'
 import { generalizeCorrection } from '~~/shared/utils/generalize'
 import { columnFor, cycleIndex, PHASE_SEQUENCE } from '~~/shared/utils/graph'
-import { correctionContext } from '~~/shared/utils/replay'
+import type { NodeTone } from '~/composables/useStatusTone'
+
+const { displayLocalTime } = useLocalTimeDisplay()
 
 const props = defineProps<{
   event: TraceEvent | null
@@ -27,16 +29,30 @@ const emit = defineEmits<{
 
 const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
 
-const needsReview = computed(
-  () => props.event?.phase === 'decide' && props.event.status === 'blocked',
-)
-
-// Any decide event not already replaced by a later correction can be
-// challenged, regardless of confidence or status — the server enforces only
-// phase and not-already-superseded (see planCorrection in shared/utils/replay.ts).
-const challengeable = computed(
+/**
+ * Any decide not already replaced by a later correction can be corrected —
+ * including one an operator wrote, since a correction can itself be wrong.
+ */
+const correctable = computed(
   () => props.event?.phase === 'decide' && !props.event.supersededBy,
 )
+
+/**
+ * ...but only the agent's own decisions can be *argued with*. Asking it to
+ * defend an operator's correction would have it speak as the author of words
+ * it never wrote, from a record that carries no confidence and no
+ * per-criterion verdicts. The route refuses this too.
+ */
+const challengeable = computed(
+  () => correctable.value && props.event?.actor === 'agent',
+)
+
+const needsReview = computed(
+  () => correctable.value && props.event?.status === 'blocked',
+)
+
+/** Whether the entry point opens a conversation or goes straight to the form. */
+const canDiscuss = computed(() => !!props.challengeEnabled && challengeable.value)
 
 const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
 const input = computed(() => (props.event?.input ?? {}) as Record<string, unknown>)
@@ -49,6 +65,16 @@ const rawEventData = computed(() => {
 })
 
 const { nodeTone, confidenceTone } = useStatusTone()
+
+const stepStatus = computed((): NodeTone => {
+  if (!props.event) return 'pending'
+  if (props.event.supersededBy) return 'superseded'
+  return props.event.status
+})
+
+const stepStatusTone = computed(() =>
+  nodeTone(props.event?.status ?? 'pending', !!props.event?.supersededBy),
+)
 
 const vendorName = computed(() => props.record?.name ?? props.event?.vendorId ?? '')
 const documents = computed(() => props.record?.documents ?? [])
@@ -213,24 +239,64 @@ watch(
   },
 )
 
+/**
+ * The outcome this decision currently carries — where the form opens.
+ *
+ * A correction that changes only the reasoning is a real and common intent, so
+ * "leave it alone" has to mean "keep what stands". The alternative, which is
+ * what shipped, is a form whose outcome is a constant the operator never chose.
+ */
+const currentRecommendation = computed(() => {
+  const value = output.value.recommendation
+  return typeof value === 'string' ? value : 'retain'
+})
+
+/** Retain / revoke, in the operator's words, from the policy's own two. */
+const outcomeOptions = computed(() =>
+  RECOMMENDATIONS.map((value) => ({ label: recommendationLabel(value), value })),
+)
+
+/** What the correction would do to the action that already ran, if one did. */
+const outcomeEffect = computed(() => {
+  if (!priorAct.value) return 'none'
+  return actEffect(priorAct.value) === props.replay.context.value.recommendation
+    ? 'unchanged'
+    : 'reversed'
+})
+
+/** The verb the submit button can honestly use. */
+const submitLabel = computed(() => {
+  if (!priorAct.value) return 'Correct and replay'
+  return outcomeEffect.value === 'unchanged' ? 'Correct the reasoning' : 'Correct and reverse'
+})
+
 function startEditing() {
-  if (props.event) props.replay.edit(props.event.id)
+  if (props.event) props.replay.edit(props.event.id, currentRecommendation.value)
 }
 
 /**
  * One entry point, two destinations. With a model configured the operator
- * argues first and the form is one click further in; without one they land
- * straight on the form. The button never promises a conversation that cannot
- * happen.
+ * argues first and the form is one click further in; without one — or on a
+ * decision the agent didn't make — they land straight on the form. The button
+ * never promises a conversation that cannot happen.
  */
 function startCorrection() {
   if (!props.event) return
-  if (props.challengeEnabled) props.replay.discuss(props.event.id)
-  else props.replay.edit(props.event.id)
+  if (canDiscuss.value) props.replay.discuss(props.event.id, currentRecommendation.value)
+  else props.replay.edit(props.event.id, currentRecommendation.value)
 }
 
 const correctionIdle = computed(
   () => !props.replay.isEditing.value && !props.replay.isDiscussing.value,
+)
+
+/** The correction machine is session-scoped; only show its UI on the step it
+ *  was opened for. Navigation resets the machine, but this guards the frame
+ *  between a selection change and the watcher firing. */
+const isCorrectionTarget = computed(
+  () =>
+    !props.replay.context.value.eventId ||
+    props.replay.context.value.eventId === props.event?.id,
 )
 
 function viewCurrentStep() {
@@ -287,7 +353,7 @@ const { slideUp } = useMotionPresets()
         -->
         <div
           :data-testid="needsReview ? 'review-banner' : undefined"
-          class="rounded-panel border px-4 py-3 flex flex-wrap items-start justify-between gap-3"
+          class="rounded-panel border px-4 py-3 space-y-3"
           :class="
             needsReview
               ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40'
@@ -297,19 +363,16 @@ const { slideUp } = useMotionPresets()
           <div class="min-w-0 space-y-1.5">
             <p
               data-testid="decision-heading"
-              class="flex flex-wrap items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"
-              :class="nodeTone(event.status).text"
+              class="flex w-full items-center gap-1.5 text-xs font-semibold tracking-wide"
             >
-              <UIcon
-                :name="nodeTone(event.status).icon"
-                class="size-3 shrink-0"
-                aria-hidden="true"
-              />
-              <span class="capitalize">{{ event.phase }}</span>
-              <span aria-hidden="true">·</span>
-              <span>{{ nodeTone(event.status).label }}</span>
+              <span class="uppercase">{{ event.phase }}</span>
               <span aria-hidden="true" class="text-muted">·</span>
-              <span class="text-muted">{{ stepLabel }}</span>
+              <UiStatusBadge
+                variant="plain"
+                :status="stepStatus"
+                :label="stepStatusTone.label"
+              />
+              <span class="ml-auto text-muted">{{ stepLabel }}</span>
             </p>
 
             <h2 class="text-lg font-semibold leading-tight">{{ headline }}</h2>
@@ -330,32 +393,26 @@ const { slideUp } = useMotionPresets()
                 {{ event.actor === 'human' ? 'Corrected by an operator' : AGENT_NAME }}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{{ formatTimestamp(event.createdAt) }}</span>
+              <span>{{ displayLocalTime(event.createdAt) }}</span>
             </p>
           </div>
 
-          <UButton
-            v-if="needsReview && correctionIdle"
-            data-testid="start-correction"
-            :icon="challengeEnabled ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
-            size="sm"
-            class="shrink-0"
-            @click="startCorrection"
+          <div
+            v-if="correctable && correctionIdle"
+            class="flex justify-end"
           >
-            {{ challengeEnabled ? 'Challenge agent' : 'Correct this decision' }}
-          </UButton>
-          <UButton
-            v-else-if="challengeable && correctionIdle"
-            data-testid="start-challenge"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            :icon="challengeEnabled ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
-            class="shrink-0"
-            @click="startCorrection"
-          >
-            {{ challengeEnabled ? 'Challenge agent' : 'Challenge this decision' }}
-          </UButton>
+            <UButton
+              :data-testid="needsReview ? 'start-correction' : 'start-challenge'"
+              :icon="canDiscuss ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
+              :variant="needsReview ? 'solid' : 'outline'"
+              :color="needsReview ? 'primary' : 'neutral'"
+              size="sm"
+              class="shrink-0"
+              @click="startCorrection"
+            >
+              {{ canDiscuss ? 'Challenge agent' : 'Correct this decision' }}
+            </UButton>
+          </div>
         </div>
 
         <!--
@@ -628,6 +685,17 @@ const { slideUp } = useMotionPresets()
             Corrected after a {{ challengeTranscript.length }}-turn challenge
           </summary>
           <div class="mt-2 rounded-panel border border-default bg-muted p-3 space-y-3">
+            <!-- Said rather than left to be inferred: a thread that ran past the
+                 cap is stored from its tail, so the argument on the record may
+                 not start where the argument did. -->
+            <p
+              v-if="challengeTranscript.length >= MAX_CHALLENGE_TURNS"
+              class="max-w-[70ch] text-xs text-muted"
+            >
+              This challenge ran past the {{ MAX_CHALLENGE_TURNS }}-message limit. Only the
+              most recent {{ MAX_CHALLENGE_TURNS }} were kept — earlier turns are not on
+              the record.
+            </p>
             <div v-for="(turn, index) in challengeTranscript" :key="index" class="space-y-1">
               <p class="text-xs font-semibold uppercase tracking-wide text-muted">
                 {{ turn.role === 'operator' ? 'Operator' : AGENT_NAME }}
@@ -638,13 +706,16 @@ const { slideUp } = useMotionPresets()
         </details>
 
         <div
-          v-if="challengeable && replay.isDiscussing.value"
+          v-if="challengeable && isCorrectionTarget && replay.isDiscussing.value"
           class="border-t border-default pt-4"
         >
           <DebuggerChallengeThread :replay="replay" :documents="documents" />
         </div>
 
-        <div v-if="challengeable && replay.isEditing.value" class="border-t border-default pt-4 space-y-2">
+        <div
+          v-if="correctable && isCorrectionTarget && replay.isEditing.value"
+          class="border-t border-default pt-4 space-y-2"
+        >
           <div class="space-y-2">
             <!--
               Stated where the operator would otherwise wonder what happened to
@@ -657,6 +728,12 @@ const { slideUp } = useMotionPresets()
               (<code class="font-mono">GROQ_API_KEY</code>). Correcting the decision
               directly works without one.
             </p>
+            <!-- The other reason there's no conversation here, and the one a key
+                 can't fix: this decision is the operator's own. -->
+            <p v-else-if="!challengeable" class="max-w-[70ch] text-xs text-muted">
+              This decision is an operator correction, not the agent's — there is nothing
+              for it to defend. Correcting it again supersedes it.
+            </p>
 
             <!--
               Said before the operator commits, not after. This decision already
@@ -667,20 +744,40 @@ const { slideUp } = useMotionPresets()
             -->
             <UAlert
               v-if="priorAct"
-              color="warning"
+              :color="outcomeEffect === 'reversed' ? 'warning' : 'neutral'"
               variant="subtle"
               icon="i-lucide-undo-2"
               title="This decision already ran"
             >
               <template #description>
-                <p class="max-w-[70ch]">
+                <!-- Follows the outcome selected below rather than describing one
+                     branch of it. Keeping the outcome runs nothing, and an
+                     operator should not have to submit to find that out. -->
+                <p v-if="outcomeEffect === 'reversed'" class="max-w-[70ch]">
                   {{ actSummary(priorAct) }} on
                   {{ formatDay(priorAct.createdAt) }}. Changing the outcome issues a
                   compensating action to reverse it — the original stays on the
                   record, and the time in between isn’t undone.
                 </p>
+                <p v-else class="max-w-[70ch]">
+                  {{ actSummary(priorAct) }} on
+                  {{ formatDay(priorAct.createdAt) }}, and this correction keeps that
+                  outcome — so nothing runs again. The reasoning on the record changes;
+                  the action already taken stands.
+                </p>
               </template>
             </UAlert>
+
+            <URadioGroup
+              :model-value="replay.context.value.recommendation"
+              :items="outcomeOptions"
+              orientation="horizontal"
+              legend="What should the outcome be?"
+              :disabled="replay.isSubmitting.value"
+              :ui="{ legend: 'text-xs font-medium' }"
+              @update:model-value="replay.setRecommendation(String($event))"
+            />
+
             <label v-if="disputedCriterionOptions.length > 1" class="block">
               <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
               <USelect
@@ -758,7 +855,7 @@ const { slideUp } = useMotionPresets()
                 :disabled="!replay.context.value.reasoning.trim()"
                 @click="replay.submit()"
               >
-                Correct and replay
+                {{ submitLabel }}
               </UButton>
               <!-- "Back" rather than "Cancel" when a conversation is waiting
                    behind this form — cancel implies the thread is discarded,
@@ -777,7 +874,7 @@ const { slideUp } = useMotionPresets()
         </div>
 
         <UAlert
-          v-if="replay.failure.value"
+          v-if="isCorrectionTarget && replay.failure.value"
           v-motion
           :initial="slideUp.initial"
           :enter="slideUp.enter"

@@ -13,79 +13,79 @@
  */
 
 function titleize(slug: string): string {
-  const spaced = slug.replace(/[-_]/g, ' ')
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1)
+  const spaced = slug.replace(/[-_]/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
 /** The one digital employee running this audit. Placeholder for a world with
  *  more than one — nothing models multiple agents yet. */
-export const AGENT_NAME = 'Compliance Reviewer Agent'
+export const AGENT_NAME = "Compliance Reviewer Agent";
 
 const DOCUMENT_LABELS: Record<string, string> = {
-  'soc2-type-ii': 'SOC 2 Type II report',
-  'dpa': 'Data processing agreement',
-  'w9': 'W-9 tax form',
-  'msa': 'Master service agreement',
-  'pen-test': 'Penetration test',
-  'security-attestation': 'Security attestation',
-}
+  "soc2-type-ii": "SOC 2 Type II report",
+  dpa: "Data processing agreement",
+  w9: "W-9 tax form",
+  msa: "Master service agreement",
+  "pen-test": "Penetration test",
+  "security-attestation": "Security attestation",
+};
 
 export function documentLabel(type: string): string {
-  return DOCUMENT_LABELS[type] ?? titleize(type)
+  return DOCUMENT_LABELS[type] ?? titleize(type);
 }
 
 const SCOPE_LABELS: Record<string, string> = {
-  'customer-pii': 'customer PII',
-  'billing-exports': 'billing exports',
-  'product-telemetry': 'product telemetry',
-  'audit-logs': 'audit logs',
-  'shipment-manifests': 'shipment manifests',
-  'marketing-assets': 'marketing assets',
-}
+  "customer-pii": "customer PII",
+  "billing-exports": "billing exports",
+  "product-telemetry": "product telemetry",
+  "audit-logs": "audit logs",
+  "shipment-manifests": "shipment manifests",
+  "marketing-assets": "marketing assets",
+};
 
 export function scopeLabel(scope: string): string {
-  return SCOPE_LABELS[scope] ?? scope.replace(/[-_]/g, ' ')
+  return SCOPE_LABELS[scope] ?? scope.replace(/[-_]/g, " ");
 }
 
 const TIER_LABELS: Record<string, string> = {
-  processor: 'Processor tier',
-  vendor: 'Vendor tier',
-  'low-risk': 'Low-risk tier',
-}
+  processor: "Processor tier",
+  vendor: "Vendor tier",
+  "low-risk": "Low-risk tier",
+};
 
 export function tierLabel(tier: string): string {
-  return TIER_LABELS[tier] ?? titleize(tier)
+  return TIER_LABELS[tier] ?? titleize(tier);
 }
 
 export function policyLabel(policy: string): string {
-  return titleize(policy)
+  return titleize(policy);
 }
 
 const ACTOR_LABELS: Record<string, string> = {
-  agent: 'Agent',
+  agent: "Agent",
   // Not "You" — an audit trail is often read by someone other than whoever
   // made the correction.
-  human: 'Operator',
-}
+  human: "Operator",
+};
 
 export function actorLabel(actor: string): string {
-  return ACTOR_LABELS[actor] ?? titleize(actor)
+  return ACTOR_LABELS[actor] ?? titleize(actor);
 }
 
 const RECOMMENDATION_LABELS: Record<string, string> = {
-  retain: 'Retain access',
-  revoke: 'Revoke access',
-}
+  retain: "Retain access",
+  revoke: "Revoke access",
+};
 
 export function recommendationLabel(recommendation: string): string {
-  return RECOMMENDATION_LABELS[recommendation] ?? titleize(recommendation)
+  return RECOMMENDATION_LABELS[recommendation] ?? titleize(recommendation);
 }
 
 /** "a, b and c" — for reading scopes aloud in a sentence. */
 export function listPhrase(items: string[]): string {
-  if (items.length === 0) return ''
-  if (items.length === 1) return items[0]!
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+  if (items.length === 0) return "";
+  if (items.length === 1) return items[0]!;
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /** "Revoke access to customer PII and billing exports" — the decision with
@@ -94,15 +94,15 @@ export function recommendationSentence(
   recommendation: string,
   scopes: string[] = [],
 ): string {
-  const action = recommendationLabel(recommendation)
-  if (scopes.length === 0) return action
-  return `${action} to ${listPhrase(scopes.map(scopeLabel))}`
+  const action = recommendationLabel(recommendation);
+  if (scopes.length === 0) return action;
+  return `${action} to ${listPhrase(scopes.map(scopeLabel))}`;
 }
 
 /** The bands, in one place — `confidenceLabel` and the audit table's column
  *  both read from here, so the thresholds can't drift apart. */
-export function confidenceBand(value: number): 'High' | 'Moderate' | 'Low' {
-  return value >= 0.9 ? 'High' : value >= 0.75 ? 'Moderate' : 'Low'
+export function confidenceBand(value: number): "High" | "Moderate" | "Low" {
+  return value >= 0.9 ? "High" : value >= 0.75 ? "Moderate" : "Low";
 }
 
 /**
@@ -113,36 +113,46 @@ export function confidenceBand(value: number): 'High' | 'Moderate' | 'Low' {
  * percent directly — the noun is redundant there and costs real width.
  */
 export function confidenceLabel(value: number): string {
-  return `${confidenceBand(value)} confidence · ${Math.round(value * 100)}%`
+  return `${confidenceBand(value)} confidence · ${Math.round(value * 100)}%`;
 }
 
 const DOCUMENT_STATUS_LABELS: Record<string, string> = {
-  current: 'Current',
-  expired: 'Expired',
-  signed: 'Signed',
-}
+  current: "Current",
+  expired: "Expired",
+  signed: "Signed",
+};
 
 export function documentStatusLabel(status: string): string {
-  return DOCUMENT_STATUS_LABELS[status] ?? titleize(status)
+  return DOCUMENT_STATUS_LABELS[status] ?? titleize(status);
 }
 
 /** Expired documents are the thing a reviewer is scanning for. */
 export function documentStatusTone(status: string): string {
-  return status === 'expired' ? 'text-error' : 'text-muted'
+  return status === "expired" ? "text-error" : "text-muted";
 }
 
 const MONTH_ABBREVIATIONS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-] as const
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 /** Rendered wherever a date is missing or unreadable, so a row never collapses. */
-const EMPTY_DATE = '—'
+const EMPTY_DATE = "—";
 
 function toDate(value: Date | string | null | undefined): Date | null {
-  if (value === null || value === undefined || value === '') return null
-  const date = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(date.getTime()) ? null : date
+  if (value === null || value === undefined || value === "") return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /**
@@ -159,9 +169,9 @@ function toDate(value: Date | string | null | undefined): Date | null {
  * No zero-padding on the day — `9-Aug-2026`, not `09-Aug-2026`.
  */
 export function formatDay(value: Date | string | null | undefined): string {
-  const date = toDate(value)
-  if (!date) return EMPTY_DATE
-  return `${date.getUTCDate()}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`
+  const date = toDate(value);
+  if (!date) return EMPTY_DATE;
+  return `${date.getUTCDate()}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`;
 }
 
 /**
@@ -169,36 +179,40 @@ export function formatDay(value: Date | string | null | undefined): string {
  * depends on the document's own lifecycle, so the label comes with it.
  */
 export function documentDate(doc: Record<string, unknown>): string | null {
-  if (typeof doc.expiredOn === 'string') return `Expired ${formatDay(doc.expiredOn)}`
-  if (typeof doc.expiresOn === 'string') return `Valid through ${formatDay(doc.expiresOn)}`
-  if (typeof doc.signedOn === 'string') return `Signed ${formatDay(doc.signedOn)}`
-  if (typeof doc.filedOn === 'string') return `Filed ${formatDay(doc.filedOn)}`
-  if (typeof doc.completedOn === 'string') return `Completed ${formatDay(doc.completedOn)}`
-  return null
+  if (typeof doc.expiredOn === "string")
+    return `Expired ${formatDay(doc.expiredOn)}`;
+  if (typeof doc.expiresOn === "string")
+    return `Valid through ${formatDay(doc.expiresOn)}`;
+  if (typeof doc.signedOn === "string")
+    return `Signed ${formatDay(doc.signedOn)}`;
+  if (typeof doc.filedOn === "string") return `Filed ${formatDay(doc.filedOn)}`;
+  if (typeof doc.completedOn === "string")
+    return `Completed ${formatDay(doc.completedOn)}`;
+  return null;
 }
 
 const CRITERION_STATUS_LABELS: Record<string, string> = {
-  met: 'Met',
-  unmet: 'Not met',
-  'not-applicable': 'N/A',
-}
+  met: "Met",
+  unmet: "Not met",
+  "not-applicable": "N/A",
+};
 
 export function criterionStatusLabel(status: string): string {
-  return CRITERION_STATUS_LABELS[status] ?? titleize(status)
+  return CRITERION_STATUS_LABELS[status] ?? titleize(status);
 }
 
 export function criterionStatusTone(status: string): string {
-  if (status === 'unmet') return 'text-error'
-  if (status === 'met') return 'text-success'
+  if (status === "unmet") return "text-error";
+  if (status === "met") return "text-success";
   // Not `text-dimmed` — that token is decorative only (see main.css) and
   // fails AA as text. "Not applicable" still has to be readable.
-  return 'text-muted'
+  return "text-muted";
 }
 
 export function criterionStatusIcon(status: string): string {
-  if (status === 'unmet') return 'i-lucide-circle-x'
-  if (status === 'met') return 'i-lucide-circle-check'
-  return 'i-lucide-circle-minus'
+  if (status === "unmet") return "i-lucide-circle-x";
+  if (status === "met") return "i-lucide-circle-check";
+  return "i-lucide-circle-minus";
 }
 
 /**
@@ -209,58 +223,82 @@ export function criterionStatusIcon(status: string): string {
  * "All 1 applicable requirements met".
  */
 export function criteriaSummary(results: { status: string }[]): string {
-  const unmet = results.filter((r) => r.status === 'unmet').length
-  const applicable = results.filter((r) => r.status !== 'not-applicable').length
+  const unmet = results.filter((r) => r.status === "unmet").length;
+  const applicable = results.filter(
+    (r) => r.status !== "not-applicable",
+  ).length;
 
   if (unmet === 0) {
     return applicable === 1
-      ? 'The only applicable requirement is met'
-      : `All ${applicable} applicable requirements met`
+      ? "The only applicable requirement is met"
+      : `All ${applicable} applicable requirements met`;
   }
 
-  const noun = applicable === 1 ? 'requirement' : 'requirements'
-  return `${unmet} of ${applicable} applicable ${noun} not met`
+  const noun = applicable === 1 ? "requirement" : "requirements";
+  return `${unmet} of ${applicable} applicable ${noun} not met`;
 }
 
-export function formatTimestamp(value: Date | string): string {
-  const date = toDate(value)
-  if (!date) return EMPTY_DATE
-  const hours = String(date.getUTCHours()).padStart(2, '0')
-  const minutes = String(date.getUTCMinutes()).padStart(2, '0')
-  return `${formatDay(date)}, ${hours}:${minutes} UTC`
+function formatClock12(date: Date, utc: boolean): string {
+  const hours = utc ? date.getUTCHours() : date.getHours();
+  const minutes = utc ? date.getUTCMinutes() : date.getMinutes();
+  const hour12 = hours % 12 || 12;
+  const period = hours < 12 ? "am" : "pm";
+  return `${hour12}:${String(minutes).padStart(2, "0")}${period}`;
 }
 
-function formatLocalDay(date: Date): string {
-  return `${date.getDate()}-${MONTH_ABBREVIATIONS[date.getMonth()]}-${date.getFullYear()}`
+/** Short TZ label in parentheses — `IST`, not `GMT+5:30`. */
+function localTimezoneAbbrev(date: Date): string {
+  const locales = ["en-IN", "en-US", "en-GB"];
+  const attempts: Intl.DateTimeFormatOptions["timeZoneName"][] = [
+    "short",
+    "shortGeneric",
+  ];
+  let fallback = "";
+
+  for (const locale of locales) {
+    for (const timeZoneName of attempts) {
+      try {
+        const parts = new Intl.DateTimeFormat(locale, {
+          timeZoneName,
+        }).formatToParts(date);
+        const abbr =
+          parts.find((part) => part.type === "timeZoneName")?.value ?? "";
+        if (!abbr) continue;
+        if (!fallback) fallback = abbr;
+        if (!abbr.startsWith("GMT")) return abbr;
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return fallback;
 }
 
-function localTimezoneLabel(date: Date): string {
-  return (
-    Intl.DateTimeFormat(undefined, { timeZoneName: 'short' })
-      .formatToParts(date)
-      .find((part) => part.type === 'timeZoneName')?.value ?? ''
-  )
+/** SSR placeholder — same shape as local display, UTC clock. */
+export function formatUtcTime(value: Date | string): string {
+  const date = toDate(value);
+  if (!date) return EMPTY_DATE;
+  return `${formatClock12(date, true)} (UTC)`;
 }
 
 /**
- * Activity log display — the reader's local timezone, not UTC.
+ * Browser-local clock — `6:23am (IST)`.
  *
- * Scoped to client-rendered surfaces: local getters differ between the Node
- * server and the browser, so callers gate on hydration before swapping from
- * `formatTimestamp`. Stored instants stay UTC; hover `title` carries the UTC
- * string for audit precision.
+ * Call from the client after hydration, or gate with `useLocalTimeDisplay` so
+ * SSR can show `formatUtcTime` first. Hover `title` should carry `toIsoTimestamp`.
  */
-export function formatTimestampLocal(value: Date | string): string {
-  const date = toDate(value)
-  if (!date) return EMPTY_DATE
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  const tz = localTimezoneLabel(date)
-  const day = formatLocalDay(date)
-  return tz ? `${day}, ${hours}:${minutes} ${tz}` : `${day}, ${hours}:${minutes}`
+export function formatLocalTime(value: Date | string): string {
+  const date = toDate(value);
+  if (!date) return EMPTY_DATE;
+  const clock = formatClock12(date, false);
+  const abbr = localTimezoneAbbrev(date);
+  return abbr ? `${clock} (${abbr})` : clock;
 }
 
-export function toIsoTimestamp(value: Date | string | null | undefined): string {
-  const date = toDate(value)
-  return date ? date.toISOString() : ''
+export function toIsoTimestamp(
+  value: Date | string | null | undefined,
+): string {
+  const date = toDate(value);
+  return date ? date.toISOString() : "";
 }
