@@ -11,9 +11,11 @@ import { deriveSessionStatus } from '../shared/utils/session'
  * Truncates first, so running it twice leaves exactly one session rather
  * than accumulating duplicates — that's what makes the demo repeatable.
  *
- * The deployed app doesn't need this: `/api/demo-session` seeds on first
- * visit. This is for local resets and for putting a known state in place
- * before a demo.
+ * Production runs this during the Vercel build (`vercel.json` buildCommand)
+ * after `drizzle-kit push` — every `vercel deploy --prod` wipes and reseeds
+ * Neon to the canonical blocked state. `/api/demo-session` still seeds on an
+ * empty database as a fallback if the build step fails. Locally: `pnpm db:seed`
+ * or `pnpm setup`.
  */
 const DATABASE_URL = process.env.DATABASE_URL
 

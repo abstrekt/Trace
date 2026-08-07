@@ -15,8 +15,10 @@ const SEED_LOCK_KEY = 8317
  * The demo's entry point: returns the newest session, seeding one if the
  * database is empty.
  *
- * This is what makes FR12 hold without a deploy-time step — a reviewer opening
- * a cold URL lands on a real blocked session rather than an empty workspace.
+ * Primary seeding happens at deploy time (`vercel.json` runs `db:seed` after
+ * build). This path is the fallback when the database is still empty — e.g.
+ * build-time seed failed — and still satisfies FR12: a reviewer lands on a real
+ * blocked session rather than an empty workspace.
  *
  * Deliberately *not* `/api/sessions/current`: a static segment there collides
  * with `/api/sessions/:id`, and while Nitro resolves it at runtime, the typed

@@ -1181,3 +1181,15 @@ One convergence is worth stating plainly rather than dressing up: their *"Contro
 **Reasoning:** Operators read the trail as one marker moving through the chain; a comet that grows with edge length and edges that light in canvas sort order both broke that read. Measuring each bezier and normalizing dash to 24px fixes length; `segment` duration plus `activePath` edge walk fixes relay timing and Perceive → Observe sequence.
 
 **Deliberately cut:** Constant-speed traversal across edges of different lengths (speed varies, comet length stays fixed). Vitest for CSS stroke animation. New border tokens beyond existing `--ui-border-accented`.
+
+---
+
+## Deploy-time seed and manual-only production — 2026-08-07
+
+**Decision:** Production stays on manual `vercel deploy --prod` with no Vercel Git integration (no auto-deploy on `main` push). Each deploy runs `nuxt build && pnpm db:push && pnpm db:seed` via [`vercel.json`](vercel.json) — wipe and reseed Neon to the canonical blocked state before the new build goes live. `/api/demo-session` keeps its empty-DB + advisory-lock seed path as fallback only.
+
+**Alternatives considered:** Vercel GitHub auto-deploy on push — rejected; user wants deploys explicit, not tied to `main`. Seed-if-empty at deploy time — rejected; wipe/reseed every deploy guarantees reviewers always see the canonical demo regardless of prior corrections on prod. Removing request-time seed entirely — rejected; if build-time seed fails, cold URL would show an empty workspace until someone intervenes.
+
+**Reasoning:** Deploy-time seed removes first-visit latency and the concurrent cold-start race from the happy path while reusing the existing `scripts/seed.ts` implementation. Manual CLI deploy matches a demo project where production promotion is intentional. `DATABASE_URL` must be available at **Build** scope on Vercel (not just runtime) for `drizzle-kit push` and seed to run during the build.
+
+**Deliberately cut:** Git auto-deploy. Local `pnpm build` touching the database — `vercel.json` overrides the build command on Vercel only; local builds stay `nuxt build` only.

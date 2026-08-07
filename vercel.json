@@ -1,0 +1,3 @@
+{
+  "buildCommand": "nuxt build && pnpm db:push && pnpm db:seed"
+}

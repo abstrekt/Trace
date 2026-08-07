@@ -85,6 +85,23 @@ Open [http://localhost:4000](http://localhost:4000) — the worklist opens on th
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |
 
+## Deploy
+
+Production is manual — **do not** connect `abstrekt/Zamp` in Vercel Git settings (no auto-deploy on `main` push).
+
+```bash
+vercel deploy --prod
+```
+
+Each deploy builds the app, runs `drizzle-kit push`, then wipes and reseeds Neon to the canonical blocked demo state (same as `pnpm db:seed`). Reviewers land on a ready session with no first-visit seed latency.
+
+| Prerequisite | Detail |
+|--------------|--------|
+| `DATABASE_URL` on Vercel | Neon **pooled** connection string; must be scoped to **Production** and **Build** (seed runs during the build) |
+| `GROQ_API_KEY` on Vercel | Optional; runtime only — enables the challenge thread |
+
+Live URL: [trace-one-mauve.vercel.app](https://trace-one-mauve.vercel.app)
+
 ## Environment variables
 
 Copy [`.env.example`](.env.example) to `.env` — `pnpm setup` does this automatically if `.env` is missing.
