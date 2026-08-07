@@ -53,7 +53,11 @@ export async function applyCorrection(
     const result = planCorrection(existing, eventId, correction, {
       branchId,
       continuation: target
-        ? continuationFor(target.vendorId, correction.recommendation)
+        ? continuationFor(target.vendorId, correction.recommendation, {
+            // The follow-up names the cause the operator actually pointed at,
+            // rather than guessing one.
+            disputedCriterion: correction.disputedCriterion,
+          })
         : [],
     })
 

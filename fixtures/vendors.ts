@@ -4,7 +4,7 @@ import type {
   EventPhase,
   EventStatus,
 } from '../shared/types/events'
-import { listPhrase, scopeLabel } from '../shared/utils/labels'
+import { formatDay, listPhrase, scopeLabel } from '../shared/utils/labels'
 
 /**
  * The demo dataset: fifteen vendors in a quarterly access review.
@@ -840,6 +840,117 @@ export function vendorById(id: string): VendorFixture | undefined {
   return vendors.find((v) => v.id === id)
 }
 
+/** The Q3 renewal window Meridian's own SOC 2 note refers to. */
+const REVIEW_WINDOW_END = '2026-09-30'
+
+/** The next quarterly cycle. Pinned, not computed — the fixtures are
+ *  date-pinned for determinism and a floating date drifts the tests. */
+const NEXT_REVIEW = '2027-01-01'
+
+function documentOf(
+  vendor: Omit<VendorFixture, 'chain'>,
+  type: string,
+): VendorDocument | undefined {
+  return vendor.documents.find((d) => d.type === type)
+}
+
+/**
+ * What a retained-on-override decision actually leaves open.
+ *
+ * Derived from the criterion the operator disputed and the vendor's own
+ * document record. This was previously one hardcoded sentence — *"Re-review
+ * scheduled for 2026-09-30, pending SOC 2 renewal"* — emitted for every
+ * vendor. It was true for Meridian and false for the other three gated cases:
+ * Ledgerline's SOC 2 runs to 2027-03-31, Ferrous is a tier misclassification,
+ * Solstice has no DPA at all. It was false for every completed vendor
+ * challenged after the fact too.
+ *
+ * A follow-up that names the wrong cause is worse than one that names none: it
+ * writes a fabricated remediation onto a compliance record that the rest of
+ * this product asks people to trust. So the fallback names no cause at all.
+ *
+ * Order matters. The tier/scope contradiction is checked first because it
+ * explains why the criteria were misapplied in the first place — Ferrous's
+ * SOC 2 is current, so a criterion-first branch would diagnose it as a scope
+ * question and miss the classification error underneath.
+ */
+export function retainFollowUp(
+  vendor: Omit<VendorFixture, 'chain'>,
+  disputedCriterion?: string,
+): { summary: string; followUp: unknown } {
+  const soc2 = documentOf(vendor, 'soc2-type-ii')
+  const dpa = documentOf(vendor, 'dpa')
+
+  // Ferrous: the criteria were selected by tier, and the tier is wrong.
+  if (vendor.tier !== 'processor' && vendor.accessScope.includes('customer-pii')) {
+    return {
+      summary:
+        `Access retained on operator override. ${vendor.name} is classified ` +
+        `${vendor.tier}-tier with customer PII in scope, so the processor-tier ` +
+        'criteria were ruled not applicable by a classification the access scope ' +
+        'contradicts. Re-tiering by the vendor registry owner is outstanding.',
+      followUp: { type: 're-tier', owner: 'vendor-registry', scope: 'customer-pii' },
+    }
+  }
+
+  // Meridian: lapsed, with a renewal already under way.
+  if (disputedCriterion === SOC2_CRITERION && soc2?.status === 'expired') {
+    return {
+      summary:
+        `Access retained on operator override. The SOC 2 lapsed ` +
+        `${formatDay(soc2.expiredOn as string)} and renewal is in progress; ` +
+        `re-review scheduled for ${formatDay(REVIEW_WINDOW_END)}, pending that renewal.`,
+      followUp: { type: 're-review', due: REVIEW_WINDOW_END, reason: 'soc2-renewal' },
+    }
+  }
+
+  // Ledgerline: the report is valid; what it covers is the open question.
+  if (disputedCriterion === SOC2_CRITERION && soc2?.status === 'current') {
+    return {
+      summary:
+        `Access retained on operator override. The SOC 2 is current through ` +
+        `${formatDay(soc2.expiresOn as string)}; what its report covers is the open ` +
+        'question, not whether it is valid. Scope confirmation from the vendor is ' +
+        'outstanding ahead of the next review.',
+      followUp: { type: 'scope-confirmation', owner: 'vendor-risk', due: NEXT_REVIEW },
+    }
+  }
+
+  // Solstice: absent, not expired — and the agent cannot tell those apart.
+  if (disputedCriterion === DPA_CRITERION && !dpa) {
+    return {
+      summary:
+        'Access retained on operator override. No DPA was returned by the registry ' +
+        'for this review — absent, not expired. Source system to be checked directly ' +
+        'before a DPA is requested from procurement.',
+      followUp: { type: 'document-request', document: 'dpa', owner: 'procurement' },
+    }
+  }
+
+  if (disputedCriterion === DPA_CRITERION && dpa) {
+    return {
+      summary:
+        `Access retained on operator override. A DPA signed ` +
+        `${formatDay(dpa.signedOn as string)} is on file and was not weighed by the ` +
+        'original assessment.',
+      followUp: { type: 're-review', due: NEXT_REVIEW, reason: 'evidence-reweighed' },
+    }
+  }
+
+  return {
+    summary: `Access retained on operator override. Next scheduled review ${formatDay(NEXT_REVIEW)}.`,
+    followUp: { type: 'scheduled-review', due: NEXT_REVIEW },
+  }
+}
+
+export interface ContinuationOptions {
+  /** Which policy criterion the operator disputed — the reason the follow-up
+   *  names. Without it, a follow-up can only guess, and guessing is how the
+   *  previous hardcoded string came to claim a SOC 2 renewal for three vendors
+   *  that had none pending. */
+  disputedCriterion?: string
+}
+
 /**
  * What runs after a decision clears the review gate.
  *
@@ -849,6 +960,7 @@ export function vendorById(id: string): VendorFixture | undefined {
 export function continuationFor(
   vendorId: string,
   recommendation: string,
+  { disputedCriterion }: ContinuationOptions = {},
 ): ContinuationTemplate[] {
   const vendor = vendorById(vendorId)
   if (!vendor) {
@@ -879,14 +991,14 @@ export function continuationFor(
       status: 'done',
       input: { vendorId },
       output: retaining
-        ? {
-            summary:
-              'Access retained on operator override. Re-review scheduled for 2026-09-30, pending SOC 2 renewal.',
-            followUp: { type: 're-review', due: '2026-09-30' },
-          }
+        ? retainFollowUp(vendor, disputedCriterion)
         : {
+            // Stated as owed, not done: nothing in this system notifies anyone,
+            // and an audit record that says otherwise is the same class of
+            // falsehood as the remediation string above.
             summary:
-              'Vendor notified of revocation. Escalation ticket opened with procurement.',
+              'Access revoked on operator override. Revocation notice to the vendor ' +
+              'and procurement escalation both outstanding.',
             followUp: { type: 'escalation', owner: 'procurement' },
           },
     },

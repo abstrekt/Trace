@@ -5,7 +5,11 @@ import {
   BLOCKED_VENDOR_ID,
   BLOCKED_VENDOR_IDS,
   continuationFor,
+  CRITERIA,
+  DPA_CRITERION,
+  retainFollowUp,
   REVIEW_THRESHOLD,
+  SOC2_CRITERION,
   vendorById,
   vendors,
 } from '../../fixtures/vendors'
@@ -83,6 +87,61 @@ describe('vendor fixtures', () => {
   })
 })
 
+describe('retainFollowUp', () => {
+  it('never claims a SOC 2 renewal for a vendor whose SOC 2 is not expired', () => {
+    // The defect this replaces: a single hardcoded "pending SOC 2 renewal"
+    // string was written onto every retained override, contradicting three of
+    // the four gated vendors' own document records.
+    for (const vendor of vendors) {
+      const soc2 = vendor.documents.find((d) => d.type === 'soc2-type-ii')
+
+      for (const criterion of [...CRITERIA, undefined]) {
+        const { summary } = retainFollowUp(vendor, criterion)
+        if (/renewal/i.test(summary)) {
+          expect(soc2?.status, `${vendor.id} / ${criterion ?? 'no criterion'}`).toBe(
+            'expired',
+          )
+        }
+      }
+    }
+  })
+
+  it('names each gated vendor’s own cause', () => {
+    const cause = (id: string, criterion: string) =>
+      retainFollowUp(vendorById(id)!, criterion).summary
+
+    // Lapsed SOC 2, renewal genuinely under way.
+    expect(cause(BLOCKED_VENDOR_ID, SOC2_CRITERION)).toMatch(/renewal is in progress/)
+    // SOC 2 current to 2027 — what the report covers is the question.
+    expect(cause('ledgerline-analytics', SOC2_CRITERION)).toMatch(/current through/)
+    // The registry returned nothing; "never signed" and "not fetched" look alike.
+    expect(cause('solstice-crm', DPA_CRITERION)).toMatch(/absent, not expired/)
+    // A classification error, diagnosed ahead of any criterion verdict.
+    expect(cause('ferrous-distribution', SOC2_CRITERION)).toMatch(/Re-tiering/)
+  })
+
+  it('gives the four gated vendors four different follow-ups', () => {
+    const disputes: Array<[string, string]> = [
+      [BLOCKED_VENDOR_ID, SOC2_CRITERION],
+      ['ledgerline-analytics', SOC2_CRITERION],
+      ['solstice-crm', DPA_CRITERION],
+      ['ferrous-distribution', SOC2_CRITERION],
+    ]
+
+    const summaries = disputes.map(([id, criterion]) =>
+      retainFollowUp(vendorById(id)!, criterion).summary,
+    )
+
+    expect(new Set(summaries).size).toBe(disputes.length)
+  })
+
+  it('names no cause when the operator disputed nothing identifiable', () => {
+    // Silence is the honest default — inventing a reason is the bug.
+    const { summary } = retainFollowUp(vendorById('calyx-analytics')!)
+    expect(summary).not.toMatch(/SOC 2|DPA|re-tier/i)
+  })
+})
+
 describe('continuationFor', () => {
   it('retaining leaves scopes intact; revoking removes them', () => {
     expect((continuationFor(BLOCKED_VENDOR_ID, 'retain')[0]!.output as any).action).toBe(
@@ -91,6 +150,15 @@ describe('continuationFor', () => {
     expect((continuationFor(BLOCKED_VENDOR_ID, 'revoke')[0]!.output as any).action).toBe(
       'access-revoked',
     )
+  })
+
+  it('threads the disputed criterion into the observe’s follow-up', () => {
+    const observed = (criterion?: string) =>
+      (continuationFor('solstice-crm', 'retain', { disputedCriterion: criterion })[1]!
+        .output as any).summary
+
+    expect(observed(DPA_CRITERION)).toMatch(/absent, not expired/)
+    expect(observed()).not.toMatch(/absent, not expired/)
   })
 })
 

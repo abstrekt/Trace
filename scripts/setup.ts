@@ -36,4 +36,4 @@ run('pnpm', ['db:push'])
 console.log('Seeding demo data...')
 run('pnpm', ['db:seed'])
 
-console.log('\nSetup complete. Run `pnpm dev` and open http://localhost:3000')
+console.log('\nSetup complete. Run `pnpm dev` and open http://localhost:4000')
