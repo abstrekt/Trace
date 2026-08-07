@@ -5,7 +5,7 @@ import type {
   TraceEvent,
 } from '../types/events'
 import type { ChallengeMessage } from './challenge'
-import { activePath } from './events'
+import { actEffect, activePath } from './events'
 
 /**
  * Pure planning for a correction. Decides *what should happen*; the route
@@ -244,14 +244,6 @@ function planCompensation(
   })
 
   return steps
-}
-
-/** What an executed act did, as a recommendation. */
-export function actEffect(event: TraceEvent): string | null {
-  const action = (event.output as { action?: unknown } | null)?.action
-  if (action === 'access-revoked') return 'revoke'
-  if (action === 'access-retained' || action === 'access-restored') return 'retain'
-  return null
 }
 
 /** Whether an executed act already carried out what the correction concludes. */

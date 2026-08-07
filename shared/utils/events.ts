@@ -86,3 +86,19 @@ export function perceivedRecord(
   const output = perceive?.output as { record?: PerceivedRecord } | null | undefined
   return output?.record ?? null
 }
+
+/**
+ * What an executed act actually did, expressed as a recommendation.
+ *
+ * Lives here rather than beside the lineage planner because both the planner
+ * and the fixtures need it, and `fixtures/` importing the planner is a
+ * layering inversion — fixtures are data, the planner is logic that consumes
+ * them. It also broke the production bundle, which is how the inversion got
+ * noticed.
+ */
+export function actEffect(event: TraceEvent): string | null {
+  const action = (event.output as { action?: unknown } | null)?.action
+  if (action === 'access-revoked') return 'revoke'
+  if (action === 'access-retained' || action === 'access-restored') return 'retain'
+  return null
+}

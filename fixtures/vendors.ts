@@ -5,7 +5,7 @@ import type {
   EventStatus,
   TraceEvent,
 } from '../shared/types/events'
-import { actEffect } from '../shared/utils/replay'
+import { actEffect } from '../shared/utils/events'
 import { formatDay, listPhrase, scopeLabel } from '../shared/utils/labels'
 
 /**
