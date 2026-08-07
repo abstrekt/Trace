@@ -1,9 +1,17 @@
 const STORAGE_KEY = 'trace-debugger-layout'
 const LEGACY_KEY = 'trace-panel-collapse'
 
+export const VENDOR_PANE_LIMITS = {
+  min: 120,
+  max: 520,
+  /** Activity pane keeps at least this much height when resizing. */
+  activityMin: 120,
+} as const
+
 const DEFAULTS: DebuggerLayoutState = {
   taskWidth: 260,
   auditWidth: 300,
+  vendorPaneHeight: 280,
   taskOpen: true,
   detailOpen: true,
 }
@@ -16,6 +24,7 @@ const LIMITS = {
 interface DebuggerLayoutState {
   taskWidth: number
   auditWidth: number
+  vendorPaneHeight: number
   taskOpen: boolean
   detailOpen: boolean
 }
@@ -36,6 +45,7 @@ function readState(overrides?: Partial<DebuggerLayoutState>): DebuggerLayoutStat
       return {
         taskWidth: parsed.taskWidth ?? base.taskWidth,
         auditWidth: parsed.auditWidth ?? base.auditWidth,
+        vendorPaneHeight: parsed.vendorPaneHeight ?? base.vendorPaneHeight,
         taskOpen: parsed.taskOpen ?? base.taskOpen,
         detailOpen: parsed.detailOpen ?? base.detailOpen,
       }
@@ -63,20 +73,13 @@ function writeState(state: DebuggerLayoutState) {
 }
 
 /**
- * Two side panels: their widths, and whether they're open.
- *
- * Deliberately smaller than it was. This carried a `detailHeight` for a
- * bottom-docked detail pane, a `graphOpen` for a collapsible centre column, an
- * `auditOpen` for a fourth column, three `*ColumnStyle` computeds, four
- * toggles and a deprecated `usePanelCollapse` — every one orphaned as those
- * layouts were replaced, and none with a call site left. Persisted state that
- * nothing reads is worse than none: it writes a shape the next reader has to
- * reason about before finding out it means nothing.
+ * Side panel widths, vendor/activity split height, and open state.
  */
 export function useDebuggerLayout(options?: { defaults?: Partial<DebuggerLayoutState> }) {
   const routeDefaults = options?.defaults ?? {}
   const taskWidth = ref(routeDefaults.taskWidth ?? DEFAULTS.taskWidth)
   const auditWidth = ref(routeDefaults.auditWidth ?? DEFAULTS.auditWidth)
+  const vendorPaneHeight = ref(routeDefaults.vendorPaneHeight ?? DEFAULTS.vendorPaneHeight)
   const taskOpen = ref(routeDefaults.taskOpen ?? DEFAULTS.taskOpen)
   const detailOpen = ref(routeDefaults.detailOpen ?? DEFAULTS.detailOpen)
 
@@ -84,16 +87,18 @@ export function useDebuggerLayout(options?: { defaults?: Partial<DebuggerLayoutS
     const stored = readState(routeDefaults)
     taskWidth.value = stored.taskWidth
     auditWidth.value = stored.auditWidth
+    vendorPaneHeight.value = stored.vendorPaneHeight
     taskOpen.value = stored.taskOpen
     detailOpen.value = stored.detailOpen
   })
 
   watch(
-    [taskWidth, auditWidth, taskOpen, detailOpen],
-    ([taskW, auditW, task, detail]) => {
+    [taskWidth, auditWidth, vendorPaneHeight, taskOpen, detailOpen],
+    ([taskW, auditW, vendorH, task, detail]) => {
       writeState({
         taskWidth: taskW,
         auditWidth: auditW,
+        vendorPaneHeight: vendorH,
         taskOpen: task,
         detailOpen: detail,
       })
@@ -116,6 +121,17 @@ export function useDebuggerLayout(options?: { defaults?: Partial<DebuggerLayoutS
     )
   }
 
+  function resizeVendorPane(delta: number, containerHeight?: number) {
+    const maxFromContainer = containerHeight
+      ? containerHeight - VENDOR_PANE_LIMITS.activityMin
+      : VENDOR_PANE_LIMITS.max
+    vendorPaneHeight.value = clamp(
+      vendorPaneHeight.value + delta,
+      VENDOR_PANE_LIMITS.min,
+      Math.min(VENDOR_PANE_LIMITS.max, maxFromContainer),
+    )
+  }
+
   function resetTaskWidth() {
     taskWidth.value = DEFAULTS.taskWidth
   }
@@ -124,14 +140,21 @@ export function useDebuggerLayout(options?: { defaults?: Partial<DebuggerLayoutS
     auditWidth.value = DEFAULTS.auditWidth
   }
 
+  function resetVendorPaneHeight() {
+    vendorPaneHeight.value = DEFAULTS.vendorPaneHeight
+  }
+
   return {
     taskWidth,
     auditWidth,
+    vendorPaneHeight,
     taskOpen,
     detailOpen,
     resizeTask,
     resizeAudit,
+    resizeVendorPane,
     resetTaskWidth,
     resetAuditWidth,
+    resetVendorPaneHeight,
   }
 }

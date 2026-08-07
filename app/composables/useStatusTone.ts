@@ -8,8 +8,14 @@ interface ToneEntry {
   /** Classes for a plain icon+text treatment (no background). */
   text: string
   icon: string
-  /** Display text for badges — distinct from the enum value (e.g. `blocked`
-   *  reads as "Needs attention", matching Zamp's own product language). */
+  /**
+   * Display text for badges — distinct from the enum value (e.g. `blocked`
+   * reads as "Needs attention", matching Zamp's own product language).
+   *
+   * Sentence case, always. These were a mix of `done` and `Needs attention`
+   * and only looked uniform because `StatusBadge` uppercased them in CSS,
+   * which meant the label couldn't be used anywhere that didn't shout.
+   */
   label: string
 }
 
@@ -22,13 +28,27 @@ interface ToneEntry {
  * + ui/StatusBadge), not by a colored background tint — a shape survives
  * greyscale and colorblindness, a bg-tint pill doesn't. `badge` here is kept
  * text-only for the same reason: text on the panel surface, not a chip.
+ *
+ * ---------------------------------------------------------------------------
+ * Only `blocked` carries a hue
+ * ---------------------------------------------------------------------------
+ * `done` used to be green, which meant colour marked the *normal* case: twelve
+ * of fifteen worklist rows and around forty-eight graph cards were tinted, and
+ * the green landed the same pixel value as the table's "Retain access" in the
+ * column beside it. Muted here rather than at the call sites, because
+ * `StatusShape` fills with `currentColor` — the disc follows the tone
+ * everywhere at once, which is the point.
+ *
+ * `running` keeps the accent, but nothing in the demo fixtures reaches it.
+ * What's left is amber for the one state that wants a human, and greys for
+ * every state that doesn't.
  */
 const NODE_TONES: Record<NodeTone, ToneEntry> = {
   pending: {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-clock',
-    label: 'pending',
+    label: 'Pending',
   },
   running: {
     // Runs on the accent hue, not a separate blue — with cobalt as primary a
@@ -37,13 +57,13 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     badge: 'text-primary',
     text: 'text-primary',
     icon: 'i-lucide-loader-circle',
-    label: 'running',
+    label: 'Running',
   },
   done: {
-    badge: 'text-success',
-    text: 'text-success',
+    badge: 'text-muted',
+    text: 'text-muted',
     icon: 'i-lucide-circle-check-big',
-    label: 'done',
+    label: 'Done',
   },
   blocked: {
     badge: 'text-warning',
@@ -60,7 +80,7 @@ const NODE_TONES: Record<NodeTone, ToneEntry> = {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-rotate-ccw-clock',
-    label: 'superseded',
+    label: 'Superseded',
   },
 }
 
@@ -80,7 +100,7 @@ const SESSION_TONES: Record<SessionStatus, ToneEntry> = {
     badge: 'text-muted',
     text: 'text-muted',
     icon: 'i-lucide-circle-dashed',
-    label: 'planning',
+    label: 'Planning',
   },
   running: NODE_TONES.running,
   blocked: NODE_TONES.blocked,

@@ -18,9 +18,10 @@ import { vendorById } from '~~/fixtures/vendors'
  * ---------------------------------------------------------------------------
  * Type ladder (the whole app, not just this file)
  * ---------------------------------------------------------------------------
- * `text-xs`   badge labels, uppercase column headers, metadata chips — never
- *             a full sentence
- * `text-sm`   default body: table cells, list rows, panel prose
+ * `text-xs`   badge labels, uppercase column headers, metadata chips, and the
+ *             worklist table's whole body — dense enough that a status label
+ *             fits its column on one line
+ * `text-sm`   default body: list rows, panel prose
  * `text-base` card / panel headings, and the "Trace" wordmark — deliberately
  *             not the largest thing on screen. The header's subject is the
  *             run's state, not the product's name.

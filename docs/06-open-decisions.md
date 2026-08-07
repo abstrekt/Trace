@@ -81,5 +81,8 @@ Mirrors real entries in root `decisions.md` — only add a row here if it has a 
 | Activity beside vendor decision | Activity log in vendor Decision panel (table view only), auto-scoped to selected vendor; local timestamps in activity rows (UTC on hover); agent panel card-only; `taskWidth` 260 — **partly superseded** by *Activity rows open in graph* | 2026-08-07 |
 | Activity open in graph | Rows not selectable; Open in graph button per row; warning chrome on superseded; vendor-scoped filter chip counts | 2026-08-07 |
 | Needs attention tone | `blocked` / "Needs attention" uses warning amber, not error red; revoke/unmet/expired/low-confidence stay red | 2026-08-07 |
+| Status typography | `StatusBadge` drops uppercase, collapses to one `text-xs` size, never wraps; tone labels sentence-cased at source; worklist body `text-sm` → `text-xs` so `whitespace-nowrap` can claim the 141px "Needs attention" needs. Rows now uniform at 57px | 2026-08-07 |
+| Vendor / activity split | `border-t` divider; centered grip in Activity resizes vendor pane; vendor pane scrolls on overflow; `vendorPaneHeight` persisted in `useDebuggerLayout` | 2026-08-07 |
+| Colour = attention | Decision drops red/green (icons carry retain vs revoke), Confidence swaps red for weight, `done` muted in `useStatusTone` so the graph's ~48 green discs go neutral too. Table left with two chromatic values, both amber, on 3 of 15 rows — measured collisions were exact pixel matches between Decision/Confidence and Decision/Status | 2026-08-07 |
 
 Stack row 9 (agent backend — fixtures) has no standalone entry: it's covered inside **Product direction** (fixtures keep the demo deterministic) and **LLM provider** (no live call in MVP).

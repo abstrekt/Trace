@@ -95,9 +95,21 @@ function onRowKeydown(event: KeyboardEvent, index: number) {
   }
 }
 
-const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
-  retain: { class: 'text-success', icon: 'i-lucide-circle-check' },
-  revoke: { class: 'text-error', icon: 'i-lucide-shield-off' },
+/**
+ * Retain and revoke are told apart by silhouette, not hue.
+ *
+ * They used to be green and red — and the red landed the exact same pixel
+ * value as the low-confidence cell in the next column, while the green matched
+ * the "Done" badge two columns over. Same colours, adjacent cells, unrelated
+ * meanings. A revocation is also a *direction*, not a failure: on most of these
+ * rows it is the correct call, and painting it red said otherwise.
+ *
+ * Colour in this table now means one thing — this row wants a human — so the
+ * icons carry the distinction the way `StatusShape` already does for status.
+ */
+const RECOMMENDATION_ICON: Record<string, string> = {
+  retain: 'i-lucide-circle-check',
+  revoke: 'i-lucide-shield-off',
 }
 
 /** ~2 lines at min column width — skip tooltip when the clamp won't hide text. */
@@ -122,7 +134,7 @@ const summaryTooltipUi = {
   <!-- `min-w` + the panel's own overflow-x: seven columns don't fit the middle
        track at 1440px, and silently clipping them put the Debug button out of
        reach entirely. Scrolling is honest; a hidden control isn't. -->
-  <table class="w-full min-w-[620px] text-sm">
+  <table class="w-full min-w-[620px] text-xs">
     <thead
       class="sticky top-0 z-10 border-b border-default bg-default text-left text-xs text-muted uppercase tracking-wide"
     >
@@ -201,22 +213,27 @@ const summaryTooltipUi = {
           <span
             v-if="row.recommendation"
             class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap"
-            :class="RECOMMENDATION_TONE[row.recommendation]?.class ?? 'text-muted'"
           >
             <UIcon
-              :name="RECOMMENDATION_TONE[row.recommendation]?.icon ?? 'i-lucide-circle-question-mark'"
-              class="size-4"
+              :name="RECOMMENDATION_ICON[row.recommendation] ?? 'i-lucide-circle-question-mark'"
+              class="size-4 text-muted"
             />
             {{ recommendationLabel(row.recommendation) }}
           </span>
           <span v-else class="text-muted">—</span>
         </td>
-        <!-- Toned, but never colour alone: the Status cell beside it carries
-             the same fact as a StatusShape silhouette. -->
+        <!--
+          Weight, not hue. `REVIEW_THRESHOLD` is exactly what gates a row, so a
+          red confidence cell was the same fact as the amber Status badge beside
+          it, told twice in two different colours — and it was the same red as
+          "Revoke access" on the other side, which means something else
+          entirely. Full ink at medium weight still separates a gated row's
+          confidence from a resolved one's without spending a colour on it.
+        -->
         <td class="px-4 py-3 whitespace-nowrap">
           <span
             v-if="row.confidence !== undefined"
-            :class="row.confidence < REVIEW_THRESHOLD ? 'text-error font-medium' : 'text-muted'"
+            :class="row.confidence < REVIEW_THRESHOLD ? 'font-medium text-default' : 'text-muted'"
           >
             {{ confidenceBand(row.confidence) }} · {{ Math.round(row.confidence * 100) }}%
           </span>
@@ -225,7 +242,6 @@ const summaryTooltipUi = {
         <td class="px-4 py-3">
           <UiStatusBadge
             variant="plain"
-            size="sm"
             :label="nodeTone(row.status).label"
             :status="row.status"
           />

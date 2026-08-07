@@ -924,3 +924,49 @@ The chrome had to come down to fit. On first paint the entries sat below the fol
 
 **Deliberately cut:** Renaming the `blocked` enum value — the internal status name stays; only display tone and chrome changed.
 
+---
+
+## Statuses stop shouting, and the table gives them room — 2026-08-07
+
+**Decision:** `StatusBadge`'s plain variant drops `uppercase`, collapses its two sizes onto `text-xs`, and never wraps. The labels in `useStatusTone` are sentence case at source — `Pending`, `Running`, `Done`, `Superseded` alongside the `Needs attention` that already was. The worklist table's body goes from `text-sm` to `text-xs`. "Needs attention" is unchanged.
+
+**Alternatives considered:** Renaming the gated status to a single word — `Review`, `Gated`, `At gate` — which is the only thing that fits the column *without* other changes, and which would also have unified the four phrasings the app uses for this state. Not taken: the user chose to keep the product language and buy the space instead. Showing the shape alone in the table with the phrase as a tooltip, which is aesthetically the cleanest and loses the word on the one surface an operator scans. A `shortLabel` beside `label`, dense surfaces taking the short one — rejected as two names for one state.
+
+**Reasoning:** `NEEDS ATTENTION` measured 117px against the 65px its cell actually had, so it wrapped, and a gated row rendered 65px tall against ~50px for the rest. The status an operator sees on every visit was the one breaking the table's rhythm. Uppercase is what made it unaffordable: sentence case is 91px for the same string, and dropping the caps alone still wasn't enough — only a one-word label fits inside 115px.
+
+So the column had to grow, and the smaller body font is what paid for it. Dropping the table to `text-xs` freed about 48px across Vendor, Decision and Confidence; `whitespace-nowrap` on the badge then made the Status column's minimum content width unbreakable, and auto-layout granted it the 141px it needs — no explicit width required, and none that would go stale if the label changed. Measured after: every row 57px, uniform.
+
+Two smaller things fell out. The labels were a mix of `done` and `Needs attention` that only looked uniform because CSS uppercased them, which meant the label couldn't be rendered anywhere that didn't shout — `NodeDetail`'s headline fallback was already using one as prose. And the badge's default size was `text-[10px]`, a rung the type ladder in `useAuditRows.ts` explicitly bans; with both sizes on `text-xs` the `size` prop had nothing left to choose between and went.
+
+**Deliberately cut:** The colour split on a gated row. Its left accent rule is `oklch(0.769 0.188 70.08)` — amber — while the Confidence cell beside it is `oklch(0.704 0.191 22.216)`, red, and the status label is a third amber at 70% alpha. One state, three treatments in one row. Worth reconciling, but the tones are the axe-verified shades in `useStatusTone`/`main.css` and re-tuning them is a contrast pass, not a typography one. Also cut: unifying the four phrasings for this state — "Needs attention" on the badge and agent panel, "at the review gate" in the header, "VENDORS AT REVIEW GATE" on the graph eyebrow, "awaiting review" on a pending Act node. Keeping the product language was the point of this change; making every surface agree on it is a separate decision.
+
+---
+
+## Resizable vendor / activity split — 2026-08-07
+
+**Decision:** The divider between `HomeVendorDetailCard` and `DebuggerAuditTrail` in table view is a plain `border-t` hairline. A centered horizontal grip icon sits at the top of the Activity panel (below the divider) and drags to resize the vendor pane above. The vendor pane has a persisted height (`vendorPaneHeight`, default 280px) and `overflow-y-auto` so long reasoning text scrolls instead of squeezing Activity off-screen. Activity fills the remainder (minimum 120px). Double-click the grip resets the split.
+
+**Alternatives considered:** Letting the vendor card grow naturally with `shrink-0` — rejected because one long "This run" paragraph pushed Activity below the fold with no recovery. A fixed 50/50 split with no drag — rejected; operators need to trade decision detail against chronology depending on the task.
+
+**Reasoning:** The two halves of the Decision panel answer different questions — what we concluded vs what happened along the way — and neither should win by default. A scrollable top pane with a drag handle is the same pattern as the horizontal panel resizers elsewhere in the debugger.
+
+**Deliberately cut:** Auto-sizing the vendor pane to content height on each vendor change — would fight the persisted split and reintroduce the squeeze problem on every selection.
+
+---
+
+## Colour in the worklist means one thing — act on this — 2026-08-07
+
+**Decision:** Amber marks a gated row and nothing else in the table is tinted. `done` is muted in `useStatusTone`, which mutes it everywhere the tone reaches. The Decision column drops its red/green and keeps its icons; `RECOMMENDATION_TONE` becomes `RECOMMENDATION_ICON`. Confidence swaps `text-error` for full ink at medium weight below the threshold, muted at or above — in the table and in `VendorDetailCard`, which has to agree with the row it opens from.
+
+**Alternatives considered:** Keeping Decision's red/green as the substance of what the agent concluded, and neutralising only Confidence and `done`. Reasonable, and not taken because a revocation is a *direction*, not a failure — on most of these rows it is the correct call, and red said otherwise. Giving each of the three scales its own hue so no two columns ever collide, which fixes the duplication and leaves three coloured columns per row, so colour still marks the normal case. Scoping the change to the table with a per-component override — rejected outright: AGENTS.md requires tone come from `useStatusTone()`, and this would be exactly the hardcoded per-component tone logic that rule exists to prevent.
+
+**Reasoning:** Three different semantic scales were painted onto one red/amber/green palette in adjacent columns. Decision is a direction, Confidence is a quality, Status is a state — and they collided exactly, not approximately. Measured: "Revoke access" and "Low · 61%" both rendered `oklch(0.704 0.191 22.216)`; "Retain access" and "Done" both rendered `oklch(0.792 0.209 151.711)`. Same pixel value, next to each other, unrelated meanings.
+
+The Confidence tint was redundant besides. `REVIEW_THRESHOLD = 0.75` is exactly what gates a row, so a red confidence cell and an amber status badge were the same fact in two hues — confirmed across all fifteen rows: every `Low` is blocked, every `Moderate`/`High` is `Done`. And with twelve of fifteen rows green in two columns at once, the palette's loudest signal was landing on the rows where nothing was wrong. Ledgerline made the failure legible on its own: green "Retain access", red "Low · 58%", amber "Needs attention", all in one row, with the green the most reassuring thing on the row that most needed a human.
+
+Nothing depended on colour alone, which is what made this cheap. Icons already separated retain from revoke, `StatusShape` already carried status by silhouette, and the confidence band already says "Low" in words. Removing hue removed no information.
+
+Muting `done` globally was the load-bearing call. `StatusShape` fills with `currentColor`, so the disc follows the tone — the graph had the same problem at four times the scale. Verified after: the canvas renders 64 status shapes of which **3** are chromatic, against roughly 48 green before; the table shows **two** chromatic values remaining, both amber (the status label and the accent rule), each on **3 of 15** rows. No new contrast risk — `--ui-text-muted` is the axe-verified token tuned against all four light grounds, and the blocked amber override is untouched.
+
+**Deliberately cut:** Tinting the Decision icon, which would put a red glyph back beside the gate for an unrelated reason. The `shield-off` silhouette reads clearly enough against `circle-check` at 16px in both modes; if it ever doesn't, tinting that one glyph is the smallest available step back. Also left alone: `AgentCard`'s `text-success` on a zero attention count — that is the absence of attention stated once, not colour on twelve rows — and the amber tokens themselves, since this pass changes *which* things are coloured, not the colours.
+

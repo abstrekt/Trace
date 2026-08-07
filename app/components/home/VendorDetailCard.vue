@@ -88,11 +88,13 @@ const { nodeTone } = useStatusTone()
       </p>
       <p v-if="vendor.reasoning" class="text-sm text-muted">{{ vendor.reasoning }}</p>
       <!-- The card states what the agent concluded *and* how sure it was —
-           the confidence is what decided whether a human was asked at all. -->
+           the confidence is what decided whether a human was asked at all.
+           Weighted rather than tinted, matching the row this card opens from:
+           the status badge above already carries the gate in amber. -->
       <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
         <span
           v-if="vendor.confidence !== undefined"
-          :class="vendor.confidence < REVIEW_THRESHOLD ? 'text-error font-medium' : ''"
+          :class="vendor.confidence < REVIEW_THRESHOLD ? 'font-medium text-default' : ''"
         >{{ confidenceLabel(vendor.confidence) }}</span>
         <span v-if="vendor.confidence !== undefined" aria-hidden="true">·</span>
         <span>Decided {{ formatDay(vendor.decidedAt) }}</span>

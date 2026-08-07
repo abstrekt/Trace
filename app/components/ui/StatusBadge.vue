@@ -18,28 +18,33 @@ const props = withDefaults(
     status?: NodeTone
     /** `pill` = badge with background; `plain` = icon+text only. */
     variant?: 'pill' | 'plain'
-    /** `compact` = 10px meta chip; `sm` = 12px for primary data cells (e.g. table Status). */
-    size?: 'compact' | 'sm'
   }>(),
-  { variant: 'pill', size: 'compact' },
+  { variant: 'pill' },
 )
 
 const { toneFor } = useStatusTone()
 
 const resolvedTone = computed(() => (props.status ? toneFor(props.status).text : props.tone!))
-
-const plainSizeClass = computed(() =>
-  props.size === 'sm' ? 'text-xs uppercase font-semibold' : 'text-[10px] uppercase font-semibold',
-)
 </script>
 
 <template>
+  <!--
+    Sentence case, one size, and never wrapping.
+
+    It used to be `uppercase` at two sizes — `text-[10px]` for meta chips and
+    `text-xs` for the table. Uppercase is fine on a single short word and
+    hostile to a phrase: `NEEDS ATTENTION` came out 117px wide against the 65px
+    the table's Status cell had, so the one status an operator sees on every
+    visit was the one breaking the row height. The 10px rung is banned by the
+    type ladder in `useAuditRows.ts` besides, and with both sizes on `text-xs`
+    the prop had nothing left to choose between.
+  -->
   <span
-    class="inline-flex items-center gap-1 font-medium"
+    class="inline-flex items-center gap-1 whitespace-nowrap font-medium"
     :class="
       variant === 'pill'
         ? ['rounded-md px-2 py-1 text-xs', resolvedTone]
-        : [plainSizeClass, resolvedTone]
+        : ['text-xs font-semibold', resolvedTone]
     "
   >
     <UiStatusShape v-if="status" :status="status" :size="14" />

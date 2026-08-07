@@ -146,6 +146,7 @@ function filterToAttention() {
  * ---------------------------------------------------------------------- */
 
 const centerRef = ref<HTMLElement | null>(null)
+const vendorSplitRef = ref<HTMLElement | null>(null)
 const graphFullscreen = ref(false)
 
 const {
@@ -153,11 +154,18 @@ const {
   detailOpen,
   taskWidth,
   auditWidth,
+  vendorPaneHeight,
   resizeTask,
   resizeAudit,
+  resizeVendorPane,
   resetTaskWidth,
   resetAuditWidth,
+  resetVendorPaneHeight,
 } = useDebuggerLayout()
+
+function onResizeVendorPane(delta: number) {
+  resizeVendorPane(delta, vendorSplitRef.value?.clientHeight)
+}
 
 /* -------------------------------------------------------------------------
  * Actions
@@ -669,33 +677,47 @@ watch(
           class="h-full"
         >
           <template v-if="view === 'table'">
-            <div class="flex h-full min-h-0 flex-col">
-              <HomeVendorDetailCard
-                class="shrink-0"
-                :vendor="selectedVendor"
-                :queue="attentionQueue"
-                @close="clearSelection"
-                @select="selectVendor"
-                @debug="debugVendor"
-              />
-              <div class="min-h-0 flex-1 border-t border-default">
-                <!-- Client-only: USelect chrome hydrates with a different child
-                     count than SSR. -->
-                <ClientOnly>
-                  <DebuggerAuditTrail
-                    :events="events"
-                    :vendor-scope="selectedVendorId"
-                    @open-in-graph="openActivityInGraph"
-                  />
-                  <template #fallback>
-                    <div
-                      class="flex h-full min-h-32 items-center justify-center p-4 text-xs text-muted"
-                      role="status"
-                    >
-                      Loading activity…
-                    </div>
-                  </template>
-                </ClientOnly>
+            <div ref="vendorSplitRef" class="flex h-full min-h-0 flex-col">
+              <div
+                class="shrink-0 min-h-0 overflow-y-auto"
+                :style="{ height: `${vendorPaneHeight}px` }"
+              >
+                <HomeVendorDetailCard
+                  :vendor="selectedVendor"
+                  :queue="attentionQueue"
+                  @close="clearSelection"
+                  @select="selectVendor"
+                  @debug="debugVendor"
+                />
+              </div>
+
+              <div class="min-h-0 flex-1 overflow-hidden flex flex-col border-t border-default">
+                <DebuggerPanelResizeHandle
+                  direction="vertical"
+                  inline
+                  label="Resize vendor decision section"
+                  @resize="onResizeVendorPane"
+                  @reset="resetVendorPaneHeight"
+                />
+                <div class="min-h-0 flex-1 overflow-hidden">
+                  <!-- Client-only: USelect chrome hydrates with a different child
+                       count than SSR. -->
+                  <ClientOnly>
+                    <DebuggerAuditTrail
+                      :events="events"
+                      :vendor-scope="selectedVendorId"
+                      @open-in-graph="openActivityInGraph"
+                    />
+                    <template #fallback>
+                      <div
+                        class="flex h-full min-h-32 items-center justify-center p-4 text-xs text-muted"
+                        role="status"
+                      >
+                        Loading activity…
+                      </div>
+                    </template>
+                  </ClientOnly>
+                </div>
               </div>
             </div>
           </template>
