@@ -1193,3 +1193,27 @@ One convergence is worth stating plainly rather than dressing up: their *"Contro
 **Reasoning:** Deploy-time seed removes first-visit latency and the concurrent cold-start race from the happy path while reusing the existing `scripts/seed.ts` implementation. Manual CLI deploy matches a demo project where production promotion is intentional. `DATABASE_URL` must be available at **Build** scope on Vercel (not just runtime) for `drizzle-kit push` and seed to run during the build.
 
 **Deliberately cut:** Git auto-deploy. Local `pnpm build` touching the database — `vercel.json` overrides the build command on Vercel only; local builds stay `nuxt build` only.
+
+---
+
+## Auto-deploy on `main` via GitHub Actions — 2026-08-07
+
+**Decision:** Production auto-deploys when `main` is pushed (including merges). [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs `vercel deploy --prod` with a `VERCEL_TOKEN` repo secret; Vercel's remote build still executes the [`vercel.json`](vercel.json) command (`db:push` + wipe/reseed). Manual `vercel deploy --prod` remains available.
+
+**Alternatives considered:** Vercel GitHub integration (`vercel git connect`) — attempted again; fails on private `abstrekt/Zamp` without dashboard authorization for the Vercel GitHub App. Keeping manual-only deploy — rejected per user direction to auto-deploy on merge to `main`.
+
+**Reasoning:** GitHub Actions triggers reliably on `main` without requiring Vercel's Git UI for a private repo. The deploy still runs on Vercel's builders, so existing project env vars (`DATABASE_URL` at Build scope, `GROQ_API_KEY` at runtime) and `vercel.json` seed behavior are unchanged. `concurrency: cancel-in-progress` avoids stacked deploys on rapid pushes.
+
+**Deliberately cut:** Vercel-native Git hooks (until the repo is authorized in the Vercel dashboard — would duplicate deploys if both were enabled). Connecting Vercel Git *and* the Actions workflow — pick one; Actions is the shipped path.
+
+---
+
+## The challenge script ships with the product — 2026-08-07
+
+**Decision:** Wrote the verified challenge flows into `README.md` rather than tuning the agent to concede more easily. Seven scripts, each line probed against `openai/gpt-oss-120b` on the real fixtures: four at the review gate (Meridian, Ferrous, Ledgerline, Solstice) and three on runs that already finished (Driftwood, Cobalt Freight, Vantage Payroll). The section also states plainly what will *not* work — naming a document the run never perceived — because that refusal is the guarantee the grounding validator exists to make, and a reviewer who meets it without warning reads it as the surface being broken.
+
+**Alternatives considered:** Loosening the system prompt so the intended Meridian argument lands in one turn. Probed with two added rules — *"the policy requires it" answers nothing they have not already said*, and *an unmet criterion is a fact, not a verdict* — and **measured no behaviour change**: the agent still held on turn one, and held by naming the specific risk it thought was open (*"without a current SOC 2 report we lack full assurance of the controls that protect customer PII"*), which is a better answer than a concession would have been. Reverted. Seeding a canned opening exchange into the fixtures so the thread starts mid-argument — rejected: it would make the one live surface look scripted, which is the objection that killed fixture-scripted replies when the thread was built. Leaving reviewers to improvise, which is what shipped — rejected on evidence: the first person to drive it tried to introduce an outside document, hit the refusal, and concluded the flow could not be run to completion.
+
+**Reasoning:** Concession is bounded to three levers — unweighed evidence already on file, a misapplied criterion, and the operator accepting residual risk in their own name — and only the third is guessable from outside. The gap this closes is discoverability, not capability. Two turns is also the *right* demo rather than a workaround: an agent that folds on the first push is not defending anything, and the sequence where it holds, names the open risk, and then concedes once the operator takes responsibility is the product's actual claim about how control moves. Documenting the completed-run flows matters more than the gated four, because they are the only way to reach the compensating-action path from the UI — the fixture header admits a confident-but-wrong decision slips the gate, and Driftwood is where a reviewer sees what that costs.
+
+**Deliberately cut:** A test asserting these scripts still concede — it would test model variance, which is the line the fixture-driven decision draws. Retry or backoff for the free-tier rate limit (roughly one exchange per 15–20s); the README says to pace it, and a rate-limited turn already keeps the thread intact. Trimming the stray W-9 citation out of Driftwood's proposal in code — the operator edits the fields before submitting, and silently correcting the agent's own proposal would hide the thing the form is there to catch.

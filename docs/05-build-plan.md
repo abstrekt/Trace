@@ -155,6 +155,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 **Exit criteria:**
 
 - A stranger can clone → run → reach the demo state from the README alone
+- A stranger can drive a challenge through to a submitted correction from the README's demo flows, without guessing which argument the agent will accept
 - Deployed URL works
 
 **Requirements covered:** Success criteria in [`02-requirements.md`](./02-requirements.md#success-criteria)

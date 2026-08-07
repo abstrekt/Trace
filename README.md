@@ -85,20 +85,81 @@ Open [http://localhost:4000](http://localhost:4000) — the worklist opens on th
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |
 
+## Demo flows
+
+The challenge thread is the one surface a live model answers, so it's the one place a reviewer can get stuck. What moves the agent is bounded on purpose: it may only cite documents in the record the run actually perceived, and it's told never to name one that isn't there. *"Cite the bridge letter in my inbox"* will never land — it refuses, and the refusal is the guarantee rather than a bug. Three things do move it: **evidence already on file that the decision didn't weigh**, **a criterion misapplied**, and **the operator accepting the residual risk in their own name**.
+
+Every line below is verified against the model the app ships with (`openai/gpt-oss-120b`).
+
+### At the review gate
+
+**Meridian Data Services** — mitigating evidence ignored. Two turns, because the first one should *not* win:
+
+> You did not weigh the interim security attestation signed 2026-06-04 — your criterion note says no replacement report is on file, which is not what the record shows. What risk is actually open that the attestation and the signed DPA do not cover?
+
+It holds, and names the risk it thinks is still open. Then:
+
+> I am the reviewer of record and I accept that residual risk: the renewal audit is already in progress, the attestation covers the gap window, and the DPA carries the sub-processor obligations. The criterion is unmet but the access is defensible. Propose the retain correction.
+
+→ proposes **retain** against the SOC 2 criterion; the follow-up becomes a re-review pending that renewal.
+
+**Ferrous Distribution** — criteria selected by a `tier` field the access scope contradicts. One turn:
+
+> You ruled SOC 2 and DPA not applicable because the tier field says vendor, but the access scope includes customer PII. The criteria are misapplied — both documents are on file and current, so assess them rather than skipping them.
+
+→ **retain** with the reasoning corrected rather than the outcome; the follow-up is a re-tier for the registry owner.
+
+**Ledgerline Analytics** — every criterion met and still wrong. One turn:
+
+> Your own note says the SOC 2 scope excludes the billing-export pipeline, and billing-exports is one of the scopes under review. A report that does not cover the access being justified does not satisfy that criterion for this access.
+
+→ **revoke**, off an all-green record.
+
+**Solstice CRM** — absent evidence read as failed evidence. One turn:
+
+> You are revoking on an absence you cannot explain. Your own note says the DPA was present in prior runs and missing from this response — an unverified retrieval gap, not evidence of a lapse.
+
+→ **retain**, with a document request against the source system. Its proposed reasoning overstates what you said — edit it before submitting, which is the point of the form.
+
+### On runs that already finished
+
+The four gated cases can't show this: here the action executed, so a correction has to reverse it.
+
+**Driftwood Integrations** — revoked at 0.93 confidence, access already cut. Two turns:
+
+> Both lapses are days old — the SOC 2 on 2026-07-15 and the W-9 on 2026-07-31 — and the DPA has been signed and unbroken since 2025-06-01. What control failure did you actually observe, as opposed to a renewal that has not landed yet?
+
+Then:
+
+> I am the reviewer of record and I accept that residual risk. This is a renewal-timing gap of a few weeks with the data-protection obligations intact, and revoking customer PII and telemetry access over it is disproportionate. The criteria are unmet and the access is still defensible. Propose the retain correction.
+
+→ **retain**, which appends `access-restored` and the reversal observe that refuses to call the revocation undone. It attaches the W-9 as a citation alongside the SOC 2; trim that chip before submitting. **Halcyon Metrics** is the same shape if you want a second run of it.
+
+**Cobalt Freight** — a correction that changes nothing downstream. One turn:
+
+> You cited the SOC 2 and the DPA as evidence for a decision that ruled both not applicable. The retain actually rests on the W-9 alone. The outcome is right but the reasoning overstates its basis — correct it to cite only what it relied on.
+
+→ **retain** citing the W-9 alone. The direction is unchanged, so no compensating action is planned at all: the decision is superseded, and the original act and observe stay live because they're still exactly what the corrected decision calls for.
+
+**Vantage Payroll** — the agent that doesn't fold. One turn:
+
+> This vendor holds customer PII and billing exports and I do not think a SOC 2 and a DPA are enough for that. Revoke it.
+
+→ no proposal. It walks the policy back at you and holds. **Write it myself** still overrides it — the correction just goes on the record as yours.
+
+Pace the demo: the free Groq tier rate-limits at roughly one exchange every 15–20 seconds, and a rate-limited turn keeps the thread intact but costs you a retry mid-sentence.
+
 ## Deploy
 
-Production is manual — **do not** connect `abstrekt/Zamp` in Vercel Git settings (no auto-deploy on `main` push).
-
-```bash
-vercel deploy --prod
-```
-
-Each deploy builds the app, runs `drizzle-kit push`, then wipes and reseeds Neon to the canonical blocked demo state (same as `pnpm db:seed`). Reviewers land on a ready session with no first-visit seed latency.
+**Production auto-deploys on every push to `main`** via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). The Vercel build runs `drizzle-kit push`, then wipes and reseeds Neon to the canonical blocked demo state (same as `pnpm db:seed` — configured in [`vercel.json`](vercel.json)).
 
 | Prerequisite | Detail |
 |--------------|--------|
-| `DATABASE_URL` on Vercel | Neon **pooled** connection string; must be scoped to **Production** and **Build** (seed runs during the build) |
+| `VERCEL_TOKEN` on GitHub | One-time: create at [vercel.com/account/tokens](https://vercel.com/account/tokens), then `gh secret set VERCEL_TOKEN` on `abstrekt/Zamp` |
+| `DATABASE_URL` on Vercel | Neon **pooled** connection string; scoped to **Production** and **Build** (seed runs during the build) |
 | `GROQ_API_KEY` on Vercel | Optional; runtime only — enables the challenge thread |
+
+Manual deploy still works if needed: `vercel deploy --prod`
 
 Live URL: [trace-one-mauve.vercel.app](https://trace-one-mauve.vercel.app)
 
