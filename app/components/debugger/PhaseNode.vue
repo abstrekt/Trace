@@ -35,6 +35,14 @@ const confidenceDisplay = computed(() => {
   return `${confidenceBand(confidenceValue.value)} · ${Math.round(confidenceValue.value * 100)}%`
 })
 
+/** Mirrors `cardHeightFor` in `shared/utils/graph.ts` — the layout module
+ *  reserves a taller box for exactly this case. */
+const isGatedDecide = computed(
+  () => !props.data.superseded
+    && event.value.phase === 'decide'
+    && event.value.status === 'blocked',
+)
+
 const showConfidence = computed(
   () =>
     !props.data.superseded
@@ -51,6 +59,34 @@ const reasoningPreview = computed(() => {
   if (!text) return null
   return text.length > 40 ? `${text.slice(0, 40)}…` : text
 })
+
+/**
+ * The one line a card leads with.
+ *
+ * A decision states itself; every other phase has a `summary` the fixtures
+ * already write ("Retrieved 4 compliance documents", "Access unchanged. No
+ * scopes revoked.") which was only ever visible in the detail panel. Using it
+ * here means a card carries a fact about *this* step rather than repeating the
+ * column it sits in.
+ */
+const summary = computed(() => {
+  const value = (event.value.output as { summary?: string })?.summary
+  return typeof value === 'string' ? value : null
+})
+
+const cardLabel = computed(() =>
+  recommendation.value ? recommendationLabel(recommendation.value) : summary.value,
+)
+
+/** A decision is the card's subject; a summary is its footnote. */
+const cardLabelClass = computed(() =>
+  recommendation.value ? 'text-sm font-medium' : 'text-xs text-muted',
+)
+
+/** Whether the inline popover would have anything in it — a card with no
+ *  reasoning and no recommendation offered a chevron that opened "No reasoning
+ *  recorded for this step yet." */
+const hasDetail = computed(() => Boolean(reasoning.value || recommendation.value))
 
 const { scaleIn } = useMotionPresets()
 
@@ -119,15 +155,45 @@ onUnmounted(() => {
     v-motion
     :initial="scaleIn.initial"
     :enter="scaleIn.enter"
-    class="relative rounded-panel border bg-default px-3 py-2 w-45 text-left transition-colors duration-200"
-    :class="[chrome.border, selected ? 'ring-1 ring-inset ring-border-accented bg-elevated' : '', pulseBlocked ? 'animate-blocked-pulse' : '']"
+    class="relative flex flex-col justify-center rounded-panel border bg-default px-3 py-2 w-45 text-left transition-colors duration-200"
+    :class="[
+      chrome.border,
+      // Pinned, not content-derived: `shared/utils/graph.ts` positions every
+      // card against these two heights, and a lane only reads as a row when
+      // its cards share a bottom edge as well as a top one.
+      isGatedDecide ? 'h-24' : 'h-16',
+      selected ? 'ring-1 ring-inset ring-border-accented bg-elevated' : '',
+      pulseBlocked ? 'animate-blocked-pulse' : '',
+    ]"
   >
-    <Handle type="target" :position="Position.Left" />
+    <!--
+      Four handles, all named. A supersedes edge joins two cards in the *same*
+      column, so routing it Right→Left forced it 175px backwards: the bezier's
+      control points swept 340px, bulging into the gutters either side and
+      crossing the band of both cards — under them, since Vue Flow draws edges
+      beneath nodes. Bottom→Top makes that connection the short vertical hop it
+      actually is. Ids are required once a node has more than one handle per
+      type, and the edges name them explicitly.
+    -->
+    <Handle id="left" type="target" :position="Position.Left" />
+    <Handle id="top" type="target" :position="Position.Top" />
 
+    <!--
+      The phase name is *not* repeated here. A sticky column header above the
+      canvas already says PERCEIVE / DECIDE / ACT / OBSERVE and tracks the pan,
+      so printing it again on all sixty cards was the graph's single largest
+      source of ink that says nothing. The icon stays as a scanning anchor, and
+      the line it used to occupy now carries the decision — the one thing on a
+      Decide card worth reading at a glance.
+    -->
     <div class="flex items-center justify-between gap-2">
-      <span class="inline-flex items-center gap-1.5 font-semibold capitalize text-sm">
-        <UIcon :name="PHASE_ICON[event.phase]" class="size-3.5 shrink-0" aria-hidden="true" />
-        {{ event.phase }}
+      <span class="inline-flex items-center gap-1.5 min-w-0">
+        <UIcon
+          :name="PHASE_ICON[event.phase]"
+          class="size-3.5 shrink-0 text-muted"
+          :aria-label="event.phase"
+        />
+        <span v-if="cardLabel" class="truncate" :class="cardLabelClass">{{ cardLabel }}</span>
       </span>
       <div class="flex items-center gap-1 shrink-0">
         <!--
@@ -151,7 +217,7 @@ onUnmounted(() => {
           stops propagation.
         -->
         <button
-          v-if="!selected"
+          v-if="!selected && hasDetail"
           type="button"
           class="rounded p-0.5 -m-0.5 text-muted hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :aria-expanded="expanded"
@@ -173,8 +239,18 @@ onUnmounted(() => {
       one. tone.text carries that override, sourced from useStatusTone so it
       can't drift out of sync with the badge above.
     -->
-    <div class="text-xs mt-0.5" :class="event.status === 'blocked' && !data.superseded ? tone.text : 'text-muted'">
-      {{ actorLabel(event.actor) }}<span v-if="recommendation"> · {{ recommendationLabel(recommendation) }}</span>
+    <!--
+      Only a human is named. "Agent" was on every one of sixty cards — one fact
+      restated until it carried no signal, which is exactly why the worklist
+      table dropped its own Agent column. An operator's name on a card is the
+      deviation, and deviations are what this canvas is for.
+    -->
+    <div
+      v-if="event.actor === 'human'"
+      class="text-xs mt-0.5 font-medium"
+      :class="data.superseded ? 'text-muted' : 'text-primary'"
+    >
+      {{ actorLabel(event.actor) }}
     </div>
     <p
       v-if="showConfidence"
@@ -191,7 +267,8 @@ onUnmounted(() => {
       {{ reasoningPreview }}
     </p>
 
-    <Handle type="source" :position="Position.Right" />
+    <Handle id="right" type="source" :position="Position.Right" />
+    <Handle id="bottom" type="source" :position="Position.Bottom" />
 
     <!--
       Teleported so Vue Flow's overflow-hidden pane can't clip it. Position

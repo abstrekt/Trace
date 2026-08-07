@@ -294,6 +294,9 @@ Implementation surfaced a real bug, not a hypothetical one: Nuxt UI's `USelect`/
 
 ## Homepage restructure — audit table + per-vendor history, not a single "open the review" button — 2026-08-06
 
+> **Superseded 2026-08-07** by *One route, two views* — the per-vendor history drill-in and the single-vendor route it created are both gone; the worklist table survives as one of two views on `/`.
+
+
 **Decision:** Rebuilt `app/pages/index.vue` from a single CTA button into an audit overview: a "Vendor Access Audit" summary card, a table of the current run's 5 vendors (name, agent, recommendation summary, time, status, tags, a "Debug" link), and a click-to-reveal per-vendor history panel showing every audit run that vendor has appeared in. Added a new route, `app/pages/session/[id]/vendor/[vendorId].vue`, reused for both the live run and any historical one — the destination for "Debug" and every history entry. Backing this, the seed layer now creates **three** audit runs at cold start instead of one: two closed historical quarters (`fixtures/history.ts`) plus today's live run (`fixtures/vendors.ts`, byte-for-byte unchanged). A new cross-session query (`vendorHistory()` in `shared/utils/session.ts`, `GET /api/vendors/:vendorId/history`) makes "this vendor's outcome over time" answerable at all — nothing before this queried more than one session.
 
 **Alternatives considered:** A flat list of past audit *runs* as the homepage's top-level table (rows = sessions, not vendors) — rejected after thinking it through from the operator's perspective: a run-history table answers "did this happen regularly," but a vendor worklist answers "what do I need to act on today," which is the higher-frequency, actually-actionable question, and it's free (today's single session already has this data). History became a drill-in from the worklist instead of a competing top-level view. Also considered: modeling additional Zamp-style HITL triggers (financial threshold, anomaly detection) as part of this pass — rejected again for the same reason as the earlier gate-engagement decision, breadth without depth.
@@ -406,6 +409,9 @@ Two earlier entries in this file are explicitly superseded, since both argued *f
 
 ## Back goes where you came from — selection moved into the URL — 2026-08-06
 
+> **Superseded 2026-08-07** by *One route, two views* — both ends of that navigation are deleted. `?vendor=` survives and now carries `?view=` beside it.
+
+
 **Decision:** The vendor debug view's back link now reads "Back to vendors" and points at `/?vendor=<id>`, not `/session/:id`. The worklist's selected vendor became URL state (`router.replace`, so browsing rows doesn't stack history), read back on arrival and preferred over the default "open whatever is blocked". The run graph is still reachable from the vendor view, as a separate "View full run" action.
 
 **Alternatives considered:** `router.back()`, which is the literal reading of "go back" — rejected because the vendor view is a linkable URL: opened from a shared link or a cold tab, `back()` leaves the app entirely or does nothing. Keeping the destination and just relabelling it "View full run" — honest, but leaves the page with no way back to where anyone actually arrives from.
@@ -435,6 +441,8 @@ Session status needed no code change — `deriveSessionStatus` already returns `
 ---
 
 ## The homepage is a review queue, not a filterable table — 2026-08-06
+
+> **Partly superseded 2026-08-07** by *The header stops counting and starts reporting* — the `StatusBadge` and the `Review N` action are gone; attention-ordered rows, the accent rule, the queue position and the `Next: <vendor>` handoff all stand.
 
 **Decision:** The worklist now leads with the run's state and treats the four gated vendors as a queue with a position and a handoff. The header carries a `StatusBadge` plus "Paused — 4 vendors need your review" and a `Review 4` action; rows default to attention order rather than fixture order; gated rows keep a left accent rule whether or not they're selected; the detail card states "3 of 4 at the review gate" and offers "Next: <vendor>"; the empty state names the queue instead of the widget. Table rows became real controls — `tabindex`, `aria-selected`, Enter/Space, and ↑/↓ roving focus.
 
@@ -486,6 +494,9 @@ Moving filters onto the table is about adjacency as much as space. A filter in a
 
 ## The debug view states its decision once — 2026-08-06
 
+> **Superseded 2026-08-07** by *One route, two views* — the panel hierarchy it describes moved intact into `/`'s step detail panel; only the route it lived on is gone.
+
+
 **Decision:** The vendor debug view's detail panel is one header plus three labelled sections, not a flat stream. The red review banner, the `Decide · Needs attention` heading, and the bolded decision sentence above the rationale were three restatements of the same fact inside 200px; they collapse into a single header that carries an eyebrow (phase · status · step), the decision as an `h2`, a meta line (confidence · vendor · actor · timestamp) and the action button. The same header renders for a resolved step — same structure, neutral tone, "Challenge this decision" — so the layout doesn't reflow when you move between vendors. Below it, `Rationale` and `Policy check` become titled sections on the eyebrow convention already used by the worklist card, with the criteria moved onto their own `bg-muted` surface and each verdict tag lifted onto its own line.
 
 **Alternatives considered:** Keeping the banner as a thin sticky action bar and letting the decision live once in the body — rejected because it splits "what you're being asked" from "what was decided" across two places the eye has to join. Dropping the banner entirely and putting the action inline next to the decision, matching the existing "Challenge this decision" affordance — the most economical option, and rejected for the opposite reason: the one screen where an operator is being asked to intervene should not look identical to the ten where they aren't. A purely cosmetic pass — type scale, spacing, radius ladder — was offered and declined by the user in favour of the layout work, correctly: the repetition was the mess, and calmer typography would only have made the same thing legible three times.
@@ -534,6 +545,9 @@ The deeper problem is shared state. The specs run against whatever session `/api
 
 ## The execution graph becomes lanes, and branches lead — 2026-08-06
 
+> **Superseded 2026-08-07** by *One route, two views* — the session-wide graph is still kept, now as a view rather than a page, and is the only canvas left. The lane layout and default-on `showHistory` are unchanged.
+
+
 **Decision:** `buildGraph` now lays out variable-height **lanes** rather than fixed `ROW_HEIGHT` rows. A lane collapses to a single strip — four status pips on the same column grid, plus the recommendation — only when it has earned it: all four phases ran, all finished, nothing corrected. Gated, mid-flight, and corrected vendors render as full phase cards, and sort above every collapsed lane. `showHistory` now defaults **on**, so superseded generations are drawn without touching a checkbox. New `laneOffsets()` exports the geometry on its own; new `SummaryLaneNode.vue` renders a collapsed lane.
 
 **Alternatives considered:** Fixing the chrome and keeping the grid — rejected because the readability complaint was downstream of the structure: 44 of ~60 cards were clean `done` chains saying the same thing. Collapsing everything and expanding only the selected lane, which fits all fifteen on screen but makes a gated vendor look identical to a finished one on arrival. Collapsing on "not blocked", which is the obvious predicate and quietly hides a chain that stopped early or is still running — the two states most worth seeing. Dropping the session-wide graph entirely in favour of the per-vendor view; kept because with branches visible the canvas now shows something the worklist can't.
@@ -574,6 +588,8 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 
 ## Graph UX Phase 3 — controls, lane navigator, keyboard nav, vendor stepper — 2026-08-07
 
+> **Superseded 2026-08-07** by *One route, two views* — `VendorStepper` is deleted along with the single-vendor view; the graph, framed on a lane, replaced it.
+
 **Decision:** The execution graph gains a top-right `GraphControls` toolbar (zoom in/out, reset viewport, fit blocked-vendor lanes, fit selected step), a `LaneNavigator` chip list of attention-only vendors when more than four lanes are on screen (session page), arrow-key traversal via `useGraphKeyboardNav` + pure `graphNav.ts`, `UTooltip` on truncated lane labels, and a `VendorStepper` horizontal PDAO strip with a superseded accordion above Decide on the single-vendor page — replacing Vue Flow there entirely.
 
 **Alternatives considered:** Keeping Vue Flow on the vendor page with `fitView` on — rejected because a one-lane canvas still carries pan/zoom chrome for no gain; the stepper reads the chain at a glance. Putting lane navigation in the task panel only — rejected because the graph panel is where operators are already looking when they need to hop between gated vendors. Arrow keys moving only within a phase column — rejected in favour of a single y-then-x order with Home/End scoped to the current lane, which matches screen-reader list order.
@@ -585,6 +601,9 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 ---
 
 ## Graph UX Phase 4 — polish — 2026-08-07
+
+> **Superseded 2026-08-07** by *One route, two views* — the blocked-vendor eyebrow now applies the Status facet instead of a separate `attentionOnly` flag, and the vendor-route height transition is gone with the route.
+
 
 **Decision:** The session graph panel eyebrow becomes a live count of vendors at the review gate when the run is `blocked` (derived from `vendorProgress`, not hardcoded), with a click action that enables the existing `attentionOnly` worklist/graph filter. Blocked `decide` cards in `PhaseNode` surface the gate variable — confidence band and percent from event output. The inline chevron expand on a phase card hides when that node is already selected (detail panel carries the full rationale). The vendor-page graph strip animates height (`h-40` ↔ `h-64`) when `showHistory` toggles, via a CSS transition on the panel container.
 
@@ -610,6 +629,9 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 
 ## TaskPanel pan-on-select — 2026-08-07
 
+> **Superseded 2026-08-07** by *One route, two views* — `TaskPanel` is deleted; the pan-on-select behaviour moved to switching the centre column to the graph with a vendor selected.
+
+
 **Decision:** Selecting a vendor from the session worklist (`TaskPanel`) resets the graph viewport to frame that vendor's full lane — live phases, superseded history, and pending placeholders — via `fitView` on all lane node IDs. Graph node clicks, gutter labels, and audit-trail rows still update selection without moving the camera.
 
 **Alternatives considered:** Panning on every selection change (graph, audit, gutter) — rejected because operators clicking steps within a lane shouldn't yank the canvas. Restoring the deleted `LaneNavigator` overlay — rejected as duplicate chrome. A separate `setViewport` snap before `fitView` — tried and dropped; `fitView` alone reframes from any pan/zoom without a race against the subsequent fit.
@@ -622,6 +644,9 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 
 ## Audit trail as activity log — 2026-08-07
 
+> **Superseded 2026-08-07** by *One route, two views* — the vendor-route audit default is gone with the route; one audit panel remains, still behind `SHOW_AUDIT_PANEL`.
+
+
 **Decision:** The audit panel is a **chronological activity log** (time, actor, outcome summary, export), not a vertical duplicate of the graph. Removed auto-scoping to the graph's selected vendor; default view is all vendors in `createdAt` order. Added activity filters (All / Human actions / Superseded), per-row timestamps and `auditEntrySummary()` outcome lines, optional **Follow selection** toggle (off by default), and panel meta with a UTC time span. Vendor route defaults audit collapsed (`auditOpen: false` in `useDebuggerLayout` route defaults) and opens to Human actions filter when expanded.
 
 **Alternatives considered:** Removing the audit panel entirely and relying on graph + step detail — rejected because export, cross-vendor chronology, and provenance framing are explicit MVP requirements (FR9–FR11). Merging graph and audit into tabs — rejected as hiding export and the compliance narrative behind an extra click. Keeping auto vendor scoping — rejected because it turned the panel into a non-graph lane list whenever a vendor was selected.
@@ -633,6 +658,9 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 ---
 
 ## Step detail in right column — 2026-08-07
+
+> **Superseded 2026-08-07** by *One route, two views* — there is one route now, so "both session and vendor routes" reads as `/`; the right column additionally carries the vendor detail card in `table` view.
+
 
 **Decision:** Step detail moves from the bottom of the graph column to the right-hand panel slot; the audit trail panel is hidden behind `SHOW_AUDIT_PANEL` in `app/config/debugger.ts` (default `false`) with all audit code preserved for one-flag restore. Graph gets full center-column height on both session and vendor routes.
 
@@ -677,3 +705,160 @@ One thing measured rather than assumed: `fitView` could not work. Fifteen rows a
 **Reasoning:** Operators select a vendor to read a *chain*, not four isolated cards. Animating the connectors matches Perceive→Observe semantics and scales with partial chains (blocked at Decide still trails into pending columns). Staggered delays on ordered flow+pending edges approximate one highlight moving down the lane without a custom path builder.
 
 **Deliberately cut:** Trail on superseded branch edges. Per-node border animation (`NodeBorderTrail` removed). `VendorStepper` edge trail. Vitest for CSS stroke animation.
+
+**Corrected 2026-08-07 — the timings didn't hold.** "One highlight moving down the lane" was the intent; the geometry said otherwise. Cards are `w-45` against a `COLUMN_WIDTH` of 220, so every intra-lane edge is a ~40px straight bezier — while the dash pattern was `10 90`, a 100-unit period on a 40-unit path, with a gap two and a half times longer than the path it ran on. At 40 units/s the dash took 1.25s to cross a slot the stagger had budgeted 0.83s for, so each edge launched while its predecessor was still two-thirds across, and a three-edge chain needed 3.75s to sweep but restarted at 2.5s. What rendered was two overlapping blips with dead gaps.
+
+The fix moves the period into `pathLength`: each trail path declares itself `1 / chainLength` units long against a one-unit dash pattern, so the offset sweeps a literal `-1` per cycle and crosses exactly one edge per `duration / chainLength` — the stagger formula is now true by construction rather than by coincidence, at any edge length. Measured in the browser: three edges sit exactly one path-length apart and advance one period per 2.5s.
+
+Two things surfaced on the way. The obvious expression of this — a keyframe ending at `calc(-1 * var(--trail-period))` — *reports a running animation and interpolates nothing*, because an untyped custom property gives the browser no type to tween; `stroke-dashoffset` pins to its start value and the lane sits still. The endpoint has to stay a literal. And applying the trail inside `flowEdges` had quietly made that map depend on `selectedId`, so clicking any node rebuilt all sixty edge objects with fresh identities and re-diffed the whole canvas — the churn `AGENTS.md` warns about. The trail is now layered over a selection-independent `baseFlowEdges`, passing every untouched edge through by reference. That layer also restores `animated`, which the original dropped: selecting a mid-flight vendor had removed the running-step dash from the one vendor whose progress you were watching. Also removed: `.lane-trail-edge--gated`, which set the same stroke as the base class it was overriding.
+
+---
+
+## Worklist summary hover tooltip — 2026-08-07
+
+**Decision:** Restored a styled `UTooltip` on the worklist Summary column — full reasoning in a panel-like popover on hover when text exceeds ~96 characters; cell keeps `line-clamp-2`. No native `title` attribute.
+
+**Alternatives considered:** Native browser tooltip via `title` — rejected per user request for custom chrome. Always-on tooltip for every summary — rejected; short one-line text doesn't need a popover. Keyboard-focusable summary cell — rejected; row selection + detail card already expose full reasoning without duplicating focus targets.
+
+**Reasoning:** Pointer users scanning fifteen rows need the decision rationale without selecting each row; `UTooltip` matches Debug-button and graph-control patterns (`rounded-panel`, solid `bg-default`). Reverses the earlier cut that removed summary tooltips for keyboard unreachable non-focusable cells — hover is supplementary; keyboard path is unchanged (clamped lines in table, full text in `VendorDetailCard`).
+
+**Deliberately cut:** Tooltip on summaries below the length threshold. Vitest for tooltip presentation.
+
+---
+
+## Superseded toggle in graph filter bar — 2026-08-07
+
+**Decision:** "Show superseded history" moved from the centre panel header toolbar into `TableToolbar`, visible only in Graph view alongside Search / Status / Tier / Access scope.
+
+**Alternatives considered:** Keeping it in `PanelShell` `#toolbar` next to Table/Graph toggle — rejected; graph display options belong with the filters that narrow lanes, not with view switching. Showing the toggle on Table view — rejected; it only affects `buildGraph` output.
+
+**Reasoning:** One sticky control row above the canvas already owns lane narrowing; superseded branches are another graph-only lens on the same run. Colocating avoids splitting graph chrome between the panel header and the filter bar.
+
+**Deliberately cut:** Persisting `showHistory` in the URL. Vitest for toolbar layout.
+
+---
+
+## One route, two views — supersedes the homepage/vendor-route split and the cross-run history — 2026-08-07
+
+**Decision:** Trace is one page. `/session/:id` and `/session/:id/vendor/:vendorId` are deleted; `/` carries the whole product as three panels, and the centre column switches between two representations of the same run — the worklist table and the full execution graph. Representation lives in `?view=table|graph` alongside the `?vendor=` selection that already existed (`table` omitted rather than spelled out). "Debug this run" opens the graph framed on that vendor's lane. One `useExecutionGraph`, one `useReplay`, one post-correction watcher, and one filter model: the Status facet in `useAuditRows` now narrows the graph's lanes as well as the table's rows, retiring the graph's separate `attentionOnly` switch. `TaskPanel` is deleted — the worklist table *is* the worklist. Cross-run history goes with it: `fixtures/history.ts`, `seedHistoricalRun`, `/api/vendors/:vendorId/history`, `vendorHistory()` and the detail card's "Audit history" list are all removed, and the demo seeds one run instead of nine.
+
+**Alternatives considered:** Merging only the two `/session/*` routes into one vendor-aware page and keeping `/` as the worklist — the agent's recommendation, on the grounds that those two files were the same component tree twice over while `/` sits at a different altitude (*what do I act on today* versus *why did this happen*). Overridden by the user in favour of the full collapse. Keeping cross-run history as an inline preview in the detail card, where the machinery already existed and cost no route — also rejected; the user cut it outright. And the shape the user first proposed, folding `/` into the graph page and deleting the single-vendor view entirely, which was talked out because it would have left every correction to be made against a fifteen-lane canvas with no calm surface for one vendor.
+
+**Reasoning:** The duplication was structural, not cosmetic. `session/[id]/index.vue` and `vendor/[vendorId].vue` ran the same four composables, mounted the same `NodeDetail` with the same `replay` prop, and carried the same post-correction watcher copy-pasted almost line for line — the only real differences were a `.filter()` on `vendorId` and which component drew the chain. Above them sat two vendor lists that could disagree, since `TaskPanel` was `VendorTable` minus search, filters, confidence and sort.
+
+The sharpest argument came from the filters. `attentionOnly` and `statuses: ['blocked']` are the same predicate under two names, and only one of them had search, tier and scope alongside it. Collapsing them means narrowing the table narrows the canvas — fifteen lanes become four by typing in the box above them, which is something neither page could do while they were separate. That is the thing the merge bought that a shared component never would have.
+
+This does not reverse the 2026-08-06 call that kept the session-wide graph over the per-vendor view. The graph is kept, branches and all; what's removed is the *navigation* between representations, not a representation. A correction's superseded stack is still the one structure a table can't draw, and it's now one button away from the table instead of one page.
+
+Two defects surfaced only because views became switchable rather than routable. The detail panel could name a different vendor from the one in the URL, because its default branched on the view instead of following the selection — fixed by having `defaultEvent` read the selected vendor's chain in every view, with the review queue as the fallback for nothing selected at all. And `GraphFocus` fitted a lane through a non-immediate watcher and a single `nextTick`, which silently dropped every request that *caused* the canvas to mount; it now gates on `onNodesInitialized` and records a request as spent only once the pane can actually honour it. Both were latent on the old routes and invisible there, because a route change always remounted the canvas before anything asked it to pan.
+
+The history cut is a real loss and is worth naming as one. Provenance is now within-run only — citations into the perceived record, per-criterion verdicts, superseded branches. The cross-run story those eight backdated quarters told, *this vendor was clean for two quarters and then lapsed*, is gone from the product, and three fixture comments that leant on it were rewritten to stand on their own. The seed dropping from nine sessions to one is a side effect, not the justification.
+
+**Deliberately cut:** Renaming `components/home/` now that there is no "home" distinct from anything else. The split against `components/debugger/` is arbitrary with one page, but a directory rename touches every call site and changes no behaviour. Putting the selected step in the URL — `?vendor=` and `?view=` are each one string that can't be reconstructed, while the step is re-derived from the vendor's chain, which is the same test the earlier navigation entry applied to filter state. Filling the centre column below the stepper in `steps` view: that empty canvas is inherited from the vendor route and is left exactly as it was rather than fixed by inventing content in a pass that is already moving enough. And consolidating the three near-identical page headers, a cut recorded on 2026-08-06 — moot now that two of the three no longer exist.
+
+**Amended the same day — the third view didn't survive its own URL.** This first shipped with a `steps` view: "Debug this run" opened a single-vendor `VendorStepper` on `?view=steps`, kept from the deleted vendor route on the reasoning that a one-lane canvas carries pan/zoom chrome for no gain (2026-08-07, *Graph UX Phase 3*). Collapsing the routes made the redundancy visible in a way three separate pages never had: `?vendor=northwind-logistics&view=steps` and `?vendor=northwind-logistics&view=graph` were two URLs for the same request — *look at this vendor* — differing only in whether the surrounding lanes were drawn. The user cut the ambiguity by picking one.
+
+The graph is the survivor because the lanes either side are not chrome. What makes a superseded branch legible is the live chain drawn beside it; what makes a stalled vendor legible is the fourteen that didn't stall. The stepper showed a chain with the run removed, which is the one thing a debugger shouldn't do. `fitView` on the selected lane gives the close read without giving up the context, so "Debug this run" and the Graph toggle now land in the same place — and a pasted `?vendor=x&view=graph` link frames the lane too, which the click-through path had been doing and the deep-link path had not.
+
+This is close to what the user proposed at the outset and the agent argued against: fold everything into the graph and drop the single-vendor view. The objection then was that corrections would have to be made against a fifteen-lane canvas with no calm surface for one vendor. That objection turned out to be answered by framing rather than by a separate view — the step detail panel was always where a correction is actually written, and it never depended on which representation the centre column was showing.
+
+**Deleted with it:** `VendorStepper.vue`, the `steps` branches in every view-dependent computed (`graphEvents`, `detailEvents`, the centre panel's title, meta, eyebrow and collapse behaviour), the "All vendors" back control, `lastRunView`/`backToRun`, and `graphOpen` in `useDebuggerLayout` — the centre column was only collapsible because the stepper was a strip, and collapsing a table or a canvas hides the page.
+
+---
+
+## The header stops counting and starts reporting — 2026-08-07
+
+**Decision:** The page header drops its `StatusBadge` and its `Review N` button. What's left is the run in one line — `12 of 15 decided · 3 at the review gate · 2 corrected` — with a named queue handoff, `Next: <vendor>`, where the button used to be. The gate count is a button applying the Status facet, the same action the graph panel's eyebrow already performs, and the `Trace` wordmark drops from `text-2xl` to `text-base`, giving up the largest type in the app. `AgentCard`'s attention count now filters too, rather than selecting the queue head, so every gate count in the product does one thing. `openQueue` is deleted.
+
+**Alternatives considered:** Stripping the header to the wordmark and the colour toggle, on the grounds that the agent panel and graph eyebrow already carry the counts — rejected because it leaves no persistent run state when the agent panel is collapsed to its rail, and no queue handoff at all in `graph` view. Adding a fifteen-tick status strip, one segment per vendor, for the run's shape at a glance — rejected as a third drawing of a list that a table and a graph are already drawing two feet away. Keeping `Review N` and merely relabelling it — rejected once it was clear the problem was the action, not the wording.
+
+**Reasoning:** The user's read was that the badge and the CTA were useless. The badge plainly was: `nodeTone('blocked').label` is the string "Needs attention", rendered 8px from a sentence reading "3 vendors need your review". Its one non-redundant contribution — a shape-encoded glyph, for greyscale and colour-blind legibility — was already on every gated row and in the agent panel. Counting the whole screen, the same number appeared five times in chrome before the rows themselves.
+
+The CTA was subtler and only *nearly* useless. `openQueue` selected `attentionQueue[0]`, which the hydration watcher had already selected on arrival — a no-op in the state a reviewer actually lands in. In `table` view it was redundant three ways over: rows sort attention-first, `VendorDetailCard` carries `Next: <vendor>`, and `AgentCard`'s count fired the identical handler. But in `graph` view it was the *only* queue handoff, because the right column there is `NodeDetail`, which knows about a step and not about what's left to review. It worked by accident: targeting the queue head happens to equal "next" once the head clears. Naming the target fixes both faults at once — it says what it does, it points somewhere you aren't, and it pans the canvas to the lane it names.
+
+What replaced the removed text is the part that matters. Two facts about this run were stated nowhere in the chrome. **Progress:** the agent decided twelve of fifteen vendors unaided, which the panel left to be worked out by subtracting "Needs attention 3" from "Vendors 15" — and "12 of 15 decided" describes a run that mostly worked and escalated the rest, where "Paused" describes a failure. **Corrections:** the toast fades, the audit trail sits behind `SHOW_AUDIT_PANEL`, and the graph says `Corrected` only on the one edge you happen to be looking at, so nothing persistently confirmed that an override had landed in the record. For a product whose whole claim is that a human's change is part of the log, that was the wrong thing to leave unsaid.
+
+The counts stay off `rows`, not `filteredRows`, for the reason `attentionCount` already documents: a total that moves when you filter isn't a total. Clicking "3 at the review gate" narrows the table to three rows and the canvas to three lanes while the header keeps saying three.
+
+**Deliberately cut:** A progress bar or meter alongside the fraction — the sentence carries it, and a bar would be the decoration this pass exists to remove. Putting the correction count in the audit panel instead, where it arguably belongs — that panel is flagged off, and a fact nobody can see is not stated. Removing `VendorDetailCard`'s own `Next: <vendor>`, now that the header has one: the card's sits under "2 of 3 at the review gate" and answers a different question — *where am I in this queue* — while the header's is reachable from either view.
+
+---
+
+## Queue handoffs out, detail panel follows selection — 2026-08-07
+
+> **Partly supersedes 2026-08-07** *The header stops counting and starts reporting* — the run-summary line and clickable gate count stand; the named `Next: <vendor>` handoffs in the header and detail card are gone.
+
+**Decision:** The header `Next: <vendor>` button and the detail card's queue position block (`n of N at the review gate` plus its own `Next:`) are removed. A vertical divider separates the `Trace` wordmark from the run-summary sentence. Selecting a table row, graph node, or "Debug this run" expands the right detail panel if it was collapsed — `ensureDetailOpen()` on `selectVendor`, `selectStep`, and `debugVendor` only, not on URL hydration.
+
+**Alternatives considered:** Keeping the header handoff as the graph view's only queue navigation — rejected because attention-ordered rows and the empty-state "Start with …" CTA already carry the loop, and a third `Next:` surface duplicated what the table draws. Auto-expanding the detail panel on every selection including initial hydration — rejected so a reviewer who deliberately collapsed the rail to read the canvas keeps that choice until they click something.
+
+**Reasoning:** The header button and the card block were two more ways to say "move to the next gated vendor" on a page that already sorts blocked vendors first and opens on the queue head. Removing both declutters the chrome without removing the queue — it just stops narrating position in three places. The divider gives the wordmark and the run stats separate jobs at a glance. The auto-expand closes a real interaction gap: collapsing the detail rail then clicking a row updated selection state but left the panel hidden, so the click felt like a no-op.
+
+**Deliberately cut:** A replacement queue handoff elsewhere in graph view — operators step through gated vendors via the table or filter-to-attention, then pick the next row. Re-adding queue position text without the button — position without action is decoration the table order already implies.
+
+---
+
+## Superseded generations connect straight down — 2026-08-07
+
+**Decision:** `PhaseNode` gains `top`/`bottom` handles alongside its `left`/`right` pair, all four named, and supersedes edges route `bottom → top` while flow and pending edges stay `right → left`. Vue Flow's default handle dots are hidden (`opacity: 0`, layout preserved so edges still route from them) and `nodes-connectable` is off. `GENERATION_OFFSET` is now `SUPERSEDED_CARD_HEIGHT + 28` rather than a bare `78`, and the `Corrected` label became a chip with a `bg-muted` ground.
+
+**Alternatives considered:** Raising the z-index of supersedes edges so the loop passes *over* the cards instead of under them — rejected as making a 340px sweep more visible rather than less. Curving the edge out to one side deliberately, the way a self-loop is usually drawn — rejected because the relationship is vertical: the generation is directly above the step that replaced it, and the drawing should say so. Leaving the offset at 78 — it was not causing overlap, but the gap it left was smaller than the label the edge carries.
+
+**Reasoning:** The complaint was that the path "goes behind, feels cluttered," and the geometry said exactly that. `PhaseNode` had only `Position.Left` (target) and `Position.Right` (source), while a supersedes edge joins two cards in the *same* column — a correction reuses its predecessor's `sequence`, so both land at the same x. Routing right-to-left therefore had to travel 175px backwards: measured, the bezier ran `M 397.75,160 C 480.48,160 139.82,238 222.55,238` — control points 83px past each end, a 340px horizontal sweep to span a 78px vertical drop, bulging into the Perceive and Act gutters and crossing the band of both cards. Vue Flow draws edges beneath nodes, so "behind" was literal. Three of those in a two-generation lane. Routed bottom-to-top the same edge measures `dx: 0`, sweep `0`, a 27px straight drop.
+
+One thing checked and *not* found: the stack does not overlap. A live gated Decide card is 112px against a 60px superseded one, which looked like a spacing bug until the heights were attributed properly — `PhaseNode` already suppresses the confidence line and the reasoning clamp on a replaced step, so every generation is the same 60px and a positional sweep of the canvas turned up no collisions. The offset moved for the label's sake, not to fix a collision.
+
+The constant is now written as card height plus a gap so the coupling is visible. `78` against a card that is `w-45` with `px-3 py-2` and three text rows is a number no one can check by reading it, and the two live in different files by design — layout is computed in a pure module and drawn in a component, which is what makes `buildGraph` unit-testable without a canvas. Naming `SUPERSEDED_CARD_HEIGHT` is the cheapest way to keep that separation honest.
+
+**Deliberately cut:** `ROW_HEIGHT` stays at 130 even though a 112px gated card leaves only 18px to the next lane; that's the live row's spacing, not the superseded stack's, and it isn't what was asked about.
+
+---
+
+## Reset layout appears on drift — 2026-08-07
+
+> **Partly supersedes 2026-08-07** *Graph toolbar — Vue Flow defaults, reset icon, in-app fullscreen* — fullscreen and zoom controls stand; the always-visible toolbar reset icon is gone.
+
+**Decision:** The graph toolbar no longer shows a permanent `rotate-ccw` reset button. When any draggable phase node moves off its computed `buildGraph` position, a labeled **Reset layout** pill appears at the bottom-right of the canvas (`data-testid="reset-layout-cta"`). Clicking it runs the existing `resetGraph()` snap-back; the pill hides when positions match again. Drift is detected by comparing Vue Flow's live `nodes` to `layoutById` via pure `layoutDrifted()` in `graphNav.ts`.
+
+**Alternatives considered:** Keeping the reset icon in the toolbar and adding the pill — rejected; two resets for one action. Bottom-center pill — user chose bottom-right to mirror the toolbar's top-right anchor. Resetting viewport/zoom alongside layout — rejected; the request was node position only, and pan/zoom are intentional navigation.
+
+**Reasoning:** Operators rarely rearrange a computed layout, so a permanent reset icon was chrome for a state that almost never applied. Showing the affordance only after a drag makes the CTA self-explanatory — it appears because you moved something — without hiding the escape hatch. A labeled pill reads as action; an icon buried between zoom and fullscreen read as decoration.
+
+**Deliberately cut:** Persisting custom positions across sessions. Viewport reset on the pill click. Vitest for the Vue Flow drag interaction — drift logic is unit-tested; drag is hand-verified once per project convention.
+
+---
+
+## The graph stops repeating itself — 2026-08-07
+
+**Decision:** Phase cards no longer print their own phase name or the word "Agent". The line the phase name occupied now carries the step's own content — the recommendation on a Decide card, the `output.summary` everywhere else ("Retrieved 3 compliance documents", "Access unchanged. No scopes revoked."). The actor is named only when it is a human. The expand chevron renders only on cards whose popover would have something in it. `GraphControls` moved out of the canvas into the panel header via `Teleport`, and `GraphFocus` clamps the viewport so a fitted lane can't slide under the pinned vendor labels. The dot `Background` stays at its 20px pitch.
+
+**Alternatives considered:** Keeping the phase name but demoting it to `text-xs text-muted` — half the ink for the same redundancy, and it still leaves the card's best line spent on a word already printed above it. Leaving the card blank where the phase name was, which is what the first pass did: `Perceive`, `Act` and `Observe` cards collapsed to an icon and a status dot in a 180px box and read as unrendered rather than as calm. Dropping the phase icon too — kept, because it is the one thing that survives a heavy zoom-out, where text does not. Reducing `LABEL_GUTTER` instead of clamping the viewport — it shifts the collision rather than removing it, and the labels need the width.
+
+**Reasoning:** The complaint was that the canvas looked cluttered, and most of the ink was tautology. A sticky header bar above the canvas already says PERCEIVE / DECIDE / ACT / OBSERVE and tracks the pan, so every card in a column restated its own column: sixty words carrying nothing. "Agent" appeared on all sixty as well — the identical repetition that got the Agent column deleted from the worklist table, reappearing on a different surface. Between them, most of the type on the canvas was the same two facts printed over and over, which is what drowns the two lanes that actually deviate.
+
+Replacing them with `output.summary` mattered more than removing them. That field was authored in the fixtures and rendered only in the detail panel, so a clean Act step had nothing to say on the canvas even though the run had recorded exactly what it did. Now a card carries a fact about *itself*, which is both less repetitive and strictly more informative than what it replaced.
+
+Two overlaps were chrome sitting on data. `GraphControls` was pinned `absolute top-2 right-2` inside the canvas, so a six-button toolbar permanently covered whichever lane was at the top of the view; it teleports into the panel header now, which is where the graph's other controls already live. Teleport rather than a move because `GraphControls` calls `useVueFlow()` — the DOM relocates, the component tree doesn't, so the injection still resolves. And `fitView` centres a lane in the full panel width, which slid its Perceive card under the frozen vendor labels on every auto-focus; the fit is now followed by a clamp to `LABEL_GUTTER`.
+
+**Reverted in the same pass:** Thinning the canvas `Background` from a 20px dot pitch to 32px on the border token. It went in with the rest as "less texture behind sixty cards" and came straight back out — the user liked the grid. Worth recording because the reasoning was wrong, not just the taste: the dots are the only thing that reads the canvas as a canvas, and pan and zoom are legible *because* they move against it. The clutter was the type on the cards, and thinning the ground was reaching past the actual cause.
+
+**Deliberately cut:** Hiding the expand chevron behind hover. It would clear sixty affordances at once, but a hover-only control is unreachable by keyboard, and the opacity transition it wants is the thing `AGENTS.md` prohibits over AA-tuned colours. Gating it on whether the popover has content removes it from most cards for a reason that stays true. Also cut: shrinking the toolbar to fewer buttons, which was the wrong end of the problem — it wasn't too big, it was in the wrong place. The clamp still lets the Observe column clip by a few pixels at the panel's right edge; the alternative was leaving the first column illegible, and these cards already truncate by design.
+
+---
+
+## Cards get a fixed height so a lane can read as a row — 2026-08-07
+
+**Decision:** `PhaseNode` and `PendingPhaseNode` pin their height in CSS — `h-16` (64px) for every card, `h-24` (96px) for a gated decide — and centre their content inside. `shared/utils/graph.ts` names the same two numbers as `CARD_HEIGHT` / `GATED_CARD_HEIGHT`, adds `LANE_PADDING = 24`, and positions each card at `cardCentreOffset(cardHeightFor(event))` below its lane's content top, so every card in a lane sits on one centre line with equal clearance to the rules above and below. `ROW_HEIGHT` becomes `GATED_CARD_HEIGHT + LANE_PADDING * 2`.
+
+**Alternatives considered:** Keeping content-derived heights and adding padding only — it would have moved the cards off the top rule without fixing the raggedness, since the cards would still be different heights hanging from a shared ceiling. Forcing every card to the gated height so one constant covers everything — rejected as a lot of empty box on the three cards per lane that have little to say. Measuring rendered node dimensions and feeding them back into `laneOffsets` — the standing answer is still no: it would end `buildGraph` being a pure function testable without mounting a canvas.
+
+**Reasoning:** Cards had no fixed height at all. A sweep of the canvas turned up phase cards at 34, 38, 42, 60, 62 and 94px, because height was whatever the content came to — whether a summary wrapped, whether a confidence line was present. Since every card in a lane shared a `y`, they hung from a common ceiling with ragged bottoms, and the whole row sat flush against the rule above it with the lane's spare 70px dumped below. That is what "not centred, and cluttered" actually was.
+
+Pinning the heights is what makes the rest correct by construction rather than by measurement luck. The layout module and the components had been keeping the same numbers in sync by hand — a coupling flagged twice already, and one that had silently drifted before. With the height set in CSS, `CARD_HEIGHT` is a statement the component is obliged to honour rather than an observation that decays.
+
+Two heights rather than one because a gated decide genuinely carries more: the confidence band and the reasoning teaser are what make a review gate legible without a click. Everything else — including a superseded generation, which suppresses both — fits the smaller box. Centring on the *tallest* card's axis means a lane with a gate still aligns its Perceive, Act and Observe cards with that gate rather than with each other.
+
+Verified on the canvas: distinct card heights collapsed to exactly `[64, 96]`, centre-to-centre spacing is exactly `144` between lanes and `92` within a superseded stack, and every card in a row shares one centre value.
+
+**Deliberately cut:** Variable lane heights — a lane whose tallest card is 64px could be 112 rather than 144, but uniform rows are what make the rules read as a grid, and the saving is invisible next to the scroll a fifteen-lane run already has. The two layout tests that asserted `position.y === lane.y` were rewritten rather than deleted: they now assert that every card in a lane shares a computed centre line, which is a stronger claim than the equal-tops one they replaced.
+

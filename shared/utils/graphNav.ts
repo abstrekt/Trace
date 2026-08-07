@@ -1,5 +1,18 @@
 import type { GraphNode } from './graph'
 
+/** Whether any live node has moved off its computed layout position. */
+export function layoutDrifted(
+  live: { id: string; position: { x: number; y: number } }[],
+  baseline: Map<string, { x: number; y: number }>,
+): boolean {
+  for (const node of live) {
+    const pos = baseline.get(node.id)
+    if (!pos) continue
+    if (node.position.x !== pos.x || node.position.y !== pos.y) return true
+  }
+  return false
+}
+
 /** Keyboard traversal order — top to bottom, then left to right. */
 export function orderGraphNodes(nodes: GraphNode[]): GraphNode[] {
   return [...nodes].sort(

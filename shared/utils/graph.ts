@@ -9,11 +9,59 @@ import { activePath } from './events'
  */
 
 export const COLUMN_WIDTH = 220
-/** Height of a lane drawn as full phase cards. A card is ~60px; the rest is
- *  breathing room, and 170 left more dead space per lane than card. */
-export const ROW_HEIGHT = 130
-/** Vertical offset per superseded generation, stacked above the live row. */
-export const GENERATION_OFFSET = 78
+
+/**
+ * Card heights, fixed rather than measured.
+ *
+ * These used to be whatever the content happened to produce — a sweep of the
+ * canvas found phase cards at 34, 38, 42, 60, 62 and 94px. Since every card in
+ * a lane shared a top edge, their bottoms were ragged, which is most of what
+ * made a row stop reading as a row. `PhaseNode` and `PendingPhaseNode` now pin
+ * these two heights in CSS (`h-16` / `h-24`) and centre their content inside,
+ * so the numbers here are true by construction instead of by measurement luck.
+ *
+ * A gated decide is the one card that earns extra room: it carries the
+ * confidence and the reasoning teaser that make the gate legible without a
+ * click.
+ */
+export const CARD_HEIGHT = 64
+export const GATED_CARD_HEIGHT = 96
+
+/** Clear space between a lane's cards and the rules either side of them. */
+export const LANE_PADDING = 24
+
+/** A lane's base height: the tallest card it can hold, plus padding on both
+ *  sides, so every row divides the canvas at the same rhythm. */
+export const ROW_HEIGHT = GATED_CARD_HEIGHT + LANE_PADDING * 2
+
+/**
+ * Vertical offset per superseded generation, stacked above the live row.
+ *
+ * Card plus a gap wide enough for the `Corrected` chip its supersedes edge
+ * carries — that edge runs straight down between the two, so the space between
+ * generations is something the label has to fit inside rather than slack.
+ */
+export const GENERATION_OFFSET = CARD_HEIGHT + 28
+
+/**
+ * How far a card drops to sit on its row's centre line.
+ *
+ * Vue Flow positions from a node's top-left, so cards of different heights
+ * sharing a `y` hang from a common ceiling. Offsetting each by half the
+ * difference against the tallest card in the row centres them all on one axis
+ * instead — which is what makes a lane read as a single row of steps rather
+ * than a ragged shelf.
+ */
+export function cardCentreOffset(height: number): number {
+  return (GATED_CARD_HEIGHT - height) / 2
+}
+
+/** A blocked decision renders taller — see `GATED_CARD_HEIGHT`. */
+export function cardHeightFor(event: TraceEvent, superseded: boolean): number {
+  return !superseded && event.phase === 'decide' && event.status === 'blocked'
+    ? GATED_CARD_HEIGHT
+    : CARD_HEIGHT
+}
 
 export interface GraphNode {
   id: string
@@ -133,9 +181,9 @@ export function laneOffsets(
     const height = ROW_HEIGHT + lane.generations * GENERATION_OFFSET
     const positioned: Lane = {
       vendorId: lane.vendorId,
-      // Generations stack *above* the live row, so the live row sits that far
-      // down inside its own lane.
-      y: y + lane.generations * GENERATION_OFFSET,
+      // Top of the live row's content box: past the lane's own top padding,
+      // and past whatever superseded generations stack above it.
+      y: y + LANE_PADDING + lane.generations * GENERATION_OFFSET,
       height,
       generations: lane.generations,
     }
@@ -182,7 +230,10 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
       nodes.push({
         id: event.id,
         type: 'phase',
-        position: { x: (event.sequence - 1) * COLUMN_WIDTH, y },
+        position: {
+          x: (event.sequence - 1) * COLUMN_WIDTH,
+          y: y + cardCentreOffset(cardHeightFor(event, false)),
+        },
         data: { event, superseded: false, generation: 0 },
       })
     }
@@ -208,7 +259,10 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
         pendingNodes.push({
           id,
           type: 'pending',
-          position: { x: PHASE_SEQUENCE.indexOf(phase) * COLUMN_WIDTH, y },
+          position: {
+            x: PHASE_SEQUENCE.indexOf(phase) * COLUMN_WIDTH,
+            y: y + cardCentreOffset(CARD_HEIGHT),
+          },
           data: { vendorId, phase, gated: last.status === 'blocked' },
         })
         edges.push({
@@ -241,7 +295,7 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
           type: 'phase',
           position: {
             x: (previous.sequence - 1) * COLUMN_WIDTH,
-            y: y - generation * GENERATION_OFFSET,
+            y: y - generation * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
           },
           data: { event: previous, superseded: true, generation },
         })

@@ -1,21 +1,95 @@
 <script setup lang="ts">
+import type { TraceEvent } from '~~/shared/types/events'
 import type { VendorFilters } from '~/composables/useAuditRows'
-import type { VendorRunSummary } from '~~/shared/utils/session'
+import { SHOW_AUDIT_PANEL } from '~/config/debugger'
+import { auditTimeSpan } from '~~/shared/utils/audit'
+import { activePath, auditTrail, perceivedRecord } from '~~/shared/utils/events'
 
+/**
+ * Trace, whole.
+ *
+ * One route, three panels, and a centre column that switches between the two
+ * ways of looking at the same run: the worklist table and the execution graph.
+ * These were three pages (`/`, `/session/:id`,
+ * `/session/:id/vendor/:vendorId`) whose only real differences were which
+ * events they filtered to and which component drew them — the same
+ * composables, the same step detail, the same correction watcher, written out
+ * three times. Representation is a view, not a destination.
+ *
+ * The session id never appears in a URL: there is exactly one run, and
+ * `/api/demo-session` is what names it.
+ */
 const { data: health } = await useFetch('/api/health')
 
-// Seeds the whole workspace on first visit if the database is empty, so a
-// cold URL never lands on an empty workspace (FR12).
+// Seeds the run on first visit if the database is empty, so a cold URL never
+// lands on an empty workspace (FR12).
 const { data: demo, pending: demoPending, error: demoError } = await useFetch('/api/demo-session')
 
 const sessionId = computed(() => demo.value?.id ?? '')
-const { vendors, pending: sessionPending, error: sessionError } =
-  useAgentSession(sessionId.value)
+const {
+  events,
+  status,
+  vendors,
+  blockedEvent,
+  refresh,
+  pending: sessionPending,
+  error: sessionError,
+} = useAgentSession(sessionId.value)
 
 const pending = computed(() => demoPending.value || (!!sessionId.value && sessionPending.value))
 const error = computed(() => demoError.value ?? sessionError.value)
 
 const { slideUp } = useMotionPresets()
+const toast = useToast()
+
+/* -------------------------------------------------------------------------
+ * View + selection, both carried in the URL
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Two representations of one run, and nothing else.
+ *
+ * "Debug this run" used to open a third — a single-vendor stepper on
+ * `?view=steps` — which meant two different URLs both meaning "look at this
+ * vendor", differing only in whether the surrounding lanes were drawn. The
+ * graph already answers that question and keeps the vendor in the context of
+ * the run it belongs to, so debugging is now the graph, panned to the lane.
+ */
+type View = 'table' | 'graph'
+const VIEWS = ['table', 'graph'] as const
+
+const VIEW_ITEMS = [
+  { label: 'Table', icon: 'i-lucide-table', value: 'table' },
+  { label: 'Graph', icon: 'i-lucide-network', value: 'graph' },
+] as const
+
+const route = useRoute()
+const router = useRouter()
+
+const view = ref<View>('table')
+const selectedVendorId = ref<string | null>(null)
+const selectedEvent = ref<TraceEvent | null>(null)
+
+/**
+ * Both keys written together, always with `replace`: switching views and
+ * clicking down a list of vendors is browsing one page, not visiting six, and
+ * each step landing in history would make Back mean "the previous thing I
+ * glanced at" instead of "the page before this one".
+ *
+ * `table` is omitted rather than spelled out — the default view shouldn't need
+ * to be stated to be reached.
+ */
+function syncUrl() {
+  const { vendor: _vendor, view: _view, ...rest } = route.query
+  const query: Record<string, string> = { ...(rest as Record<string, string>) }
+  if (selectedVendorId.value) query.vendor = selectedVendorId.value
+  if (view.value !== 'table') query.view = view.value
+  router.replace({ query })
+}
+
+/* -------------------------------------------------------------------------
+ * Rows, filters, and the events they narrow
+ * ---------------------------------------------------------------------- */
 
 const {
   rows,
@@ -26,59 +100,9 @@ const {
   resetFilters,
   attentionQueue,
   attentionCount,
-  runState,
+  decidedCount,
   lastRunAt,
 } = useAuditRows(vendors)
-
-const { nodeTone } = useStatusTone()
-
-/**
- * What the agent is doing, in the operator's words. The header used to carry
- * only the product name and a tagline, which left the run's state — the one
- * thing an execution debugger has to lead with — as a number in a sidebar
- * card.
- */
-const runSummary = computed(() => {
-  if (attentionCount.value > 0) {
-    const noun = attentionCount.value === 1 ? 'vendor needs' : 'vendors need'
-    return `Paused — ${attentionCount.value} ${noun} your review`
-  }
-  if (runState.value === 'running') return 'Working through the vendor list'
-  return 'Review complete — every vendor decided'
-})
-
-const route = useRoute()
-const router = useRouter()
-
-const selectedVendorId = ref<string | null>(null)
-const selectedVendor = computed(
-  () => rows.value.find((r) => r.vendorId === selectedVendorId.value) ?? null,
-)
-
-/**
- * The selection lives in `?vendor=`, not just in memory, so returning from a
- * vendor's debug view reopens the row you left from. `replace`, not `push` —
- * clicking down a list of vendors is browsing one page, not visiting six, and
- * each one landing in history would make Back mean "the previous row I
- * glanced at" instead of "the page before this one".
- */
-function select(vendorId: string) {
-  selectedVendorId.value = vendorId
-  router.replace({ query: { ...route.query, vendor: vendorId } })
-}
-
-/** Jump to the head of the review queue — used by the header's primary
- *  action and the agent card's attention count. */
-function openQueue() {
-  const first = attentionQueue.value[0]
-  if (first) select(first.vendorId)
-}
-
-function clearSelection() {
-  selectedVendorId.value = null
-  const { vendor: _vendor, ...rest } = route.query
-  router.replace({ query: rest })
-}
 
 // The filter panel never mutates what it's given — it hands back a whole new
 // object, and this is the only place filter state is written.
@@ -86,47 +110,307 @@ function applyFilters(next: VendorFilters) {
   filters.value = next
 }
 
-// Lazy, cached per vendor — the detail card is opt-in, so there's no reason to
-// fetch every vendor's historical runs before anyone's asked to see one.
-const historyCache = ref<Record<string, VendorRunSummary[]>>({})
-const historyPending = ref(false)
+/**
+ * One filter model, both representations.
+ *
+ * The graph used to own a separate `attentionOnly` switch, which is the Status
+ * facet under a second name — two controls that could disagree about what
+ * "just the gated ones" means. Narrowing the table now narrows the lanes.
+ */
+const visibleVendorIds = computed(() => new Set(filteredRows.value.map((r) => r.vendorId)))
 
-watch(selectedVendorId, async (vendorId) => {
-  if (!vendorId || historyCache.value[vendorId]) return
-  historyPending.value = true
-  try {
-    const res = await $fetch(`/api/vendors/${vendorId}/history`)
-    historyCache.value[vendorId] = res.runs
-  } finally {
-    historyPending.value = false
-  }
-})
-
-const selectedHistory = computed(() =>
-  selectedVendorId.value ? historyCache.value[selectedVendorId.value] : undefined,
+const vendorEvents = computed(() =>
+  selectedVendorId.value
+    ? events.value.filter((e) => e.vendorId === selectedVendorId.value)
+    : [],
 )
 
-// This page has no client-only component to prove hydration completed (the
-// way `.vue-flow__node` does on the session pages) — a click on the SSR'd
-// table can otherwise land before Vue attaches its handlers. Kept as a
-// visible signal that hydration finished.
+const graphEvents = computed(() =>
+  events.value.filter((e) => visibleVendorIds.value.has(e.vendorId)),
+)
+
+const { nodes, pendingNodes, edges, vendorIds, lanes, showHistory, supersededCount } =
+  useExecutionGraph(graphEvents)
+
+const replay = useReplay(sessionId.value, refresh)
+
+const blockedVendorCount = computed(
+  () => vendors.value.filter((v) => v.status === 'blocked').length,
+)
+
+/** The graph's gate count and the Status facet are the same fact, so the
+ *  count applies the filter rather than owning a second one. */
+function filterToAttention() {
+  filters.value = { query: '', statuses: ['blocked'], tiers: [], scopes: [] }
+}
+
+/* -------------------------------------------------------------------------
+ * Layout
+ * ---------------------------------------------------------------------- */
+
+const centerRef = ref<HTMLElement | null>(null)
+const graphFullscreen = ref(false)
+const auditTrailRef = ref<{ exportAuditTrail: () => void } | null>(null)
+const auditFollowSelection = ref(false)
+
+const {
+  taskOpen,
+  auditOpen,
+  detailOpen,
+  taskWidth,
+  auditWidth,
+  resizeTask,
+  resizeAudit,
+  resetTaskWidth,
+  resetAuditWidth,
+} = useDebuggerLayout(centerRef)
+
+/* -------------------------------------------------------------------------
+ * Actions
+ * ---------------------------------------------------------------------- */
+
+const graphFocusNodeId = ref<string | null>(null)
+const graphFocusVendorRequest = ref<{ vendorId: string; seq: number } | null>(null)
+let focusSeq = 0
+
+function focusVendorLane(vendorId: string) {
+  focusSeq++
+  graphFocusVendorRequest.value = { vendorId, seq: focusSeq }
+}
+
+function setView(next: View) {
+  view.value = next
+  syncUrl()
+  // Arriving at the canvas with a row already chosen should land on that
+  // vendor's lane, not wherever the viewport happened to be. Set synchronously
+  // — `GraphFocus` reads the request on mount, which is after this.
+  if (next === 'graph' && selectedVendorId.value) {
+    focusVendorLane(selectedVendorId.value)
+  }
+}
+
+function ensureDetailOpen() {
+  if (!detailOpen.value) detailOpen.value = true
+}
+
+/** A vendor row. Clears the step so the detail panel re-derives its default
+ *  for whoever was just chosen. */
+function selectVendor(vendorId: string) {
+  selectedVendorId.value = vendorId
+  selectedEvent.value = null
+  ensureDetailOpen()
+  syncUrl()
+}
+
+function clearSelection() {
+  selectedVendorId.value = null
+  selectedEvent.value = null
+  syncUrl()
+}
+
+/** A graph node or an audit row. Moves the vendor selection with the step, so
+ *  switching back to the table lands on the row you were reading. */
+function selectStep(event: TraceEvent) {
+  selectedEvent.value = event
+  if (selectedVendorId.value !== event.vendorId) {
+    selectedVendorId.value = event.vendorId
+    syncUrl()
+  }
+  ensureDetailOpen()
+}
+
+/**
+ * "Debug this run" — the same destination as the Graph toggle, with the row's
+ * vendor selected and its lane framed. It is the graph rather than a view of
+ * its own because a debugger's job is to show the step *in* the run: the lanes
+ * either side are what make a superseded branch or a stalled neighbour legible
+ * at all.
+ */
+function debugVendor(vendorId: string) {
+  selectedVendorId.value = vendorId
+  selectedEvent.value = null
+  ensureDetailOpen()
+  setView('graph')
+}
+
+/* -------------------------------------------------------------------------
+ * Detail panel
+ * ---------------------------------------------------------------------- */
+
+const selectedVendor = computed(
+  () => rows.value.find((r) => r.vendorId === selectedVendorId.value) ?? null,
+)
+
+/**
+ * What the step panel shows when no step has been clicked.
+ *
+ * Once a vendor is chosen the detail follows *that vendor's* chain in every
+ * view — blocked first, then the decision, then whatever ran — so the panel,
+ * the URL and the lane the graph pans to never name three different vendors.
+ * The head of the review queue is only the fallback for having nothing
+ * selected at all.
+ */
+const defaultEvent = computed(() => {
+  const chain = activePath(vendorEvents.value)
+  return (
+    chain.find((e) => e.status === 'blocked') ??
+    chain.find((e) => e.phase === 'decide') ??
+    chain[0] ??
+    blockedEvent.value ??
+    null
+  )
+})
+
+const detailEvent = computed(() => selectedEvent.value ?? defaultEvent.value)
+const detailRecord = computed(() =>
+  detailEvent.value ? perceivedRecord(events.value, detailEvent.value.vendorId) : null,
+)
+const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null)
+
+const auditEntries = computed(() => auditTrail(events.value))
+const auditSupersededCount = computed(
+  () => auditEntries.value.filter((e) => e.supersededBy).length,
+)
+const auditMeta = computed(() => {
+  const span = auditTimeSpan(auditEntries.value)
+  const count = auditEntries.value.length
+  if (!span) return `${count} events · ${auditSupersededCount.value} superseded`
+  const superseded =
+    auditSupersededCount.value > 0 ? ` · ${auditSupersededCount.value} superseded` : ''
+  return `${count} events · ${span}${superseded}`
+})
+
+function exportAuditTrail() {
+  auditTrailRef.value?.exportAuditTrail()
+}
+
+/* -------------------------------------------------------------------------
+ * Headings and announcements
+ * ---------------------------------------------------------------------- */
+
+/**
+ * Corrections an operator has made. Every correction writes exactly one
+ * `human` event — the replacement decision — while its replayed continuation
+ * stays `agent`, so this counts overrides rather than rows touched.
+ *
+ * Stated in the header because nowhere else in the chrome says it: the toast
+ * fades, the audit trail is behind `SHOW_AUDIT_PANEL`, and "your change is in
+ * the record" is the one claim this product has to keep making.
+ */
+const correctionCount = computed(() => events.value.filter((e) => e.actor === 'human').length)
+
+/**
+ * The run in one line: what the agent finished on its own, what it stopped on,
+ * and what you changed.
+ *
+ * Prose for the live region; the header renders the same facts as segments so
+ * the gate count can be the filter it already is elsewhere. It leads with the
+ * decided count rather than with "Paused" — twelve of fifteen decided is a run
+ * that mostly worked and escalated the rest, which is both more accurate and
+ * more use than a status word.
+ */
+const runSummary = computed(() => {
+  const parts = [`${decidedCount.value} of ${rows.value.length} vendors decided`]
+  if (attentionCount.value > 0) {
+    parts.push(`${attentionCount.value} waiting at the review gate`)
+  }
+  if (correctionCount.value > 0) {
+    parts.push(`${correctionCount.value} corrected by you`)
+  }
+  return `${parts.join(', ')}.`
+})
+
+const centerTitle = computed(() =>
+  view.value === 'graph' ? 'Execution graph' : 'Worklist',
+)
+
+const centerMeta = computed(() => {
+  if (view.value === 'graph') return `${vendorIds.value.length} vendors`
+  return filteredRows.value.length === rows.value.length
+    ? `${rows.value.length} vendors`
+    : `${filteredRows.value.length} of ${rows.value.length} vendors`
+})
+
+const branchAnnouncement = ref('')
+const correctionAnnouncement = computed(() =>
+  replay.failure.value ? replay.failure.value.message : branchAnnouncement.value,
+)
+
+/* -------------------------------------------------------------------------
+ * Reactions to loaded and refreshed data
+ * ---------------------------------------------------------------------- */
+
+watch(events, (list) => {
+  if (!selectedEvent.value) return
+  selectedEvent.value = list.find((e) => e.id === selectedEvent.value!.id) ?? null
+})
+
+/** Vendor to jump to after a correction refresh — cleared once handled. */
+const pendingCorrectionJump = ref<string | null>(null)
+
+watch(
+  () => replay.state.value,
+  (current, previous) => {
+    if (current === 'applied' && previous === 'submitting') {
+      const corrected = events.value.find((e) => e.id === replay.context.value.eventId)
+      if (corrected) pendingCorrectionJump.value = corrected.vendorId
+      toast.add({
+        title: 'Correction applied',
+        description: 'Replay started from your checkpoint.',
+        color: 'success',
+      })
+      branchAnnouncement.value = 'Correction applied. Replay started from your checkpoint.'
+    }
+    if (current === 'idle' && previous === 'refreshing') {
+      if (pendingCorrectionJump.value) {
+        const vendorId = pendingCorrectionJump.value
+        pendingCorrectionJump.value = null
+        const liveDecide = activePath(events.value, vendorId).find((e) => e.phase === 'decide')
+        if (liveDecide) {
+          selectedEvent.value = liveDecide
+          graphFocusNodeId.value = liveDecide.id
+        }
+      }
+      branchAnnouncement.value = ''
+    }
+  },
+)
+
+/**
+ * The table is server-rendered and has no client-only component to prove
+ * hydration completed (the way `.vue-flow__node` does for the graph), so a
+ * click on the SSR'd markup can land before Vue attaches its handlers. Kept as
+ * a visible signal that hydration finished.
+ */
 const hydrated = ref(false)
+const viewTabsRef = ref<{ triggersRef: unknown[] } | null>(null)
+
+/** UTabs doesn't forward per-trigger attrs — stamp test ids after mount. */
+function assignViewTabTestIds() {
+  nextTick(() => {
+    const triggers = viewTabsRef.value?.triggersRef
+    if (!triggers) return
+    VIEW_ITEMS.forEach((item, index) => {
+      const trigger = triggers[index] as { $el?: HTMLElement } | HTMLElement | undefined
+      const el = trigger instanceof HTMLElement ? trigger : trigger?.$el
+      if (el instanceof HTMLElement) el.setAttribute('data-testid', `view-${item.value}`)
+    })
+  })
+}
+
 onMounted(() => {
+  const asked = route.query.view
+  if (typeof asked === 'string' && VIEWS.includes(asked as View)) view.value = asked as View
   hydrated.value = true
+  assignViewTabTestIds()
 })
 
 /**
- * Opening on the vendor that needs a human is the whole point of the page,
- * but only *after* hydration: a default chosen during SSR would put the
- * server's idea of the selection into markup the client then has to agree
- * with. An explicit `?vendor=` wins over that default — that's someone coming
- * back from a vendor's debug view, and dropping them on a different row would
- * lose the place they were keeping.
- *
- * Watched rather than done once in `onMounted`, because arriving here by
- * client-side navigation mounts the page before `useAgentSession` has
- * answered — at which point there are no rows to choose from and a
- * mount-time pick silently resolves to nothing.
+ * Opening on the vendor that needs a human is the whole point of the page, but
+ * only *after* hydration: a default chosen during SSR would put the server's
+ * idea of the selection into markup the client then has to agree with. An
+ * explicit `?vendor=` wins over that default — that's a shared or reloaded
+ * link, and dropping it on a different row would lose the place it names.
  */
 watch(
   [hydrated, rows],
@@ -137,55 +421,82 @@ watch(
     const requested = asked && rows.value.some((r) => r.vendorId === asked) ? asked : null
 
     selectedVendorId.value = requested ?? attentionQueue.value[0]?.vendorId ?? null
+
+    // A pasted or reloaded "Debug this run" link has to land framed on its
+    // lane, the same as clicking through to it does. `setView` can't do this
+    // one — on arrival the vendor isn't resolved until the session responds,
+    // which is here.
+    if (view.value === 'graph' && selectedVendorId.value) {
+      focusVendorLane(selectedVendorId.value)
+    }
   },
   { immediate: true },
 )
 </script>
 
 <template>
-  <div
-    class="h-dvh flex flex-col bg-muted"
-    data-testid="home-shell"
-    :data-hydrated="hydrated"
-  >
-    <header class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4">
+  <div class="h-dvh flex flex-col bg-muted" data-testid="home-shell" :data-hydrated="hydrated">
+    <header
+      v-show="!graphFullscreen"
+      class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4"
+    >
       <div class="flex items-center gap-3 min-w-0">
-        <h1 class="text-2xl font-bold shrink-0">Trace</h1>
-        <!-- The run's state, not the product's tagline. Status arrives via
-             StatusBadge's `status` prop so it's shape-encoded, not colour
-             alone. -->
-        <div v-if="!pending && !error" class="flex items-center gap-2 min-w-0">
-          <UiStatusBadge
-            variant="plain"
-            :label="nodeTone(runState).label"
-            :status="runState"
-          />
-          <p class="text-sm text-muted truncate" data-testid="run-summary">{{ runSummary }}</p>
-        </div>
+        <h1 class="text-base font-semibold shrink-0">Trace</h1>
+
+        <div
+          v-if="!pending && !error"
+          class="h-4 w-px shrink-0 bg-border"
+          aria-hidden="true"
+        />
+
+        <!--
+          The run's state, stated once.
+
+          This used to be a `NEEDS ATTENTION` badge beside a sentence reading
+          "3 vendors need your review" — the same fact twice, 8px apart, while
+          the count appeared three more times in the agent panel, the graph
+          eyebrow and every gated row. The badge went; what's left is the two
+          things nothing else on screen said: how much the agent finished, and
+          how much you changed.
+        -->
+        <p
+          v-if="!pending && !error"
+          class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted min-w-0"
+          data-testid="run-summary"
+        >
+          <span class="shrink-0">{{ decidedCount }} of {{ rows.length }} decided</span>
+
+          <template v-if="attentionCount">
+            <span aria-hidden="true">·</span>
+            <!-- The same action as the graph panel's eyebrow: a gate count you
+                 can click narrows the run to the gated set. -->
+            <button
+              type="button"
+              class="shrink-0 rounded font-medium text-error hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :aria-label="`Show only the ${attentionCount} vendors at the review gate`"
+              data-testid="header-gate-count"
+              @click="filterToAttention"
+            >
+              {{ attentionCount }} at the review gate
+            </button>
+          </template>
+
+          <template v-if="correctionCount">
+            <span aria-hidden="true">·</span>
+            <span class="shrink-0" data-testid="correction-count">
+              {{ correctionCount }} corrected
+            </span>
+          </template>
+        </p>
       </div>
 
       <div class="flex items-center gap-2">
-        <UButton
-          v-if="attentionCount"
-          size="sm"
-          icon="i-lucide-circle-alert"
-          data-testid="review-queue-action"
-          @click="openQueue"
-        >
-          Review {{ attentionCount }}
-        </UButton>
-        <UButton
-          v-if="sessionId"
-          :to="`/session/${sessionId}`"
-          variant="ghost"
-          size="sm"
-          icon="i-lucide-network"
-        >
-          View full audit graph
-        </UButton>
         <UiColorModeToggle />
       </div>
     </header>
+
+    <p aria-live="polite" class="sr-only">{{ pending ? '' : runSummary }}</p>
+    <p aria-live="assertive" class="sr-only">{{ correctionAnnouncement }}</p>
 
     <UAlert
       v-if="health?.database !== 'connected'"
@@ -208,58 +519,230 @@ watch(
       class="m-3"
     />
 
-    <!--
-      Three fixed tracks, never rearranged by what's selected: the detail
-      column is always mounted and renders its own empty state, so choosing a
-      vendor never reflows the table it was chosen from.
-    -->
     <div
       v-else
       v-motion
       :initial="slideUp.initial"
       :enter="slideUp.enter"
-      class="flex-1 grid gap-3 p-3 min-h-0 grid-cols-1 lg:grid-cols-[260px_1fr] xl:grid-cols-[260px_1fr_380px]"
+      class="flex-1 flex flex-col lg:flex-row gap-0 p-3 min-h-0"
     >
-      <!-- Each panel scrolls itself; the page never does. -->
-      <aside class="min-h-0 flex flex-col gap-3 overflow-y-auto">
-        <HomeAgentCard
-          :vendor-count="rows.length"
-          :attention-count="attentionCount"
-          :last-run-at="lastRunAt"
-          @open-queue="openQueue"
-        />
+      <!-- Agent panel -->
+      <aside
+        v-show="!graphFullscreen"
+        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mb-0 w-full lg:w-(--panel-width)"
+        :style="{ '--panel-width': taskOpen ? `${taskWidth}px` : '2rem' }"
+      >
+        <DebuggerPanelShell
+          v-model:open="taskOpen"
+          eyebrow="Agent"
+          title="Vendor Access Audit"
+          collapse-edge="left"
+          rail-label="Agent"
+        >
+          <HomeAgentCard
+            :vendor-count="rows.length"
+            :attention-count="attentionCount"
+            :last-run-at="lastRunAt"
+            @open-queue="filterToAttention"
+          />
+        </DebuggerPanelShell>
       </aside>
 
-      <section class="min-h-0 overflow-auto rounded-panel border border-default bg-default">
-        <HomeTableToolbar
-          :filters="filters"
-          :facets="facets"
-          :active-count="activeFilterCount"
-          :shown-count="filteredRows.length"
-          :total-count="rows.length"
-          @update:filters="applyFilters"
-          @reset="resetFilters"
-        />
-        <HomeVendorTable
-          :rows="filteredRows"
-          :selected-vendor-id="selectedVendorId"
-          :session-id="sessionId"
-          @select="select"
-          @reset="resetFilters"
-        />
-      </section>
+      <DebuggerPanelResizeHandle
+        v-if="taskOpen && !graphFullscreen"
+        direction="horizontal"
+        label="Resize agent panel"
+        @resize="resizeTask"
+        @reset="resetTaskWidth"
+      />
 
-      <aside class="min-h-0 overflow-y-auto rounded-panel border border-default bg-default">
-        <HomeVendorDetailCard
-          :vendor="selectedVendor"
-          :history="selectedHistory"
-          :history-pending="historyPending"
-          :session-id="sessionId"
-          :queue="attentionQueue"
-          @close="clearSelection"
-          @select="select"
-        />
+      <!-- Centre column: one run, three representations -->
+      <main
+        ref="centerRef"
+        class="flex-1 min-w-0 min-h-0 flex flex-col gap-0 mb-3 lg:mb-0"
+        :class="{
+          'lg:ml-2': !graphFullscreen && !taskOpen,
+          'lg:mr-2': !detailOpen,
+        }"
+      >
+        <section
+          class="flex-1 min-h-0 flex flex-col rounded-panel border border-default overflow-hidden"
+          :class="view === 'graph' ? 'bg-muted' : 'bg-default'"
+        >
+          <DebuggerPanelShell
+            :collapsible="false"
+            :title="centerTitle"
+            :meta="centerMeta"
+            class="h-full"
+          >
+            <template #eyebrow>
+              <button
+                v-if="status === 'blocked' && blockedVendorCount > 0"
+                type="button"
+                class="text-xs font-semibold uppercase tracking-wide text-muted hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                data-testid="graph-attention-eyebrow"
+                @click="filterToAttention"
+              >
+                {{ blockedVendorCount }} vendor{{ blockedVendorCount === 1 ? '' : 's' }} at review
+                gate
+              </button>
+              <p v-else class="text-xs font-semibold uppercase tracking-wide text-muted">Run</p>
+            </template>
+
+            <template #toolbar>
+              <!-- `ExecutionGraph` teleports its zoom/fit toolbar in here, so
+                   the controls that act on the canvas sit in the panel header
+                   rather than floating over the lanes they operate on. -->
+              <div v-show="view === 'graph'" id="graph-controls-slot" class="flex items-center" />
+
+              <!-- Two representations of one run. "Debug this run" lands on
+                   Graph rather than on a view of its own — a step is only
+                   legible in the run it belongs to. -->
+              <UTabs
+                ref="viewTabsRef"
+                :model-value="view"
+                :items="[...VIEW_ITEMS]"
+                :content="false"
+                variant="pill"
+                size="xs"
+                color="neutral"
+                class="w-auto"
+                @update:model-value="setView($event as View)"
+              />
+            </template>
+
+            <div class="flex flex-col h-full min-h-0">
+              <HomeTableToolbar
+                class="shrink-0"
+                :filters="filters"
+                :facets="facets"
+                :active-count="activeFilterCount"
+                :shown-count="filteredRows.length"
+                :total-count="rows.length"
+                :show-superseded-option="view === 'graph'"
+                v-model:show-history="showHistory"
+                :superseded-count="supersededCount"
+                @update:filters="applyFilters"
+                @reset="resetFilters"
+              />
+
+              <div v-if="view === 'table'" class="flex-1 min-h-0 overflow-auto">
+                <HomeVendorTable
+                  :rows="filteredRows"
+                  :selected-vendor-id="selectedVendorId"
+                  @select="selectVendor"
+                  @debug="debugVendor"
+                  @reset="resetFilters"
+                />
+              </div>
+
+              <div v-else class="flex-1 min-h-0">
+                <DebuggerExecutionGraph
+                  v-model:fullscreen="graphFullscreen"
+                  :nodes="nodes"
+                  :pending-nodes="pendingNodes"
+                  :edges="edges"
+                  :vendor-ids="vendorIds"
+                  :lanes="lanes"
+                  :events="graphEvents"
+                  :selected-id="effectiveSelectedId"
+                  :focus-node-id="graphFocusNodeId"
+                  :focus-vendor-request="graphFocusVendorRequest"
+                  :fit-view="false"
+                  @select="selectStep"
+                />
+              </div>
+            </div>
+          </DebuggerPanelShell>
+        </section>
+      </main>
+
+      <DebuggerPanelResizeHandle
+        v-if="detailOpen"
+        direction="horizontal"
+        label="Resize detail panel"
+        @resize="resizeAudit"
+        @reset="resetAuditWidth"
+      />
+
+      <!-- Right column: the vendor on the worklist, the step in a debugger -->
+      <aside
+        id="node-detail"
+        tabindex="-1"
+        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width) lg:self-stretch"
+        :style="{ '--panel-width': detailOpen ? `${auditWidth}px` : '2rem' }"
+      >
+        <DebuggerPanelShell
+          v-model:open="detailOpen"
+          :eyebrow="view === 'table' ? 'Vendor' : 'Step'"
+          :title="view === 'table' ? 'Decision' : 'Step detail'"
+          collapse-edge="right"
+          rail-label="Detail"
+          class="h-full"
+        >
+          <HomeVendorDetailCard
+            v-if="view === 'table'"
+            :vendor="selectedVendor"
+            :queue="attentionQueue"
+            @close="clearSelection"
+            @select="selectVendor"
+            @debug="debugVendor"
+          />
+          <DebuggerNodeDetail
+            v-else
+            :event="detailEvent"
+            :replay="replay"
+            :record="detailRecord"
+            :events="events"
+            @select="selectStep"
+          />
+        </DebuggerPanelShell>
       </aside>
+
+      <template v-if="SHOW_AUDIT_PANEL">
+        <DebuggerPanelResizeHandle
+          v-if="auditOpen"
+          direction="horizontal"
+          label="Resize audit trail panel"
+          @resize="resizeAudit"
+          @reset="resetAuditWidth"
+        />
+
+        <aside
+          class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width)"
+          :style="{ '--panel-width': auditOpen ? `${auditWidth}px` : '2rem' }"
+        >
+          <DebuggerPanelShell
+            v-model:open="auditOpen"
+            eyebrow="Audit"
+            title="Audit trail"
+            :meta="auditMeta"
+            collapse-edge="right"
+            rail-label="Audit"
+          >
+            <template #toolbar>
+              <UButton
+                icon="i-lucide-download"
+                variant="ghost"
+                size="xs"
+                aria-label="Export audit trail as JSON"
+                data-testid="export-audit-trail"
+                @click="exportAuditTrail"
+              />
+            </template>
+            <DebuggerAuditTrail
+              ref="auditTrailRef"
+              v-model:follow-selection="auditFollowSelection"
+              headless
+              show-follow-toggle
+              :events="events"
+              :selected-id="effectiveSelectedId"
+              :follow-vendor-id="selectedVendorId"
+              @select="selectStep"
+            />
+          </DebuggerPanelShell>
+        </aside>
+      </template>
     </div>
   </div>
 </template>

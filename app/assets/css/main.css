@@ -158,24 +158,41 @@ html {
   animation: status-spin 1.1s linear infinite;
 }
 
+/* The canvas is read-only — nothing here is wired up by hand — so Vue Flow's
+   default handle dots are affordances for a gesture that doesn't exist, and
+   `PhaseNode` now carries four of them. Hidden rather than removed: the edges
+   are routed from these positions, so they still have to lay out. */
+.vue-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Selected-vendor lane: a bright dash travels along each edge in the chain,
-   staggered so the highlight reads as one path through Perceive → Observe. */
+   staggered so the highlight reads as one path through Perceive → Observe.
+
+   Everything geometry-dependent lives on the element: `LaneTrailEdge.vue`
+   declares each edge `1 / chain length` units long via `pathLength` and sets
+   the dash pattern, duration and per-edge delay to match. The offset below
+   therefore sweeps exactly one dash period per cycle whatever the edges
+   actually measure — a 40px gap between cards, or a wider one after a
+   correction stacks a lane taller.
+
+   The endpoint stays a literal on purpose. `calc(-1 * var(--period))` here
+   reports a running animation and interpolates nothing: an untyped custom
+   property gives the browser no type to tween, so the offset pins to 0. */
 @keyframes lane-trail-dash {
-  to { stroke-dashoffset: -100; }
+  to { stroke-dashoffset: -1; }
 }
 
 .lane-trail-edge {
   stroke: var(--ui-primary);
-  stroke-dasharray: 10 90;
-  animation: lane-trail-dash 2.5s linear infinite;
+  animation-name: lane-trail-dash;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
 .lane-trail-edge--pending {
   stroke: var(--ui-text-dimmed);
-}
-
-.lane-trail-edge--gated {
-  stroke: var(--ui-primary);
 }
 
 /* Simple crossfade for state swaps (loading → content, form ↔ button). */

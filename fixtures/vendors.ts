@@ -63,9 +63,8 @@ export interface VendorFixture {
 }
 
 /**
- * The vendor the correction story turns on — the one with a history of being
- * blocked and corrected (`fixtures/history.ts`), and the one the historical
- * seed forks. Three others also stop at the gate; see `BLOCKED_VENDOR_IDS`.
+ * The vendor the correction story turns on. Three others also stop at the
+ * gate; see `BLOCKED_VENDOR_IDS`.
  */
 export const BLOCKED_VENDOR_ID = 'meridian-data-services'
 
@@ -295,9 +294,9 @@ export const vantagePayroll: Omit<VendorFixture, 'chain'> = {
 }
 
 /**
- * Absent evidence, not expired evidence. The DPA that every prior run read
- * back (`fixtures/history.ts`) is simply missing from this quarter's registry
- * response — no expiry, no termination, no record at all. From the agent's
+ * Absent evidence, not expired evidence. The DPA is simply missing from this
+ * quarter's registry response — no expiry, no termination, no record at all.
+ * From the agent's
  * side "never signed" and "the connector didn't return it" are the same empty
  * field, and it can't tell which it's looking at. What it does with that is
  * treat absence as failure; a human checks the source system first.
@@ -352,8 +351,8 @@ export const pinecrestSupport: Omit<VendorFixture, 'chain'> = {
 }
 
 /**
- * Was clean through the last two quarters (`fixtures/history.ts`) — SOC 2 and
- * W-9 both lapsed since, right after this quarter's window opened. DPA stays
+ * SOC 2 and W-9 both lapsed right after this quarter's window opened, having
+ * been current until then. DPA stays
  * signed throughout; unlike Meridian there's no mitigating evidence for the
  * two that did lapse, so the revoke is confident, not a judgement call.
  */

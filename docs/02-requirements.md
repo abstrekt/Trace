@@ -2,13 +2,13 @@
 
 ## In scope (MVP)
 
-1. Three-panel layout: chat (task framing) + execution graph + audit trail
+1. Three-panel layout on a single route: agent/task framing + a centre column switching between worklist and execution graph + step detail (audit trail behind `SHOW_AUDIT_PANEL`)
 2. Vendor compliance audit demo: 15 vendors, agent incorrectly recommends revoking a compliant vendor's access (Meridian Data Services)
 3. Vue Flow graph rendering the Perceive → Decide → Act → Observe phases per vendor as a live, inspectable structure
 4. Node-level detail: opening a Decide node shows the evidence and reasoning behind it
 5. Correction: edit the reasoning at a Decide node and trigger **replay from here**
 6. Postgres-backed event log; replay forks a new branch of events, original branch stays visible as superseded — not overwritten
-7. Fixture orchestrator: graph structure and the vendor-#3 failure are scripted, not driven by a live model
+7. Fixture orchestrator: graph structure and the four gated cases are scripted, not driven by a live model
 8. Pre-seeded demo session, already at the blocked state, so a reviewer lands on something real instead of an empty screen
 
 ## Out of scope (deliberately cut)
@@ -41,8 +41,8 @@
 - FR11: Superseded events remain in the audit trail, marked as superseded, not removed
 
 ### Session / demo flow
-- FR12: A visitor lands on a pre-seeded session already at the blocked state (vendor #3), not an empty workspace
-- FR13: The full flow — see the block, correct it, replay, reach done — completes without a page reload
+- FR12: A visitor lands on a pre-seeded session already at the blocked state, opened on the first of four gated vendors — not an empty workspace
+- FR13: The full flow — see the block, correct it, replay, reach done — completes without a page reload, and without leaving `/`
 
 ## Non-functional requirements
 
@@ -69,4 +69,4 @@
 
 ## Success criteria
 
-The MVP is done when: a visitor can land on the deployed URL, see the blocked vendor-#3 case, correct the agent's reasoning, trigger replay, watch the case resolve to done, and see both the original (superseded) and corrected branches in the audit trail — all within a few minutes, without setup, and backed by tests that actually exercise the replay/correction path (not just render smoke tests).
+The MVP is done when: a visitor can land on the deployed URL, see a gated case, correct the agent's reasoning, trigger replay, watch the case resolve to done, and see both the original (superseded) and corrected branches — all within a few minutes, without setup, and backed by tests that actually exercise the replay/correction path (not just render smoke tests).

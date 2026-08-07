@@ -8,7 +8,6 @@ const DEFAULTS: DebuggerLayoutState = {
   taskOpen: true,
   auditOpen: true,
   detailOpen: true,
-  graphOpen: true,
 }
 
 const LIMITS = {
@@ -24,7 +23,6 @@ interface DebuggerLayoutState {
   taskOpen: boolean
   auditOpen: boolean
   detailOpen: boolean
-  graphOpen: boolean
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -47,7 +45,6 @@ function readState(overrides?: Partial<DebuggerLayoutState>): DebuggerLayoutStat
         taskOpen: parsed.taskOpen ?? base.taskOpen,
         auditOpen: parsed.auditOpen ?? base.auditOpen,
         detailOpen: parsed.detailOpen ?? base.detailOpen,
-        graphOpen: parsed.graphOpen ?? base.graphOpen,
       }
     }
   } catch {
@@ -88,7 +85,6 @@ export function useDebuggerLayout(
   const taskOpen = ref(routeDefaults.taskOpen ?? DEFAULTS.taskOpen)
   const auditOpen = ref(routeDefaults.auditOpen ?? DEFAULTS.auditOpen)
   const detailOpen = ref(routeDefaults.detailOpen ?? DEFAULTS.detailOpen)
-  const graphOpen = ref(routeDefaults.graphOpen ?? DEFAULTS.graphOpen)
 
   onMounted(() => {
     const stored = readState(routeDefaults)
@@ -98,12 +94,11 @@ export function useDebuggerLayout(
     taskOpen.value = stored.taskOpen
     auditOpen.value = stored.auditOpen
     detailOpen.value = stored.detailOpen
-    graphOpen.value = stored.graphOpen
   })
 
   watch(
-    [taskWidth, auditWidth, detailHeight, taskOpen, auditOpen, detailOpen, graphOpen],
-    ([taskW, auditW, detailH, task, audit, detail, graph]) => {
+    [taskWidth, auditWidth, detailHeight, taskOpen, auditOpen, detailOpen],
+    ([taskW, auditW, detailH, task, audit, detail]) => {
       writeState({
         taskWidth: taskW,
         auditWidth: auditW,
@@ -111,7 +106,6 @@ export function useDebuggerLayout(
         taskOpen: task,
         auditOpen: audit,
         detailOpen: detail,
-        graphOpen: graph,
       })
     },
   )
@@ -170,10 +164,6 @@ export function useDebuggerLayout(
     detailOpen.value = !detailOpen.value
   }
 
-  function toggleGraph() {
-    graphOpen.value = !graphOpen.value
-  }
-
   const COLLAPSED_RAIL = 32
 
   const taskColumnStyle = computed(() =>
@@ -195,14 +185,12 @@ export function useDebuggerLayout(
     taskOpen,
     auditOpen,
     detailOpen,
-    graphOpen,
     taskColumnStyle,
     auditColumnStyle,
     detailColumnStyle,
     toggleTask,
     toggleAudit,
     toggleDetail,
-    toggleGraph,
     resizeTask,
     resizeAudit,
     resizeDetail,

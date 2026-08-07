@@ -8,51 +8,80 @@ const props = withDefaults(
     vendorFocusRequest?: { vendorId: string; seq: number } | null
     nodes?: GraphNode[]
     pendingNodes?: PendingNode[]
+    /**
+     * Left gutter the pinned vendor labels occupy, in screen px. `fitView`
+     * centres a lane in the whole panel, which slides its Perceive card under
+     * those labels — the overlap you see after any auto-focus. Nothing may pan
+     * further left than this.
+     */
+    minViewportX?: number
   }>(),
   {
     nodeId: null,
     vendorFocusRequest: null,
     nodes: () => [],
     pendingNodes: () => [],
+    minViewportX: 0,
   },
 )
 
-const { fitView } = useVueFlow()
+const { fitView, getViewport, setViewport, onNodesInitialized } = useVueFlow()
+
 const lastFocusedId = ref<string | null>(null)
 const lastVendorFocusSeq = ref(0)
 
+/**
+ * VueFlow can only fit a node it has already measured, and `nextTick` is not
+ * that guarantee on a cold canvas.
+ *
+ * The requests most worth honouring are exactly the ones that arrive too
+ * early: switching the centre column to the graph with a vendor already
+ * selected sets the request *before* this canvas mounts. Neither handler
+ * records its request as spent until the pane is ready, so re-running on
+ * `ready` replays whatever was asked for in the meantime.
+ */
+const ready = ref(false)
+onNodesInitialized(() => {
+  ready.value = true
+})
+
+/** Keeps the canvas clear of the frozen label column after a fit. */
+async function clampViewport() {
+  const vp = getViewport()
+  if (vp.x >= props.minViewportX) return
+  await setViewport({ ...vp, x: props.minViewportX }, { duration: 150 })
+}
+
+async function focusNode(id: string | null) {
+  if (!ready.value || !id || id === lastFocusedId.value) return
+  lastFocusedId.value = id
+  await nextTick()
+  await fitView({ nodes: [id], padding: 0.4, duration: 200 })
+  await clampViewport()
+}
+
+async function focusVendor(request: { vendorId: string; seq: number } | null) {
+  if (!ready.value || !request || request.seq === lastVendorFocusSeq.value) return
+  lastVendorFocusSeq.value = request.seq
+
+  const { vendorId } = request
+  const nodeIds = [
+    ...props.nodes.filter((n) => n.data.event.vendorId === vendorId).map((n) => n.id),
+    ...props.pendingNodes.filter((n) => n.data.vendorId === vendorId).map((n) => n.id),
+  ]
+  if (nodeIds.length === 0) return
+
+  await nextTick()
+  await fitView({ nodes: nodeIds, padding: 0.3, duration: 200 })
+  await clampViewport()
+}
+
+watch([ready, () => props.nodeId], () => focusNode(props.nodeId), { immediate: true })
+
 watch(
-  () => props.nodeId,
-  async (id) => {
-    if (!id || id === lastFocusedId.value) return
-    lastFocusedId.value = id
-    await nextTick()
-    await fitView({ nodes: [id], padding: 0.4, duration: 200 })
-  },
+  [ready, () => props.vendorFocusRequest?.seq],
+  () => focusVendor(props.vendorFocusRequest),
   { immediate: true },
-)
-
-watch(
-  () => props.vendorFocusRequest?.seq,
-  async (seq) => {
-    const request = props.vendorFocusRequest
-    if (!seq || !request || seq === lastVendorFocusSeq.value) return
-    lastVendorFocusSeq.value = seq
-
-    const { vendorId } = request
-    const nodeIds = [
-      ...props.nodes
-        .filter((n) => n.data.event.vendorId === vendorId)
-        .map((n) => n.id),
-      ...props.pendingNodes
-        .filter((n) => n.data.vendorId === vendorId)
-        .map((n) => n.id),
-    ]
-    if (nodeIds.length === 0) return
-
-    await nextTick()
-    await fitView({ nodes: nodeIds, padding: 0.3, duration: 200 })
-  },
 )
 </script>
 

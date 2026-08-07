@@ -18,13 +18,19 @@ const props = withDefaults(
     status?: NodeTone
     /** `pill` = badge with background; `plain` = icon+text only. */
     variant?: 'pill' | 'plain'
+    /** `compact` = 10px meta chip; `sm` = 12px for primary data cells (e.g. table Status). */
+    size?: 'compact' | 'sm'
   }>(),
-  { variant: 'pill' },
+  { variant: 'pill', size: 'compact' },
 )
 
 const { toneFor } = useStatusTone()
 
 const resolvedTone = computed(() => (props.status ? toneFor(props.status).text : props.tone!))
+
+const plainSizeClass = computed(() =>
+  props.size === 'sm' ? 'text-xs uppercase font-semibold' : 'text-[10px] uppercase font-semibold',
+)
 </script>
 
 <template>
@@ -33,7 +39,7 @@ const resolvedTone = computed(() => (props.status ? toneFor(props.status).text :
     :class="
       variant === 'pill'
         ? ['rounded-md px-2 py-1 text-xs', resolvedTone]
-        : ['text-[10px] uppercase font-semibold', resolvedTone]
+        : [plainSizeClass, resolvedTone]
     "
   >
     <UiStatusShape v-if="status" :status="status" :size="14" />

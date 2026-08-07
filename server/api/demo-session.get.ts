@@ -1,7 +1,7 @@
 import { desc, sql } from 'drizzle-orm'
 import { useDb } from '../db'
 import { sessions } from '../db/schema'
-import { seedDemoWorkspace } from '../utils/seed'
+import { seedCurrentRun } from '../utils/seed'
 
 /**
  * Arbitrary constant, scoped to seeding. Any concurrent request that reaches
@@ -40,10 +40,9 @@ export default defineEventHandler(async () => {
 
   // Empty database: re-check under an advisory lock. Without it, two cold
   // requests can both read zero sessions and both seed, leaving a reviewer
-  // with two full workspaces — nine audit runs each — and a vendor-history
-  // panel showing every run twice. Nothing in the schema rejects that
-  // duplicate: multiple runs over the same vendors is the intended model, so
-  // the database cannot tell a doubled seed from a legitimate next quarter.
+  // with two runs over the same vendors. Nothing in the schema rejects that
+  // duplicate: multiple runs over the same vendors is a legitimate shape, so
+  // the database cannot tell a doubled seed from a second quarter.
   //
   // A transaction-scoped lock releases on commit *or* rollback, so a failed
   // seed can't strand it and leave the endpoint deadlocked for good.
@@ -62,11 +61,9 @@ export default defineEventHandler(async () => {
       return { id: existing.id, seeded: false }
     }
 
-    // Seeds the whole workspace (today's live run plus every closed
-    // historical one), not just the session this endpoint links into — the
-    // homepage's vendor-history panel needs the back-quarters to exist from
-    // the first cold visit too.
-    const { current } = await seedDemoWorkspace(tx)
+    // Seeded inside this transaction rather than through `seedSession`, so
+    // the advisory lock above still covers the write.
+    const current = await seedCurrentRun(tx)
     return { id: current.id, seeded: true }
   })
 })

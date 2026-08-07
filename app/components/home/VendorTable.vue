@@ -8,18 +8,17 @@ import { STATUS_RANK, type VendorRow } from '~/composables/useAuditRows'
 /**
  * Every vendor in the current run, one row each.
  *
- * A row selects; it no longer expands. History used to unfold inline beneath
- * the row, which pushed the rest of the table down and meant comparing two
- * vendors' histories was impossible — that view now lives in the detail card,
- * and this component only ever reports which vendor the operator is looking at.
+ * A row selects; it never expands. Anything that needs more room than a cell —
+ * the decision in full, the step chain — belongs to the panels this table
+ * drives, so this component only ever reports which vendor the operator is
+ * looking at and which one they want to debug.
  */
 const props = defineProps<{
   rows: VendorRow[]
   selectedVendorId: string | null
-  sessionId: string
 }>()
 
-defineEmits<{ select: [vendorId: string]; reset: [] }>()
+defineEmits<{ select: [vendorId: string]; debug: [vendorId: string]; reset: [] }>()
 
 const { nodeTone } = useStatusTone()
 
@@ -100,6 +99,23 @@ const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
   retain: { class: 'text-success', icon: 'i-lucide-circle-check' },
   revoke: { class: 'text-error', icon: 'i-lucide-shield-off' },
 }
+
+/** ~2 lines at min column width — skip tooltip when the clamp won't hide text. */
+const SUMMARY_TOOLTIP_MIN = 96
+
+function summaryNeedsTooltip(text: string) {
+  return text.length > SUMMARY_TOOLTIP_MIN
+}
+
+/**
+ * Nuxt UI's default tooltip content uses `animate-[scale-in]` (opacity 0→1) and
+ * `h-6`, which makes the popover look transparent while opening and clips
+ * multi-line summary text. Override the content slot fully for a solid panel.
+ */
+const summaryTooltipUi = {
+  content:
+    'flex flex-col items-start gap-0 h-auto max-h-none rounded-panel border border-default bg-default p-3 text-sm leading-relaxed text-default shadow-sm max-w-[50ch] ring-0 select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
+}
 </script>
 
 <template>
@@ -114,11 +130,11 @@ const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
         <th
           v-for="column in SORT_COLUMNS"
           :key="column.key"
-          class="px-4 py-2 font-medium"
+          class="px-4 py-2 font-semibold"
         >
           <button
             type="button"
-            class="flex items-center gap-1 uppercase tracking-wide text-xs text-muted hover:text-default transition-colors duration-200"
+            class="flex items-center gap-1 hover:text-default transition-colors duration-200"
             :aria-label="`Sort by ${column.label}`"
             @click="toggleSort(column.key)"
           >
@@ -131,8 +147,8 @@ const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
             <UIcon v-else name="i-lucide-chevrons-up-down" class="size-3.5 opacity-40" />
           </button>
         </th>
-        <th class="px-4 py-2 font-medium">Summary</th>
-        <th class="px-4 py-2 font-medium sr-only">Actions</th>
+        <th class="px-4 py-2 font-semibold">Summary</th>
+        <th class="px-4 py-2 font-semibold sr-only">Actions</th>
       </tr>
     </thead>
     <tbody>
@@ -160,7 +176,7 @@ const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
         :key="row.vendorId"
         tabindex="0"
         :aria-selected="selectedVendorId === row.vendorId"
-        class="border-b border-default last:border-b-0 cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        class="group border-b border-default last:border-b-0 cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
         :class="selectedVendorId === row.vendorId ? 'bg-elevated' : 'hover:bg-elevated/50'"
         :data-testid="`audit-row-${row.vendorId}`"
         @click="$emit('select', row.vendorId)"
@@ -209,31 +225,43 @@ const RECOMMENDATION_TONE: Record<string, { class: string; icon: string }> = {
         <td class="px-4 py-3">
           <UiStatusBadge
             variant="plain"
+            size="sm"
             :label="nodeTone(row.status).label"
             :status="row.status"
           />
         </td>
-        <!-- The widest column: the summary is the only cell carrying a
-             sentence, so it gets the room the Agent column used to take.
-             Two clamped lines rather than a truncation plus a tooltip — a
-             tooltip on a non-focusable cell is unreachable by keyboard, so it
-             was hiding the row's most decision-relevant text from exactly the
-             people the focus work above is for. -->
+        <!-- The widest column: two clamped lines in the table; full text on
+             hover via UTooltip (pointer scan aid) and in the detail card after
+             keyboard row selection. -->
         <td class="px-4 py-3 text-muted w-[34%] min-w-[200px]">
-          <span v-if="row.reasoning" class="line-clamp-2">{{ row.reasoning }}</span>
+          <UTooltip
+            v-if="row.reasoning"
+            :disabled="!summaryNeedsTooltip(row.reasoning)"
+            :arrow="false"
+            :content="{ side: 'top', align: 'start' }"
+            :ui="summaryTooltipUi"
+          >
+            <span class="line-clamp-2">{{ row.reasoning }}</span>
+            <template #content>
+              <p>{{ row.reasoning }}</p>
+            </template>
+          </UTooltip>
         </td>
         <td class="px-4 py-3 text-right">
-          <UTooltip text="Debug this run">
-            <UButton
-              :to="`/session/${sessionId}/vendor/${row.vendorId}`"
-              size="xs"
-              icon="i-lucide-bug"
-              variant="subtle"
-              aria-label="Debug this run"
-              :data-testid="`debug-${row.vendorId}`"
-              @click.stop
-            />
-          </UTooltip>
+          <div
+            class="inline-flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
+          >
+            <UTooltip text="Debug this run">
+              <UButton
+                size="xs"
+                icon="i-lucide-bug"
+                variant="subtle"
+                aria-label="Debug this run"
+                :data-testid="`debug-${row.vendorId}`"
+                @click.stop="$emit('debug', row.vendorId)"
+              />
+            </UTooltip>
+          </div>
         </td>
       </tr>
     </tbody>

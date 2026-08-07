@@ -2,14 +2,13 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import * as schema from '../server/db/schema'
 import { agentEvents, sessions } from '../server/db/schema'
-import { seedDemoWorkspace } from '../server/utils/seed'
+import { seedSession } from '../server/utils/seed'
 import { deriveSessionStatus } from '../shared/utils/session'
 
 /**
- * Resets the database to the canonical demo workspace: today's live session
- * plus every closed historical run in `fixtures/history.ts`.
+ * Resets the database to the canonical demo run.
  *
- * Truncates first, so running it twice leaves exactly this workspace rather
+ * Truncates first, so running it twice leaves exactly one session rather
  * than accumulating duplicates — that's what makes the demo repeatable.
  *
  * The deployed app doesn't need this: `/api/demo-session` seeds on first
@@ -32,18 +31,15 @@ try {
   await db.delete(agentEvents)
   await db.delete(sessions)
 
-  const { current, historical } = await seedDemoWorkspace(db)
+  const current = await seedSession(db)
 
   const events = await db.select().from(agentEvents)
   const blocked = events.filter((e) => e.phase === 'decide' && e.status === 'blocked')
-  const currentEvents = events.filter((e) => e.sessionId === current.id)
 
-  console.log(
-    `Seeded workspace: current ${current.id}, ${historical.length} historical runs (${historical.map((s) => s.id).join(', ')})`,
-  )
-  console.log(`  status (current): ${deriveSessionStatus(currentEvents as never)}`)
-  console.log(`  events (total):   ${events.length}`)
-  console.log(`  blocked (total):  ${blocked.length} (${blocked.map((e) => e.vendorId).join(', ')})`)
+  console.log(`Seeded session ${current.id}`)
+  console.log(`  status:  ${deriveSessionStatus(events as never)}`)
+  console.log(`  events:  ${events.length}`)
+  console.log(`  blocked: ${blocked.length} (${blocked.map((e) => e.vendorId).join(', ')})`)
 } catch (error) {
   console.error('Seed failed:', error)
   process.exitCode = 1

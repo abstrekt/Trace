@@ -21,9 +21,10 @@ import { vendorById } from '~~/fixtures/vendors'
  * `text-xs`   badge labels, uppercase column headers, metadata chips — never
  *             a full sentence
  * `text-sm`   default body: table cells, list rows, panel prose
- * `text-base` card / panel headings
- * `text-lg`   detail-card vendor name
- * `text-2xl`  the page title "Trace"
+ * `text-base` card / panel headings, and the "Trace" wordmark — deliberately
+ *             not the largest thing on screen. The header's subject is the
+ *             run's state, not the product's name.
+ * `text-lg`   detail-card vendor name — the top of the ladder
  *
  * Banned: `text-[10px]`, `text-[11px]` — promote to `text-xs`. An arbitrary
  * size is a rung nobody else knows about, and the ladder only works if every
@@ -44,8 +45,7 @@ export interface VendorRow {
    *  the one number that explains why a row is gated — see `REVIEW_THRESHOLD`. */
   confidence?: number
   /** Not a table column: every decision in a run shares a day, so the column
-   *  read identically fifteen times. Kept for the detail card's "Decided …"
-   *  and the history list, where runs genuinely differ. */
+   *  read identically fifteen times. Kept for the detail card's "Decided …". */
   decidedAt?: string | Date
   /** The `decide` event this row summarises — the handle anything that needs
    *  to address the decision itself (challenge, deep link) hangs off. */
@@ -194,6 +194,16 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
   // the run contains, and a total that moves when you filter isn't a total.
   const attentionCount = computed(() => attentionQueue.value.length)
 
+  /**
+   * How many the agent got all the way through on its own.
+   *
+   * Stated rather than left to be subtracted: "15 vendors" beside "3 need
+   * attention" describes a paused run, while "12 of 15 decided" describes one
+   * that mostly worked and escalated the rest — which is what actually
+   * happened, and the more useful thing to lead a header with.
+   */
+  const decidedCount = computed(() => rows.value.filter((r) => r.status === 'done').length)
+
   /** What the agent is doing, as one word. Blocked outranks running: a run
    *  still working through other vendors is not the headline when four are
    *  parked at the gate. */
@@ -224,6 +234,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     resetFilters,
     attentionQueue,
     attentionCount,
+    decidedCount,
     runState,
     lastRunAt,
   }

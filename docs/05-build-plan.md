@@ -45,8 +45,8 @@ Rationale for each: [`../decisions.md`](../decisions.md).
 
 ## Nuxt conventions
 
-- Pages: `pages/index.vue`, `pages/session/[id]/index.vue`, `pages/session/[id]/vendor/[vendorId].vue`
-- Composables: `useAgentSession`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `useDebuggerLayout`
+- Pages: `pages/index.vue` — the whole product on one route; `?view=table|graph` picks the centre column's representation, `?vendor=` the selection
+- Composables: `useAgentSession`, `useAuditRows`, `useExecutionGraph`, `useReplay`, `useStatusTone`, `useMotionPresets`, `useDebuggerLayout`, `useGraphKeyboardNav`
 - Server: event store + correction APIs; fixture orchestrator
 
 ---
@@ -117,7 +117,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** The real product surface, on top of a proven backend.
 
-**Build:** Three-panel layout. Vue Flow graph of PDAO per vendor. Node status visible without a click. Node detail panel. Correction form. Audit trail with actor and superseded markers. XState session machine wired to real state.
+**Build:** Three-panel layout on one route. Vue Flow graph of PDAO per vendor. Node status visible without a click. Node detail panel. Correction form. Audit trail with actor and superseded markers. XState correction machine wired to real state.
 
 **Exit criteria:**
 - Full flow — see block → correct → replay → done — is clickable end-to-end with no page reload

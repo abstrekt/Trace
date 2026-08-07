@@ -63,11 +63,11 @@ Nothing is ever deleted or overwritten. A correction always inserts new rows and
 
 ## Replay / correction mechanics
 
-The demo's review gate sits **between Decide and Act**: the agent proposes a decision, the session pauses before acting on it, and only a confirmed (or corrected) decision proceeds to Act. This means the common case — correcting vendor #3 — only ever supersedes a `decide` event; `act` and `observe` for that vendor haven't run yet, so there's nothing to re-run, only to run for the first time under the new branch.
+The demo's review gate sits **between Decide and Act**: the agent proposes a decision, the session pauses before acting on it, and only a confirmed (or corrected) decision proceeds to Act. This means the common case — correcting a gated vendor — only ever supersedes a `decide` event; `act` and `observe` for that vendor haven't run yet, so there's nothing to re-run, only to run for the first time under the new branch.
 
 ```mermaid
 flowchart LR
-    P["Perceive<br/>vendor #3 record"] --> D1
+    P["Perceive<br/>gated vendor record"] --> D1
 
     subgraph sg1 [Original branch - superseded]
         D1["Decide (agent)<br/>revoke access - wrong"]
@@ -145,7 +145,6 @@ Nitro server routes, `server/api/`:
 | `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
 | `/api/sessions/:id/events/:eventId/correct` | `POST` | Body: `{ reasoning, recommendation?, disputedCriterion?, evidenceRefs? }` (`recommendation` defaults to `retain`; `disputedCriterion` names which policy criterion the operator is overriding; `evidenceRefs` are document types from the perceived record the operator is citing, same key space as an agent decision's `output.evidenceRefs`, non-string members filtered rather than rejected). Runs the fork-and-supersede sequence above, returns `{ corrected, created[], branchId }` |
-| `/api/vendors/:vendorId/history` | `GET` | One vendor's outcome across every audit run it's appeared in, across sessions. Returns `{ vendorId, runs }`. Backs the homepage's per-vendor history panel. |
 
 Failure responses from `/correct`: **404** unknown event, **400** non-`decide` phase or empty reasoning, **409** target already superseded — including the case where a concurrent correction won first, which rolls the whole transaction back.
 
@@ -169,7 +168,7 @@ No separate "replay" endpoint for the MVP — correcting a decision and replayin
 
 ## Seeding
 
-`GET /api/demo-session` seeds the full workspace when the database is empty, so a cold URL never shows a reviewer an empty page. Because a session row carries no identity beyond a timestamp, a *second* seed is indistinguishable from a legitimate next quarter — it renders as another set of audit runs in the vendor-history panel, and no constraint can reject it without also rejecting `HISTORICAL_RUNS`.
+`GET /api/demo-session` seeds the run when the database is empty, so a cold URL never shows a reviewer an empty page. Because a session row carries no identity beyond a timestamp, a *second* seed is indistinguishable from a legitimate next quarter, and no constraint can reject it — multiple runs over the same vendors is a valid shape for this schema.
 
 So the check and the insert are made atomic rather than validated after the fact:
 
@@ -227,9 +226,14 @@ Each failure is its own state because each needs different recovery. `conflict` 
 | Composable | Responsibility |
 | --- | --- |
 | `useAgentSession` | Loads events; exposes derived status and per-vendor progress |
-| `useExecutionGraph` | Reactive wrapper over pure `buildGraph()`; owns the show-history toggle |
+| `useAuditRows` | One row per vendor, plus every dimension the run can be narrowed by — the single filter model behind both the worklist table and the graph's lanes |
+| `useExecutionGraph` | Reactive wrapper over pure `buildGraph()`; owns the superseded-branch toggle |
 | `useReplay` | Drives the correction machine; exposes state, failure kind, and actions |
-| `useAuditTrail` | Flat chronological view of all events, annotated with actor and superseded status |
+| `useDebuggerLayout` | Panel widths and collapse state, persisted to `localStorage` |
+| `useGraphKeyboardNav` | Arrow/Home/End traversal over graph nodes, from pure `graphNav.ts` |
+| `useStatusTone` | The one source of status colour, label and shape, so no call site can drift out of AA compliance |
+
+The audit trail is not a composable: its chronology lives in pure `shared/utils/audit.ts` and is rendered by `components/debugger/AuditTrail.vue`.
 
 ## Deliberately not designed yet
 

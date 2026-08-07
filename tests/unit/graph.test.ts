@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { TraceEvent } from '../../shared/types/events'
 import {
   COLUMN_WIDTH,
+  CARD_HEIGHT,
+  cardHeightFor,
+  GATED_CARD_HEIGHT,
   GENERATION_OFFSET,
+  LANE_PADDING,
   PHASE_SEQUENCE,
   ROW_HEIGHT,
   buildGraph,
   laneOffsets,
 } from '../../shared/utils/graph'
-import { graphNavTarget, orderGraphNodes } from '../../shared/utils/graphNav'
+import { graphNavTarget, layoutDrifted, orderGraphNodes } from '../../shared/utils/graphNav'
 
 function evt(o: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequence'>): TraceEvent {
   return {
@@ -52,6 +56,17 @@ function laneY(events: TraceEvent[], vendorId: string) {
   return laneOffsets(events).find((l) => l.vendorId === vendorId)!.y
 }
 
+/**
+ * The line every card in a lane is centred on.
+ *
+ * Cards no longer share a `y` — they're different heights and hang from a
+ * common *centre* rather than a common ceiling, so asserting equal tops would
+ * be asserting the old model.
+ */
+function rowCentre(events: TraceEvent[], vendorId: string) {
+  return laneY(events, vendorId) + GATED_CARD_HEIGHT / 2
+}
+
 describe('buildGraph — layout', () => {
   it('gives each vendor its own row', () => {
     const events = [...chain('v1'), ...chain('v2')]
@@ -62,7 +77,11 @@ describe('buildGraph — layout', () => {
       expect(
         nodes
           .filter((n) => n.data.event.vendorId === vendorId)
-          .every((n) => n.position.y === laneY(events, vendorId)),
+          .every(
+            (n) =>
+              n.position.y + cardHeightFor(n.data.event, n.data.superseded) / 2
+              === rowCentre(events, vendorId),
+          ),
       ).toBe(true)
     }
     // Distinct bands, not stacked on each other.
@@ -135,7 +154,7 @@ describe('buildGraph — un-run phases', () => {
       expect(
         pendingNodes
           .filter((n) => n.data.vendorId === vendorId)
-          .every((n) => n.position.y === laneY(events, vendorId)),
+          .every((n) => n.position.y + CARD_HEIGHT / 2 === rowCentre(events, vendorId)),
       ).toBe(true)
     }
   })
@@ -169,8 +188,10 @@ describe('buildGraph — lanes', () => {
 
     expect(lane!.generations).toBe(1)
     expect(lane!.height).toBe(ROW_HEIGHT + GENERATION_OFFSET)
-    // The live row sits below its own history, so the stack has somewhere to go.
-    expect(lane!.y).toBe(GENERATION_OFFSET)
+    // The live row sits below its own history, so the stack has somewhere to
+    // go — and below the lane's own top padding, which is what keeps the
+    // topmost generation clear of the rule above it.
+    expect(lane!.y).toBe(LANE_PADDING + GENERATION_OFFSET)
   })
 })
 
@@ -247,5 +268,36 @@ describe('graphNav — keyboard traversal', () => {
 
     expect(graphNavTarget(nodes, v2Decide.id, 'home')).toBe('v2-p')
     expect(graphNavTarget(nodes, v2Decide.id, 'end')).toBe('v2-d')
+  })
+})
+
+describe('layoutDrifted', () => {
+  const baseline = new Map([
+    ['a', { x: 0, y: 0 }],
+    ['b', { x: 220, y: 0 }],
+  ])
+
+  it('returns false when every live node matches its baseline position', () => {
+    const live = [
+      { id: 'a', position: { x: 0, y: 0 } },
+      { id: 'b', position: { x: 220, y: 0 } },
+    ]
+    expect(layoutDrifted(live, baseline)).toBe(false)
+  })
+
+  it('returns true when a live node has moved', () => {
+    const live = [
+      { id: 'a', position: { x: 40, y: 0 } },
+      { id: 'b', position: { x: 220, y: 0 } },
+    ]
+    expect(layoutDrifted(live, baseline)).toBe(true)
+  })
+
+  it('ignores live nodes that are not in the baseline', () => {
+    const live = [
+      { id: 'a', position: { x: 0, y: 0 } },
+      { id: 'orphan', position: { x: 999, y: 999 } },
+    ]
+    expect(layoutDrifted(live, baseline)).toBe(false)
   })
 })

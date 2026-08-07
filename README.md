@@ -20,9 +20,9 @@ flowchart LR
 
 **Event-sourced state, not mutation.** Every step — including human corrections — is written to a Postgres event log rather than overwritten in place. Replaying from a corrected Decide node forks a new branch of events from that point forward; the original branch stays in the log, marked superseded. The audit trail shows both what the agent originally did and what was corrected, not just the final state.
 
-**Three-panel UI.** Chat (task framing) + execution graph (a Vue Flow rendering of the PDAO phases per vendor) + audit trail (flat chronological view of every event, including overrides) — kept in sync via composables (`useExecutionGraph`, `useReplay`, `useAuditTrail`) backed by an XState session machine (`planning → running → awaiting_review → blocked → done`).
+**One route, two views.** The whole product is `/`: an agent panel, a centre column that switches between the vendor worklist and the full execution graph (a Vue Flow rendering of the PDAO phases per vendor), and a right panel carrying either the selected vendor's decision or the selected step's detail and correction form. One selection (`?vendor=`) and one filter model drive both — narrowing the table narrows the graph's lanes. Session status (`planning → running → blocked → done`) is derived from the event log, never stored; XState drives the correction flow.
 
-**Fixture-driven, not live-LLM-driven.** The graph structure and the vendor-#3 failure are scripted via fixtures rather than left to a live model. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. Full reasoning: [`decisions.md`](./decisions.md).
+**Fixture-driven, not live-LLM-driven.** The graph structure and the four review gates are scripted via fixtures rather than left to a live model. This keeps the demo deterministic and puts the correction/replay mechanism — the actual hard problem — under test, instead of testing LLM variance. Full reasoning: [`decisions.md`](./decisions.md).
 
 ## Status
 
@@ -41,12 +41,12 @@ pnpm setup   # install deps + start Postgres + seed demo data
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — the homepage shows the vendor audit worklist with four blocked cases ready to correct — each stopped at the review gate for a different reason.
+Open [http://localhost:3000](http://localhost:3000) — the worklist opens on the first of four blocked cases, each stopped at the review gate for a different reason. "Debug this run" on any row opens the execution graph framed on that vendor's lane — the same place the **Graph** toggle goes, superseded branches included.
 
 | Command | Purpose |
 |---------|---------|
 | `pnpm db:seed` | Reset demo data (delete + reseed) |
-| `pnpm db:reset` | Alias for `db:seed`. Use after ad-hoc `POST /api/sessions` calls leave extra audit runs behind |
+| `pnpm db:reset` | Alias for `db:seed`. Use after ad-hoc `POST /api/sessions` calls leave extra runs behind |
 | `pnpm db:fresh` | Wipe Postgres volume and reseed from scratch |
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |

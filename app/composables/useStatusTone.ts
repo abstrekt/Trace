@@ -15,7 +15,7 @@ interface ToneEntry {
 
 /**
  * Single source of truth for status colors/icons, reused by PhaseNode,
- * TaskPanel, and AuditTrail. Reuses the exact shade pairs already measured
+ * the worklist table, and AuditTrail. Reuses the exact shade pairs already measured
  * against WCAG AA (main.css's contrast-fix comment) — no new colors here.
  *
  * Status is carried primarily by StatusShape's silhouette (see ui/StatusShape

@@ -12,19 +12,22 @@ defineProps<{
   lastRunAt?: string | Date
 }>()
 
-/** The count named an urgent thing without being able to take you to it. */
+/** The count named an urgent thing without being able to act on it. Emits
+ *  rather than filters directly — the page owns filter state, and every gate
+ *  count in the app now narrows to the gated set rather than each one doing
+ *  something subtly different. */
 defineEmits<{ 'open-queue': [] }>()
 </script>
 
 <template>
-  <section class="rounded-panel border border-default bg-default p-4 space-y-3">
-    <div class="space-y-1">
-      <h2 class="text-base font-semibold">Vendor Access Audit</h2>
-      <p class="flex items-center gap-1.5 text-xs text-muted">
-        <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
-        {{ AGENT_NAME }}
-      </p>
-    </div>
+  <!-- Chrome and title come from the panel this sits in — the run's name is
+       the panel's subject, so stating it again here would be the second of
+       two identical headings inside 60px. -->
+  <section class="p-4 space-y-3">
+    <p class="flex items-center gap-1.5 text-xs text-muted">
+      <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
+      {{ AGENT_NAME }}
+    </p>
 
     <p class="text-sm text-muted">
       Quarterly review of vendor compliance documentation — SOC 2, DPA, and tax filings —
@@ -46,7 +49,7 @@ defineEmits<{ 'open-queue': [] }>()
             class="flex items-center gap-1 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             :class="attentionCount ? 'hover:underline' : ''"
             :aria-label="
-              attentionCount ? `Go to the ${attentionCount} vendors needing review` : undefined
+              attentionCount ? `Show only the ${attentionCount} vendors needing review` : undefined
             "
             @click="attentionCount && $emit('open-queue')"
           >

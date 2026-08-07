@@ -27,7 +27,7 @@ export function deriveSessionStatus(events: TraceEvent[]): SessionStatus {
   return everyVendorFinished ? 'done' : 'running'
 }
 
-/** Per-vendor progress, for the task panel. */
+/** Per-vendor progress, for the worklist and the graph's lanes. */
 export function vendorProgress(events: TraceEvent[]) {
   const vendorIds = [...new Set(events.map((e) => e.vendorId))]
 
@@ -48,41 +48,3 @@ export function vendorProgress(events: TraceEvent[]) {
   })
 }
 
-export interface VendorRunSummary {
-  sessionId: string
-  sessionCreatedAt: string | Date
-  status: 'blocked' | 'done' | 'running'
-  decision: TraceEvent | undefined
-}
-
-/**
- * One vendor's outcome across every audit run it appears in, most-recent
- * first — the data behind the homepage's per-vendor history panel.
- *
- * Reuses `vendorProgress` as-is, one session's worth of rows at a time: this
- * is the same grouping logic that already scopes a task panel to one
- * session, just fed a wider input (rows spanning every session a vendor has
- * been reviewed in, not just one).
- */
-export function vendorHistory(
-  rows: Array<TraceEvent & { sessionCreatedAt: string | Date }>,
-): VendorRunSummary[] {
-  const bySession = new Map<string, Array<TraceEvent & { sessionCreatedAt: string | Date }>>()
-  for (const row of rows) {
-    const list = bySession.get(row.sessionId) ?? []
-    list.push(row)
-    bySession.set(row.sessionId, list)
-  }
-
-  return [...bySession.entries()]
-    .map(([sessionId, sessionRows]) => {
-      const [progress] = vendorProgress(sessionRows)
-      return {
-        sessionId,
-        sessionCreatedAt: sessionRows[0]!.sessionCreatedAt,
-        status: progress!.status,
-        decision: progress!.decision,
-      }
-    })
-    .sort((a, b) => +new Date(b.sessionCreatedAt) - +new Date(a.sessionCreatedAt))
-}

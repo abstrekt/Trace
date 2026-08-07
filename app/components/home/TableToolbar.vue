@@ -23,7 +23,12 @@ const props = defineProps<{
    *  something as a fraction. */
   shownCount: number
   totalCount: number
+  /** Graph-only: superseded branch toggle lives with lane-narrowing filters. */
+  showSupersededOption?: boolean
+  supersededCount?: number
 }>()
+
+const showHistory = defineModel<boolean>('showHistory', { default: true })
 
 const emit = defineEmits<{
   'update:filters': [VendorFilters]
@@ -153,6 +158,18 @@ function onScopesChange(value: string[]) {
         </div>
       </template>
     </UPopover>
+
+    <UCheckbox
+      v-if="showSupersededOption"
+      v-model="showHistory"
+      size="sm"
+      label="Show superseded history"
+    >
+      <template v-if="supersededCount" #label>
+        Show superseded history
+        <span class="text-xs text-muted">({{ supersededCount }})</span>
+      </template>
+    </UCheckbox>
 
     <div class="ml-auto flex items-center gap-2">
       <!-- Only once it's a fraction of the whole: "15 of 15" is noise. -->

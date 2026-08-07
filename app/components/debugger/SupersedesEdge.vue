@@ -9,6 +9,12 @@ import {
 
 const props = defineProps<EdgeProps>()
 
+/**
+ * Rendered as a chip, not bare text: the label now sits in the gap between a
+ * generation and the step that replaced it, directly over the canvas's dot
+ * grid, where unbacked 10px type is unreadable.
+ */
+
 const { viewport } = useVueFlow()
 
 const edgePath = computed(() => getBezierPath(props))
@@ -28,7 +34,7 @@ export default { inheritAttrs: false }
         position: 'absolute',
         transform: `translate(-50%, -50%) translate(${edgePath[1]}px, ${edgePath[2]}px)`,
       }"
-      class="text-[10px] text-muted"
+      class="rounded-[--ui-radius] bg-muted px-1 text-[10px] leading-tight text-muted"
     >
       Corrected
     </div>
