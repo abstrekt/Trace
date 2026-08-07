@@ -150,17 +150,24 @@ const laneTrailMeta = computed(() => {
   const vendorId = selectedVendorId.value
   if (!vendorId) return map
 
-  const xById = new Map<string, number>()
+  // Row first, then column. A lane that ran the loop twice has two rows of
+  // cards, and ordering by column alone would run the trail back and forth
+  // between them instead of through one pass and then the next.
+  const posById = new Map<string, { x: number; y: number }>()
   for (const n of props.nodes) {
-    if (n.data.event.vendorId === vendorId) xById.set(n.id, n.position.x)
+    if (n.data.event.vendorId === vendorId) posById.set(n.id, n.position)
   }
   for (const n of props.pendingNodes) {
-    if (n.data.vendorId === vendorId) xById.set(n.id, n.position.x)
+    if (n.data.vendorId === vendorId) posById.set(n.id, n.position)
   }
 
   const chainEdges = props.edges
-    .filter((e) => (e.kind === 'flow' || e.kind === 'pending') && xById.has(e.source))
-    .sort((a, b) => xById.get(a.source)! - xById.get(b.source)!)
+    .filter((e) => (e.kind === 'flow' || e.kind === 'pending') && posById.has(e.source))
+    .sort((a, b) => {
+      const pa = posById.get(a.source)!
+      const pb = posById.get(b.source)!
+      return pa.y === pb.y ? pa.x - pb.x : pa.y - pb.y
+    })
 
   chainEdges.forEach((e, i) => {
     map.set(e.id, {
@@ -194,20 +201,28 @@ const baseFlowEdges = computed(() => {
       && pendingTarget?.data.phase === 'act'
 
     const supersedes = e.kind === 'supersedes'
+    const compensates = e.kind === 'compensates'
+    // Both lineage edges run vertically between rows rather than along the
+    // phase columns — one up to what was replaced, one up to what was undone.
+    const vertical = supersedes || compensates
 
     return {
       id: e.id,
       source: e.source,
       target: e.target,
-      type: supersedes ? 'supersedes' : undefined,
+      type: supersedes ? 'supersedes' : compensates ? 'compensates' : undefined,
       // A generation sits directly above the step that replaced it, so its
-      // edge is vertical. Everything else runs along the phase columns.
-      sourceHandle: supersedes ? 'bottom' : 'right',
-      targetHandle: supersedes ? 'top' : 'left',
+      // edge is vertical. A compensating act sits directly below the act it
+      // reverses, so its edge runs the other way. Everything else runs along
+      // the phase columns.
+      sourceHandle: vertical ? (compensates ? 'top' : 'bottom') : 'right',
+      targetHandle: vertical ? (compensates ? 'bottom' : 'top') : 'left',
       animated,
       gatedActPending,
       style:
-        e.kind === 'supersedes'
+        e.kind === 'compensates'
+          ? { strokeDasharray: '4 4', stroke: 'var(--ui-warning)' }
+          : e.kind === 'supersedes'
           ? { strokeDasharray: '4 4', stroke: 'var(--ui-text-dimmed)' }
           : e.kind === 'pending'
             ? gatedActPending
@@ -403,6 +418,9 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
           <DebuggerLaneTrailEdge v-bind="edgeProps" />
         </template>
 
+        <template #edge-compensates="edgeProps">
+          <DebuggerCompensatesEdge v-bind="edgeProps" />
+        </template>
         <template #edge-supersedes="edgeProps">
           <DebuggerSupersedesEdge v-bind="edgeProps" />
         </template>

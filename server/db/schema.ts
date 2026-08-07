@@ -70,6 +70,17 @@ export const agentEvents = pgTable(
     branchId: uuid('branch_id').notNull(),
     /** For a corrected event, the original event it replaces. */
     forkedFrom: uuid('forked_from').references((): AnyPgColumn => agentEvents.id),
+    /**
+     * For a compensating action, the act whose effect it reverses.
+     *
+     * Its own column rather than a field inside `output`, and deliberately
+     * distinct from `forkedFrom`: `forkedFrom` means "this replaced that, and
+     * that is no longer true", while `compensates` means "that is still true,
+     * and this reverses it in the world". The compensated act stays live — an
+     * audit record claiming access was never cut, when it was, is the failure
+     * this column exists to prevent.
+     */
+    compensates: uuid('compensates').references((): AnyPgColumn => agentEvents.id),
     /** Set on the original event once a correction supersedes it. */
     supersededBy: uuid('superseded_by').references(
       (): AnyPgColumn => agentEvents.id,

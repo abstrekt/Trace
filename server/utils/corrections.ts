@@ -2,7 +2,11 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { continuationFor } from '../../fixtures/vendors'
 import type { TraceEvent } from '../../shared/types/events'
 import type { ChallengeMessage } from '../../shared/utils/challenge'
-import { planCorrection, type CorrectionRefusal } from '../../shared/utils/replay'
+import {
+  correctionContext,
+  planCorrection,
+  type CorrectionRefusal,
+} from '../../shared/utils/replay'
 import { agentEvents } from '../db/schema'
 import type { AgentEvent } from '../db/schema'
 
@@ -53,6 +57,12 @@ export async function applyCorrection(
     // exist, planCorrection refuses below — the empty array is never used.
     const target = existing.find((e) => e.id === eventId)
 
+    // Derived here as well as inside the planner because the continuation has
+    // to be built *before* planning, and it needs to know whether it is
+    // writing a first action or reversing one that already ran. One exported
+    // derivation serves both; two would drift.
+    const context = target ? correctionContext(existing, target) : null
+
     const result = planCorrection(existing, eventId, correction, {
       branchId,
       continuation: target
@@ -60,6 +70,9 @@ export async function applyCorrection(
             // The follow-up names the cause the operator actually pointed at,
             // rather than guessing one.
             disputedCriterion: correction.disputedCriterion,
+            // Present only when an act already executed — the continuation
+            // then reverses it rather than acting for the first time.
+            priorAct: context?.priorAct ?? undefined,
           })
         : [],
     })

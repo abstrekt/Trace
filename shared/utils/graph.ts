@@ -44,6 +44,57 @@ export const ROW_HEIGHT = GATED_CARD_HEIGHT + LANE_PADDING * 2
 export const GENERATION_OFFSET = CARD_HEIGHT + 28
 
 /**
+ * Vertical offset per extra pass of the loop, stacked *below* the live row —
+ * the mirror of `GENERATION_OFFSET`, which stacks superseded history above it.
+ *
+ * A compensating correction genuinely runs Perceive → Decide → Act → Observe a
+ * second time, so the lane has two rows of cards rather than one long smear.
+ * Above the row is what was replaced; below it is what happened next.
+ */
+export const CYCLE_OFFSET = CARD_HEIGHT + 28
+
+/**
+ * Which column a card sits in.
+ *
+ * The column is a property of the **phase**, not of the sequence. Those agreed
+ * for as long as every vendor ran the loop exactly once, and `x` was computed
+ * from `sequence` — until a compensating correction appended a second pass at
+ * sequences 5–7 and put three cards to the right of a four-column header band.
+ * `sequence` orders a chain that may now run the loop more than once; the
+ * column names which step of the loop a card is.
+ *
+ * Note this is the formula the pending placeholders below already used, so
+ * this makes two halves of one module agree rather than introducing anything.
+ */
+export function columnFor(phase: EventPhase): number {
+  return PHASE_SEQUENCE.indexOf(phase)
+}
+
+/**
+ * How many times the live path has been round the loop before this event.
+ *
+ * Cycle 0 is the original run; each compensation adds one. Counted by
+ * completed `observe` steps rather than by sequence arithmetic, so it holds
+ * however the numbering falls.
+ */
+export function cycleIndex(live: TraceEvent[], event: TraceEvent): number {
+  let cycle = 0
+  for (const candidate of live) {
+    if (candidate.id === event.id) return cycle
+    if (candidate.phase === 'observe') cycle += 1
+  }
+  return cycle
+}
+
+/** Total passes of the loop on a vendor's live path — at least one. */
+export function cycleCount(live: TraceEvent[]): number {
+  const observes = live.filter((e) => e.phase === 'observe').length
+  const last = live[live.length - 1]
+  // A trailing observe closes its own cycle rather than opening a new one.
+  return Math.max(1, last?.phase === 'observe' ? observes : observes + 1)
+}
+
+/**
  * How far a card drops to sit on its row's centre line.
  *
  * Vue Flow positions from a node's top-left, so cards of different heights
@@ -72,6 +123,8 @@ export interface GraphNode {
     superseded: boolean
     /** 0 = live, 1 = one correction back, and so on. */
     generation: number
+    /** Which pass of the loop this card belongs to. 0 for a single run. */
+    cycle: number
   }
 }
 
@@ -105,6 +158,8 @@ export interface Lane {
   height: number
   /** Superseded generations above the live row; drives the extra height. */
   generations: number
+  /** Passes of the loop on the live path; extra ones stack below the row. */
+  cycles: number
 }
 
 export interface GraphEdge {
@@ -113,9 +168,10 @@ export interface GraphEdge {
   target: string
   /**
    * `flow` follows execution; `supersedes` links an old event to its
-   * replacement; `pending` leads into a phase that hasn't run.
+   * replacement; `compensates` links a reversing act back to the act whose
+   * effect it undoes; `pending` leads into a phase that hasn't run.
    */
-  kind: 'flow' | 'supersedes' | 'pending'
+  kind: 'flow' | 'supersedes' | 'compensates' | 'pending'
   animated?: boolean
 }
 
@@ -165,7 +221,12 @@ export function laneOffsets(
     const superseded = events.some((e) => e.vendorId === vendorId && e.supersededBy !== null)
     const generations = showHistory && superseded ? countGenerations(events, live) : 0
 
-    return { vendorId, generations, attention: vendorNeedsAttention(events, vendorId) }
+    return {
+      vendorId,
+      generations,
+      cycles: cycleCount(live),
+      attention: vendorNeedsAttention(events, vendorId),
+    }
   })
 
   // Deviation first: a lane needing a human, or carrying a correction, is why
@@ -178,14 +239,20 @@ export function laneOffsets(
 
   let y = 0
   return ordered.map((lane) => {
-    const height = ROW_HEIGHT + lane.generations * GENERATION_OFFSET
+    const height =
+      ROW_HEIGHT +
+      lane.generations * GENERATION_OFFSET +
+      (lane.cycles - 1) * CYCLE_OFFSET
     const positioned: Lane = {
       vendorId: lane.vendorId,
-      // Top of the live row's content box: past the lane's own top padding,
-      // and past whatever superseded generations stack above it.
+      // Top of cycle 0's content box: past the lane's own top padding, and
+      // past whatever superseded generations stack above it. Extra cycles grow
+      // downward from here, so `lane.y` keeps meaning what it did and the
+      // components reading it need no change.
       y: y + LANE_PADDING + lane.generations * GENERATION_OFFSET,
       height,
       generations: lane.generations,
+      cycles: lane.cycles,
     }
     y += height
     return positioned
@@ -231,10 +298,13 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
         id: event.id,
         type: 'phase',
         position: {
-          x: (event.sequence - 1) * COLUMN_WIDTH,
-          y: y + cardCentreOffset(cardHeightFor(event, false)),
+          x: columnFor(event.phase) * COLUMN_WIDTH,
+          y:
+            y +
+            cycleIndex(live, event) * CYCLE_OFFSET +
+            cardCentreOffset(cardHeightFor(event, false)),
         },
-        data: { event, superseded: false, generation: 0 },
+        data: { event, superseded: false, generation: 0, cycle: cycleIndex(live, event) },
       })
     }
 
@@ -248,20 +318,41 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
       })
     }
 
+    // A reversal, drawn back to the act it reverses.
+    //
+    // This edge is what keeps the lane honest. Superseding the decision leaves
+    // the original act on the live path with no decision in front of it, so
+    // the flow edges above read `perceive → act` — as if the perception caused
+    // the revocation. The answer isn't to un-supersede a decision that no
+    // longer stands; it's to draw the thing that actually explains the act's
+    // fate, so "why was access cut, and what happened to it?" is answerable
+    // from the canvas without opening anything.
+    for (const event of live) {
+      if (!event.compensates) continue
+      edges.push({
+        id: `compensates-${event.id}-${event.compensates}`,
+        source: event.id,
+        target: event.compensates,
+        kind: 'compensates',
+      })
+    }
+
     // Phases the chain never reached, drawn dimmed so a gate reads as a
     // stopping point rather than a graph that failed to load.
     const last = live[live.length - 1]
     if (last) {
       let previousId = last.id
 
-      for (const phase of PHASE_SEQUENCE.slice(last.sequence)) {
+      const lastCycle = cycleIndex(live, last)
+
+      for (const phase of PHASE_SEQUENCE.slice(columnFor(last.phase) + 1)) {
         const id = `pending-${vendorId}-${phase}`
         pendingNodes.push({
           id,
           type: 'pending',
           position: {
-            x: PHASE_SEQUENCE.indexOf(phase) * COLUMN_WIDTH,
-            y: y + cardCentreOffset(CARD_HEIGHT),
+            x: columnFor(phase) * COLUMN_WIDTH,
+            y: y + lastCycle * CYCLE_OFFSET + cardCentreOffset(CARD_HEIGHT),
           },
           data: { vendorId, phase, gated: last.status === 'blocked' },
         })
@@ -294,10 +385,10 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
           id: previous.id,
           type: 'phase',
           position: {
-            x: (previous.sequence - 1) * COLUMN_WIDTH,
+            x: columnFor(previous.phase) * COLUMN_WIDTH,
             y: y - generation * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
           },
-          data: { event: previous, superseded: true, generation },
+          data: { event: previous, superseded: true, generation, cycle: 0 },
         })
 
         edges.push({

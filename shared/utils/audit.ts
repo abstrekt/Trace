@@ -71,6 +71,9 @@ export function auditEntrySummary(event: TraceEvent, allEvents?: TraceEvent[]): 
     case 'act': {
       if (typeof output.summary === 'string') return output.summary
       if (output.action === 'access-retained') return 'Access unchanged. No scopes revoked.'
+      // Distinct from `access-retained`: retained asserts a continuity that
+      // didn't exist. Access was gone, and has been given back.
+      if (output.action === 'access-restored') return 'Access restored. Revocation reversed.'
       if (output.action === 'access-revoked') return 'Access revoked.'
       return 'Action executed'
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildSessionEvents } from '../../fixtures/orchestrator'
-import type { CriterionResult } from '../../shared/types/events'
+import type { CriterionResult, TraceEvent } from '../../shared/types/events'
 import {
   BLOCKED_VENDOR_ID,
   BLOCKED_VENDOR_IDS,
@@ -188,5 +188,73 @@ describe('buildSessionEvents', () => {
   it('is deterministic — repeated builds differ only by branch id', () => {
     const strip = (list: typeof events) => list.map(({ branchId, ...rest }) => rest)
     expect(strip(buildSessionEvents(SESSION))).toEqual(strip(buildSessionEvents(SESSION)))
+  })
+})
+
+describe('continuationFor — reversing an act that already ran', () => {
+  const NOW = new Date('2026-08-10T12:00:00Z')
+
+  /** An executed revocation, three days before "now". */
+  const revoked = (scopes: string[] = ['customer-pii', 'audit-logs']) =>
+    ({
+      id: 'a1',
+      sessionId: 's1',
+      vendorId: 'orillion-cloud',
+      phase: 'act',
+      sequence: 3,
+      status: 'done',
+      input: null,
+      output: { action: 'access-revoked', scopes },
+      actor: 'agent',
+      branchId: 'b1',
+      forkedFrom: null,
+      compensates: null,
+      supersededBy: null,
+      createdAt: new Date('2026-08-07T12:00:00Z'),
+    }) as TraceEvent
+
+  it('restores rather than retains — retained asserts a continuity that never existed', () => {
+    const [act] = continuationFor('orillion-cloud', 'retain', {
+      priorAct: revoked(),
+      now: NOW,
+    })
+
+    expect((act!.output as any).action).toBe('access-restored')
+    expect((act!.output as any).summary).toMatch(/reverses the revocation/i)
+  })
+
+  it('names the scopes that were actually cut, not the vendor’s file today', () => {
+    // A run from two quarters ago revoked whatever it revoked then. Reading
+    // the fixture definition would restore something that was never taken.
+    const [act] = continuationFor('orillion-cloud', 'retain', {
+      priorAct: revoked(['billing-exports']),
+      now: NOW,
+    })
+
+    expect((act!.output as any).scopes).toEqual(['billing-exports'])
+  })
+
+  it('refuses to call the reversal undone, and states the notice as owed', () => {
+    const [, observe] = continuationFor('orillion-cloud', 'retain', {
+      priorAct: revoked(),
+      now: NOW,
+    })
+    const summary = (observe!.output as any).summary as string
+
+    expect(summary).toMatch(/is not undone/i)
+    expect(summary).toMatch(/3 days/)
+    expect(summary).toMatch(/owed/i)
+    // Nothing in this system notifies anyone; claiming otherwise is the same
+    // class of falsehood as a fabricated remediation.
+    expect(summary).not.toMatch(/\bnotice sent\b|\bhas been notified\b/i)
+    expect(summary).not.toMatch(/\bresolved\b|as if it never happened/i)
+  })
+
+  it('runs nothing when the operator changed the reasoning, not the outcome', () => {
+    // The act already carried out what the corrected decision concludes, so a
+    // new one would be a phantom action on the record.
+    expect(
+      continuationFor('orillion-cloud', 'revoke', { priorAct: revoked(), now: NOW }),
+    ).toEqual([])
   })
 })

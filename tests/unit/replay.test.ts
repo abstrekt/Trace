@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContinuationTemplate, TraceEvent } from '../../shared/types/events'
 import { activePath, auditTrail } from '../../shared/utils/events'
-import { planCorrection } from '../../shared/utils/replay'
+import { correctionContext, planCorrection } from '../../shared/utils/replay'
 
 const SESSION = 'session-1'
 const BRANCH_A = 'branch-a'
@@ -17,6 +17,7 @@ function evt(overrides: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 
     actor: 'agent',
     branchId: BRANCH_A,
     forkedFrom: null,
+    compensates: null,
     supersededBy: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
     ...overrides,
@@ -56,6 +57,33 @@ function plan(events: TraceEvent[], targetId = 'd1') {
   })
   if (!result.ok) throw new Error(`expected plan, got refusal: ${result.refusal.reason}`)
   return result.plan
+}
+
+/** Applies a plan the way the database would, so `activePath` can be asked
+ *  what the record looks like afterwards. */
+function applyPlan(
+  events: TraceEvent[],
+  plan: { steps: { event: Omit<TraceEvent, 'id' | 'supersededBy' | 'createdAt'>; supersedes: string | null }[] },
+): TraceEvent[] {
+  const inserted = plan.steps.map((step, index) => ({
+    ...step.event,
+    id: `new-${index}`,
+    supersededBy: null,
+    createdAt: new Date('2026-08-07T10:00:00Z'),
+  })) as TraceEvent[]
+
+  const supersededBy = new Map(
+    plan.steps.flatMap((step, index) =>
+      step.supersedes ? [[step.supersedes, `new-${index}`] as const] : [],
+    ),
+  )
+
+  return [
+    ...events.map((e) =>
+      supersededBy.has(e.id) ? { ...e, supersededBy: supersededBy.get(e.id)! } : e,
+    ),
+    ...inserted,
+  ]
 }
 
 describe('planCorrection — forking', () => {
@@ -137,6 +165,44 @@ describe('planCorrection — forking', () => {
   })
 })
 
+describe('correctionContext — which shape a correction takes', () => {
+  const target = (events: TraceEvent[], id = 'd1') => events.find((e) => e.id === id)!
+
+  it('replays when the vendor is parked at the gate', () => {
+    const context = correctionContext(blockedChain, target(blockedChain))
+
+    expect(context.mode).toBe('replay')
+    expect(context.priorAct).toBeNull()
+  })
+
+  it('compensates once an act has executed', () => {
+    const context = correctionContext(completedChain, target(completedChain))
+
+    expect(context.mode).toBe('compensate')
+    expect(context.priorAct?.id).toBe('a1')
+  })
+
+  it('another vendor’s executed act does not drag this one into compensation', () => {
+    // FR8 at the mode boundary: the cheapest way to break branch isolation
+    // would be to pick the wrong vendor's act as the thing to reverse.
+    const twoVendors: TraceEvent[] = [
+      ...blockedChain,
+      evt({ id: 'ax', phase: 'act', sequence: 3, vendorId: 'vendor-2' }),
+    ]
+
+    expect(correctionContext(twoVendors, target(twoVendors)).mode).toBe('replay')
+  })
+
+  it('a superseded act does not count as having executed', () => {
+    const supersededAct = completedChain.map((e) =>
+      e.id === 'a1' ? { ...e, supersededBy: 'gone' } : e,
+    )
+    const withoutObserve = supersededAct.filter((e) => e.id !== 'o1')
+
+    expect(correctionContext(withoutObserve, target(withoutObserve)).mode).toBe('replay')
+  })
+})
+
 describe('planCorrection — continuation', () => {
   it('creates act and observe fresh when they never ran', () => {
     const steps = plan(blockedChain).steps
@@ -152,27 +218,67 @@ describe('planCorrection — continuation', () => {
     expect(plan(blockedChain).steps.map((s) => s.event.sequence)).toEqual([2, 3, 4])
   })
 
-  it('supersedes act and observe when they had already run', () => {
+  it('does not supersede an act that already executed — it compensates it', () => {
+    // Inverted deliberately. This used to assert the act and observe were
+    // superseded, which made the audit record claim the revocation never
+    // happened. They are true statements about the world and stay live; the
+    // decision alone is superseded, because that is the part that no longer
+    // stands.
     const steps = plan(completedChain).steps
 
-    expect(steps.map((s) => s.supersedes)).toEqual(['d1', 'a1', 'o1'])
-    expect(steps[1]!.event.forkedFrom).toBe('a1')
-    expect(steps[2]!.event.forkedFrom).toBe('o1')
+    expect(steps.map((s) => s.supersedes)).toEqual(['d1', null, null])
+    expect(steps[1]!.event.compensates).toBe('a1')
+    // Not `a1`. `forkedFrom` drives buildGraph's superseded-generation walk, so
+    // pointing it at a still-live event would render that event twice under
+    // one id.
+    expect(steps[1]!.event.forkedFrom).toBeNull()
   })
 
-  it('ignores already-superseded downstream events when deciding what to replace', () => {
+  it('appends after the live tail rather than colliding with it', () => {
+    const steps = plan(completedChain).steps
+    const planned = steps.map((s) => s.event.sequence)
+    const live = activePath(completedChain, 'vendor-1').map((e) => e.sequence)
+
+    expect(planned).toEqual([5, 6, 7])
+    expect(planned.filter((s) => live.includes(s))).toEqual([])
+  })
+
+  it('only the act compensates — the observe records, it does not reverse', () => {
+    const steps = plan(completedChain).steps
+    expect(steps[2]!.event.compensates).toBeNull()
+  })
+
+  it('reverses the latest live act, not one already superseded', () => {
+    // A vendor corrected twice: the second compensation must reverse the
+    // restoration, not re-reverse the original revocation. What matters is the
+    // world's current state.
     const withPriorCorrection: TraceEvent[] = [
-      ...completedChain.map((e) =>
-        e.id === 'a1' ? { ...e, supersededBy: 'a2' } : e,
-      ),
+      ...completedChain.map((e) => (e.id === 'a1' ? { ...e, supersededBy: 'a2' } : e)),
       evt({ id: 'a2', phase: 'act', sequence: 3, branchId: 'branch-x' }),
     ]
 
-    const steps = plan(withPriorCorrection).steps
-    const actStep = steps.find((s) => s.event.phase === 'act')
+    const actStep = plan(withPriorCorrection).steps.find((s) => s.event.phase === 'act')
 
-    // Replaces the live act, not the one already superseded.
-    expect(actStep!.supersedes).toBe('a2')
+    expect(actStep!.event.compensates).toBe('a2')
+  })
+
+  it('leaves the executed act and observe live after the plan is applied', () => {
+    const applied = applyPlan(completedChain, plan(completedChain))
+    const liveIds = activePath(applied, 'vendor-1').map((e) => e.id)
+
+    expect(liveIds).toContain('a1')
+    expect(liveIds).toContain('o1')
+  })
+
+  it('a compensated vendor’s live path holds two acts and two observes', () => {
+    // The shape, pinned so nobody "fixes" it later: the loop genuinely ran
+    // twice, and the record says so.
+    const applied = applyPlan(completedChain, plan(completedChain))
+    const phases = activePath(applied, 'vendor-1').map((e) => e.phase)
+
+    expect(phases.filter((p) => p === 'act')).toHaveLength(2)
+    expect(phases.filter((p) => p === 'observe')).toHaveLength(2)
+    expect(phases.filter((p) => p === 'decide')).toHaveLength(1)
   })
 })
 
@@ -233,12 +339,55 @@ describe('planCorrection — refusals', () => {
     }
   })
 
-  it('refuses to leave a live downstream event orphaned', () => {
-    // Continuation covers `act` but the chain also has a live `observe`.
+  it('allows a live act to stay live when a later step compensates it', () => {
+    // Inverted: an act-only continuation used to orphan the observe. Now the
+    // act is compensated and the observe legitimately records something that
+    // really happened, so neither is orphaned.
     expect(() =>
       planCorrection(completedChain, 'd1', correction, {
         branchId: NEW_BRANCH,
         continuation: [continuation[0]!],
+      }),
+    ).not.toThrow()
+  })
+
+  it('still refuses when a live act is left uncompensated', () => {
+    // Two live acts, one compensating step: the second act is descended from a
+    // decision that no longer stands, and nothing reverses it.
+    const twoActs: TraceEvent[] = [
+      ...completedChain,
+      evt({ id: 'a1b', phase: 'act', sequence: 5 }),
+      evt({ id: 'o1b', phase: 'observe', sequence: 6 }),
+    ]
+
+    expect(() =>
+      planCorrection(twoActs, 'd1', correction, {
+        branchId: NEW_BRANCH,
+        continuation: [continuation[0]!],
+      }),
+    ).toThrow(/orphan/i)
+  })
+
+  it('still refuses when the continuation covers nothing at all', () => {
+    expect(() =>
+      planCorrection(completedChain, 'd1', correction, {
+        branchId: NEW_BRANCH,
+        continuation: [],
+      }),
+    ).toThrow(/orphan/i)
+  })
+
+  it('an observe is only excused by a compensated act before it', () => {
+    // A stray live observe with no act ahead of it has nothing reversing it.
+    const observeOnly: TraceEvent[] = [
+      ...blockedChain.map((e) => (e.id === 'd1' ? { ...e, status: 'done' as const } : e)),
+      evt({ id: 'o9', phase: 'observe', sequence: 3 }),
+    ]
+
+    expect(() =>
+      planCorrection(observeOnly, 'd1', correction, {
+        branchId: NEW_BRANCH,
+        continuation: [],
       }),
     ).toThrow(/orphan/i)
   })

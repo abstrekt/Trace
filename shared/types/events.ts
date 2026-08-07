@@ -33,6 +33,15 @@ export interface TraceEvent {
   branchId: string
   /** For a corrected event, the original it replaces. */
   forkedFrom: string | null
+  /**
+   * For a compensating action, the act whose effect it reverses.
+   *
+   * Distinct from `forkedFrom` on purpose. `forkedFrom` means "this replaced
+   * that, and that is no longer true"; `compensates` means "that is still
+   * true, and this reverses its effect in the world". The compensated act
+   * stays live, because it happened.
+   */
+  compensates: string | null
   /** Set on the original once a correction supersedes it. */
   supersededBy: string | null
   createdAt: Date | string
@@ -50,6 +59,7 @@ export interface PlannedEvent {
   actor: EventActor
   branchId: string
   forkedFrom: string | null
+  compensates: string | null
 }
 
 /**

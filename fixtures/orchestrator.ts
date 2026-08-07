@@ -29,6 +29,9 @@ export function buildSessionEvents(
       actor: 'agent' as const,
       branchId,
       forkedFrom: null,
+      // A seeded run reverses nothing; compensation only ever arises from a
+      // correction to an act that already executed.
+      compensates: null,
     }))
   })
 }

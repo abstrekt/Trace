@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { CriterionResult, TraceEvent } from '~~/shared/types/events'
 import type { ChallengeMessage } from '~~/shared/utils/challenge'
-import type { PerceivedRecord } from '~~/shared/utils/events'
+import { activePath, type PerceivedRecord } from '~~/shared/utils/events'
 import { generalizeCorrection } from '~~/shared/utils/generalize'
+import { columnFor, cycleIndex, PHASE_SEQUENCE } from '~~/shared/utils/graph'
+import { correctionContext } from '~~/shared/utils/replay'
 
 const props = defineProps<{
   event: TraceEvent | null
@@ -156,6 +158,42 @@ const disputedCriterionOptions = computed(() => {
   ]
 })
 
+/**
+ * "Step 2 of 4", or "Pass 2 · Step 3 of 4" once the loop has run twice.
+ *
+ * Used to read `Step {{ event.sequence }} of 4`, which was true only while a
+ * vendor ran the loop exactly once. A compensating correction appends a second
+ * pass, and that rendered as "Step 7 of 4".
+ */
+const stepLabel = computed(() => {
+  if (!props.event) return ''
+  const step = columnFor(props.event.phase) + 1
+  const live = props.events ? activePath(props.events, props.event.vendorId) : []
+  const pass = cycleIndex(live, props.event) + 1
+  const of = `Step ${step} of ${PHASE_SEQUENCE.length}`
+  return pass > 1 ? `Pass ${pass} · ${of}` : of
+})
+
+/** What an act did, in a phrase — for naming it before it gets reversed. */
+function actSummary(event: TraceEvent): string {
+  const action = (event.output as { action?: unknown } | null)?.action
+  if (action === 'access-revoked') return 'Access was revoked'
+  if (action === 'access-restored') return 'Access was restored'
+  return 'Access was left unchanged'
+}
+
+/** The act this one reverses, when the operator is looking at a compensation. */
+const reverses = computed(() => {
+  if (!props.event?.compensates || !props.events) return null
+  return props.events.find((e) => e.id === props.event!.compensates) ?? null
+})
+
+/** True when correcting this decision would reverse something already done. */
+const priorAct = computed(() => {
+  if (!props.event || props.event.phase !== 'decide' || !props.events) return null
+  return correctionContext(props.events, props.event).priorAct
+})
+
 const confidence = computed(() => {
   const value = output.value.confidence
   return typeof value === 'number' ? confidenceLabel(value) : null
@@ -263,7 +301,7 @@ const { slideUp } = useMotionPresets()
               <span aria-hidden="true">·</span>
               <span>{{ nodeTone(event.status).label }}</span>
               <span aria-hidden="true" class="text-muted">·</span>
-              <span class="text-muted">Step {{ event.sequence }} of 4</span>
+              <span class="text-muted">{{ stepLabel }}</span>
             </p>
 
             <h2 class="text-lg font-semibold leading-tight">{{ headline }}</h2>
@@ -311,6 +349,36 @@ const { slideUp } = useMotionPresets()
             {{ challengeEnabled ? 'Challenge agent' : 'Challenge this decision' }}
           </UButton>
         </div>
+
+        <!--
+          A compensating act, pointed back at what it reverses. Without this the
+          live path reads perceive → act with no decision between them, because
+          the decision that caused the act is superseded — this is the link that
+          answers "why was access cut, and what became of it?".
+        -->
+        <UAlert
+          v-if="reverses"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-undo-2"
+          title="Reverses an earlier action"
+        >
+          <template #description>
+            <p class="max-w-[70ch]">
+              {{ actSummary(reverses) }} on {{ formatDay(reverses.createdAt) }}. That
+              action stays on the record — it happened.
+            </p>
+            <UButton
+              size="xs"
+              variant="link"
+              class="mt-1 px-0"
+              icon="i-lucide-arrow-up-left"
+              @click="emit('select', reverses)"
+            >
+              View the action this reverses
+            </UButton>
+          </template>
+        </UAlert>
 
         <UAlert
           v-if="event.supersededBy"
@@ -581,6 +649,30 @@ const { slideUp } = useMotionPresets()
               (<code class="font-mono">GROQ_API_KEY</code>). Correcting the decision
               directly works without one.
             </p>
+
+            <!--
+              Said before the operator commits, not after. This decision already
+              ran, so correcting it doesn't re-run anything — it issues a second
+              action that reverses the first, and the first stays on the record.
+              An operator who thinks they're editing a draft should find out
+              here rather than from the audit trail.
+            -->
+            <UAlert
+              v-if="priorAct"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-undo-2"
+              title="This decision already ran"
+            >
+              <template #description>
+                <p class="max-w-[70ch]">
+                  {{ actSummary(priorAct) }} on
+                  {{ formatDay(priorAct.createdAt) }}. Changing the outcome issues a
+                  compensating action to reverse it — the original stays on the
+                  record, and the time in between isn’t undone.
+                </p>
+              </template>
+            </UAlert>
             <label v-if="disputedCriterionOptions.length > 1" class="block">
               <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
               <USelect

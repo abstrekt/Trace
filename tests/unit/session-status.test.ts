@@ -12,6 +12,7 @@ function evt(o: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequenc
     actor: 'agent',
     branchId: 'b1',
     forkedFrom: null,
+    compensates: null,
     supersededBy: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
     ...o,

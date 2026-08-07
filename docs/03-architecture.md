@@ -27,6 +27,7 @@ erDiagram
         enum actor "agent|human"
         uuid branch_id
         uuid forked_from FK "nullable"
+        uuid compensates FK "nullable"
         uuid superseded_by FK "nullable"
         timestamptz created_at
     }
@@ -56,6 +57,7 @@ Deliberately no `status` column — see [Session status](#session-status).
 | `actor` | enum | `agent` \| `human` — who produced this event |
 | `branch_id` | uuid | identifies which branch of history this event belongs to |
 | `forked_from` | uuid, nullable, fk → `agent_events.id` | for a corrected event, the original event it replaces |
+| `compensates` | uuid, nullable, fk → `agent_events.id` | for a compensating action, the act whose world effect it reverses. The compensated act stays **live** — it happened |
 | `superseded_by` | uuid, nullable, fk → `agent_events.id` | set on the original event once a correction supersedes it |
 | `created_at` | timestamptz | |
 
@@ -92,7 +94,7 @@ Both branches stay in `agent_events` — the diagram's dotted "superseded" link 
 > **Active path for a vendor** = every event where `superseded_by IS NULL`, ordered by `sequence`.
 > **Audit trail** = every event chronologically, superseded ones included and marked.
 
-`branch_id` is lineage metadata for grouping and display — it does **not** determine what's current. Upstream events are shared across branches, never copied: in the diagram above, `Perceive` feeds both decisions because it genuinely happened once. A correction reuses the original's `sequence` so ordering stays stable across a fork.
+`branch_id` is lineage metadata for grouping and display — it does **not** determine what's current. Upstream events are shared across branches, never copied: in the diagram above, `Perceive` feeds both decisions because it genuinely happened once. A correction to a decision *parked at the gate* reuses the original's `sequence` so ordering stays stable across a fork; one to a decision whose act already ran appends from the live tail instead — see **Two correction modes** below.
 
 | event | seq | branch | `superseded_by` | active? |
 | --- | --- | --- | --- | --- |
@@ -110,13 +112,28 @@ Reasoning and the alternatives rejected: [`../decisions.md`](../decisions.md).
 4. `act` and `observe` proceed normally from the corrected decision, under the new `branch_id`
 5. The graph renders the new branch as the active path; the superseded `decide` event stays visible in the audit trail, clearly marked, not hidden
 
-### Downstream cascade
+### Two correction modes
 
-Correcting a decision whose `act`/`observe` **have** already run supersedes the entire live downstream chain, not just the decision. Each replacement carries `forked_from` pointing at the event it supersedes, so a second correction produces a third generation without flattening the first two.
+A correction takes one of two shapes, decided by `correctionContext()` on whether a live `act` exists downstream of the target.
 
-Leaving stale downstream events live was rejected: they would descend from a decision that no longer stands, so the active path would contradict itself.
+**`replay`** — the vendor is parked at the review gate. `act` and `observe` genuinely never ran, so there are no rows to replace: the corrected decision reuses `target.sequence` and the continuation creates them for the first time.
 
-If a continuation template doesn't cover every live downstream phase, the planner **refuses** rather than proceeding — silently dropping one would leave it active and orphaned.
+**`compensate`** — the act already executed. The world changed.
+
+| event | seq | `superseded_by` | `compensates` | why |
+| --- | --- | --- | --- | --- |
+| decide (agent) | 2 | → decide₂ | — | the decision no longer stands |
+| act (revoked) | 3 | null | — | **stays live** — it happened |
+| observe | 4 | null | — | stays live — it observed something real |
+| decide (human) | 5 | null | — | appended at the live tail |
+| act (restored) | 6 | null | → act₃ | reverses the revocation |
+| observe | 7 | null | — | records what the reversal cost |
+
+Superseding the act was rejected once it meant something: it would make the audit record assert that a revocation which really happened never did. The decision is a *derivation* and can stop being true; the act is a *world effect* and can only be reversed. `compensates` is a separate pointer from `forked_from` for exactly that reason — and because `buildGraph` walks `forked_from` to draw superseded generations, so pointing it at a still-live event would render that event twice under one id.
+
+Sequences append from the vendor's live tail in this mode rather than reusing `target.sequence`, which the original act and observe still occupy.
+
+**The orphan rule** has four legitimate outcomes for a live downstream event: superseded by a step, compensated by a later act, an act the corrected decision still agrees with (the operator changed the reasoning, not the outcome — so nothing runs at all), or an `observe` recording an act excused by either. Anything else and the planner **refuses** rather than proceeding — silently dropping one would leave it active and orphaned.
 
 ### Where the rules live
 

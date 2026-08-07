@@ -19,6 +19,7 @@ function evt(overrides: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 
     actor: 'agent',
     branchId: 'branch-a',
     forkedFrom: null,
+    compensates: null,
     supersededBy: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
     ...overrides,

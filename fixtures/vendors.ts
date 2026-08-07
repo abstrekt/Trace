@@ -3,7 +3,9 @@ import type {
   CriterionResult,
   EventPhase,
   EventStatus,
+  TraceEvent,
 } from '../shared/types/events'
+import { actEffect } from '../shared/utils/replay'
 import { formatDay, listPhrase, scopeLabel } from '../shared/utils/labels'
 
 /**
@@ -567,7 +569,7 @@ export const vendors: VendorFixture[] = [
       act(orillion, 'revoke'),
       observe(
         'revoke',
-        'Vendor notified of revocation. Escalation ticket opened with procurement.',
+        'Access revoked. Revocation notice to the vendor and procurement escalation both outstanding.',
         { type: 'escalation', owner: 'procurement' },
       ),
     ],
@@ -690,7 +692,7 @@ export const vendors: VendorFixture[] = [
       act(driftwoodIntegrations, 'revoke'),
       observe(
         'revoke',
-        'Vendor notified of revocation. Escalation ticket opened with procurement.',
+        'Access revoked. Revocation notice to the vendor and procurement escalation both outstanding.',
         { type: 'escalation', owner: 'procurement' },
       ),
     ],
@@ -713,7 +715,7 @@ export const vendors: VendorFixture[] = [
       act(halcyonMetrics, 'revoke'),
       observe(
         'revoke',
-        'Vendor notified of revocation. Escalation ticket opened with procurement.',
+        'Access revoked. Revocation notice to the vendor and procurement escalation both outstanding.',
         { type: 'escalation', owner: 'procurement' },
       ),
     ],
@@ -949,6 +951,88 @@ export interface ContinuationOptions {
    *  previous hardcoded string came to claim a SOC 2 renewal for three vendors
    *  that had none pending. */
   disputedCriterion?: string
+  /**
+   * The act that already executed, when the operator is correcting a decision
+   * whose action ran.
+   *
+   * The **event**, not an id: a compensating action has to name the scopes
+   * that were actually cut, read off what happened, not off the vendor's file
+   * as it stands today. Same rule `perceivedRecord` states for evidence.
+   */
+  priorAct?: TraceEvent
+  /** Injectable so the reversal window is deterministic under test. */
+  now?: Date
+}
+
+/** "3 days", "4 hours", "18 minutes" — the gap an auditor actually needs. */
+function elapsedPhrase(from: Date | string, to: Date): string {
+  const ms = to.getTime() - new Date(from).getTime()
+  if (!Number.isFinite(ms) || ms < 0) return 'an unknown interval'
+
+  const minutes = Math.floor(ms / 60_000)
+  if (minutes < 60) return `${Math.max(minutes, 1)} minute${minutes === 1 ? '' : 's'}`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `${hours} hour${hours === 1 ? '' : 's'}`
+  return `${Math.floor(hours / 24)} days`
+}
+
+/**
+ * What a reversal costs, stated in three clauses and in this order: what
+ * changed *as a reversal* and how long the gap was, what the reversal does
+ * **not** undo, and what is now owed.
+ *
+ * The middle clause is the one that matters. `decisions.md` already names the
+ * price of gating after the act — "access was cut, the vendor was locked out,
+ * someone was paged, trust was spent" — and a compensating action does not
+ * buy any of that back. An audit record that reads as though it did would be
+ * the same class of falsehood as a follow-up naming the wrong remediation:
+ * technically a sentence, factually a lie.
+ *
+ * So: never "undone", "resolved", or "as if it never happened". Restored,
+ * reverses, is not undone. And notices are stated as **owed**, because
+ * nothing in this system sends one.
+ */
+function reversalObserve(
+  vendor: Omit<VendorFixture, 'chain'>,
+  priorAct: TraceEvent,
+  scopes: string[],
+  restoring: boolean,
+  now: Date,
+): { summary: string; followUp: unknown } {
+  const scopePhrase = listPhrase(scopes.map(scopeLabel))
+  const window = elapsedPhrase(priorAct.createdAt, now)
+  const cutOn = formatDay(priorAct.createdAt)
+
+  if (restoring) {
+    return {
+      summary:
+        `Access to ${scopePhrase} restored ${window} after it was cut. The revocation ` +
+        `is not undone: it executed on ${cutOn}, ${vendor.name} was locked out for that ` +
+        `window, and any notice already sent stands. A restoration notice to the vendor ` +
+        `is owed, and the procurement escalation opened on revocation stays open until ` +
+        `they confirm.`,
+      followUp: {
+        type: 'reversal-notice',
+        owner: 'procurement',
+        reverses: priorAct.id,
+        lockedOutFrom: priorAct.createdAt,
+      },
+    }
+  }
+
+  return {
+    summary:
+      `Access to ${scopePhrase} revoked ${window} after this vendor was cleared on ` +
+      `${cutOn}. The intervening access is not undone: ${vendor.name} held these scopes ` +
+      `throughout that window. Revocation notice and procurement escalation are both ` +
+      `outstanding, and the period of access granted in error needs review.`,
+    followUp: {
+      type: 'reversal-notice',
+      owner: 'procurement',
+      reverses: priorAct.id,
+      accessGrantedUntil: now.toISOString(),
+    },
+  }
 }
 
 /**
@@ -960,7 +1044,7 @@ export interface ContinuationOptions {
 export function continuationFor(
   vendorId: string,
   recommendation: string,
-  { disputedCriterion }: ContinuationOptions = {},
+  { disputedCriterion, priorAct, now = new Date() }: ContinuationOptions = {},
 ): ContinuationTemplate[] {
   const vendor = vendorById(vendorId)
   if (!vendor) {
@@ -968,6 +1052,54 @@ export function continuationFor(
   }
 
   const retaining = recommendation === 'retain'
+
+  if (priorAct) {
+    // The act already ran. Whatever happens now is a second pass of the loop,
+    // not a first one.
+    const executed = actEffect(priorAct)
+
+    // Nothing to run: the operator changed the reasoning, not the outcome. The
+    // original act and observe stay live and unchanged, because they are still
+    // exactly what the corrected decision calls for. Emitting a no-op act here
+    // would put a phantom action on the record.
+    if (executed === recommendation) return []
+
+    const cutScopes =
+      (priorAct.output as { scopes?: unknown } | null)?.scopes instanceof Array
+        ? ((priorAct.output as { scopes: string[] }).scopes)
+        : vendor.accessScope
+
+    return [
+      {
+        phase: 'act',
+        status: 'done',
+        input: { vendorId, recommendation, reverses: priorAct.id },
+        output: retaining
+          ? {
+              // Not `access-retained` — *retained* asserts a continuity that
+              // did not exist. Access was gone and has been given back.
+              action: 'access-restored',
+              scopes: cutScopes,
+              summary:
+                `Restored access to ${listPhrase(cutScopes.map(scopeLabel))}. ` +
+                `Reverses the revocation of ${formatDay(priorAct.createdAt)}.`,
+            }
+          : {
+              action: 'access-revoked',
+              scopes: cutScopes,
+              summary:
+                `Revoked access to ${listPhrase(cutScopes.map(scopeLabel))}. ` +
+                `Reverses the retention of ${formatDay(priorAct.createdAt)}.`,
+            },
+      },
+      {
+        phase: 'observe',
+        status: 'done',
+        input: { vendorId, reverses: priorAct.id },
+        output: reversalObserve(vendor, priorAct, cutScopes, retaining, now),
+      },
+    ]
+  }
 
   return [
     {

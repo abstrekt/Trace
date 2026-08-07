@@ -6,6 +6,7 @@ import {
   cardHeightFor,
   GATED_CARD_HEIGHT,
   GENERATION_OFFSET,
+  CYCLE_OFFSET,
   LANE_PADDING,
   PHASE_SEQUENCE,
   ROW_HEIGHT,
@@ -24,6 +25,7 @@ function evt(o: Partial<TraceEvent> & Pick<TraceEvent, 'id' | 'phase' | 'sequenc
     actor: 'agent',
     branchId: 'b1',
     forkedFrom: null,
+    compensates: null,
     supersededBy: null,
     createdAt: new Date('2026-08-05T10:00:00Z'),
     ...o,
@@ -299,5 +301,96 @@ describe('layoutDrifted', () => {
       { id: 'orphan', position: { x: 999, y: 999 } },
     ]
     expect(layoutDrifted(live, baseline)).toBe(false)
+  })
+})
+
+describe('buildGraph — a compensated lane', () => {
+  /**
+   * The shape a post-Act correction produces: the decision superseded, the
+   * executed act and its observe still live, and a second pass appended after
+   * them at sequences 5–7.
+   */
+  const compensated: TraceEvent[] = [
+    evt({ id: 'p1', phase: 'perceive', sequence: 1 }),
+    evt({ id: 'd1', phase: 'decide', sequence: 2, supersededBy: 'd2' }),
+    evt({
+      id: 'a1',
+      phase: 'act',
+      sequence: 3,
+      output: { action: 'access-revoked' },
+    }),
+    evt({ id: 'o1', phase: 'observe', sequence: 4 }),
+    evt({ id: 'd2', phase: 'decide', sequence: 5, actor: 'human', forkedFrom: 'd1' }),
+    evt({
+      id: 'a2',
+      phase: 'act',
+      sequence: 6,
+      compensates: 'a1',
+      output: { action: 'access-restored' },
+    }),
+    evt({ id: 'o2', phase: 'observe', sequence: 7 }),
+  ]
+
+  const graph = () => buildGraph(compensated)
+  const nodeById = (id: string) => graph().nodes.find((n) => n.id === id)!
+
+  it('puts the second pass in the same four columns, not a fifth and sixth', () => {
+    // The defect this replaces: `x` came from `sequence`, so sequences 5–7
+    // rendered three unlabelled cards to the right of the "Observe" header.
+    expect(nodeById('d2').position.x).toBe(nodeById('d1').position.x)
+    expect(nodeById('a2').position.x).toBe(nodeById('a1').position.x)
+    expect(nodeById('o2').position.x).toBe(nodeById('o1').position.x)
+    expect(nodeById('a2').position.x).toBe(COLUMN_WIDTH * 2)
+
+    const maxColumn = Math.max(...graph().nodes.map((n) => n.position.x))
+    expect(maxColumn).toBe(COLUMN_WIDTH * (PHASE_SEQUENCE.length - 1))
+  })
+
+  it('draws the second pass below the first', () => {
+    expect(nodeById('a2').position.y).toBeGreaterThan(nodeById('a1').position.y)
+    expect(nodeById('a2').data.cycle).toBe(1)
+    expect(nodeById('a1').data.cycle).toBe(0)
+  })
+
+  it('keeps the supersedes edge vertical', () => {
+    // GENERATION_OFFSET's whole rationale is that this edge runs straight down
+    // with room for its `Corrected` chip. Sequence-derived columns made it a
+    // three-column diagonal.
+    expect(nodeById('d1').position.x).toBe(nodeById('d2').position.x)
+  })
+
+  it('emits no duplicate node ids', () => {
+    // The trap this guards: if the compensating act carried `forkedFrom: a1`,
+    // the ancestry walk would push the still-live `a1` a second time under the
+    // same id — a Vue Flow key collision and a lane that renders its own
+    // history twice.
+    const ids = graph().nodes.map((n) => n.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('links the reversal back to the act it reverses', () => {
+    const edge = graph().edges.find((e) => e.kind === 'compensates')
+
+    expect(edge).toBeDefined()
+    expect(edge!.source).toBe('a2')
+    expect(edge!.target).toBe('a1')
+  })
+
+  it('grows the lane by exactly one extra pass', () => {
+    const [lane] = laneOffsets(compensated)
+
+    expect(lane!.cycles).toBe(2)
+    expect(lane!.generations).toBe(1)
+    expect(lane!.height).toBe(ROW_HEIGHT + GENERATION_OFFSET + CYCLE_OFFSET)
+  })
+
+  it('leaves an uncompensated lane on a single pass', () => {
+    const [lane] = laneOffsets(cleanChain('v1'))
+    expect(lane!.cycles).toBe(1)
+    expect(lane!.height).toBe(ROW_HEIGHT)
+  })
+
+  it('draws no pending placeholders — the loop finished twice', () => {
+    expect(graph().pendingNodes).toEqual([])
   })
 })
