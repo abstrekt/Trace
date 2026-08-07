@@ -19,8 +19,17 @@ withDefaults(defineProps<{ status: NodeTone; size?: number }>(), { size: 14 })
     class="shrink-0"
     aria-hidden="true"
   >
-    <!-- done — filled disc -->
-    <circle v-if="status === 'done'" cx="8" cy="8" r="7" fill="currentColor" />
+    <!-- done — circled check (matches Lucide circle-check / table status chip) -->
+    <template v-if="status === 'done'">
+      <circle cx="8" cy="8" r="6.25" stroke="currentColor" stroke-width="1.75" />
+      <path
+        d="M6 8l1.75 1.75L10 6.5"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </template>
 
     <!-- running — ring with a moving arc. CSS animation, not SMIL, so the
          global prefers-reduced-motion switch in main.css reaches it. -->
@@ -46,10 +55,20 @@ withDefaults(defineProps<{ status: NodeTone; size?: number }>(), { size: 14 })
       stroke-dasharray="2 2.5"
     />
 
-    <!-- blocked — disc inside a ring, needs-you target -->
+    <!-- blocked — warning triangle -->
     <template v-else-if="status === 'blocked'">
-      <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5" />
-      <circle cx="8" cy="8" r="3.25" fill="currentColor" />
+      <path
+        d="M8 1.5 14.5 13.5H1.5L8 1.5Z"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+      />
+      <path
+        d="M8 5.5v3.25M8 10.25h.01"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      />
     </template>
 
     <!-- superseded — crossed disc -->

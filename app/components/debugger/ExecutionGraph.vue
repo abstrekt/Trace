@@ -4,7 +4,7 @@ import { VueFlow, useVueFlow } from '@vue-flow/core'
 import type { EventPhase } from '~~/shared/types/events'
 import type { TraceEvent } from '~~/shared/types/events'
 import type { GraphEdge, GraphNode, Lane, PendingNode } from '~~/shared/utils/graph'
-import { COLUMN_WIDTH, GENERATION_OFFSET, LANE_PADDING } from '~~/shared/utils/graph'
+import { COLUMN_WIDTH, columnFor, GENERATION_OFFSET, LANE_PADDING } from '~~/shared/utils/graph'
 import { activePath } from '~~/shared/utils/events'
 import { vendorById } from '~~/fixtures/vendors'
 
@@ -58,24 +58,6 @@ const LABEL_GUTTER = 170
 const DEFAULT_VIEWPORT = { x: LABEL_GUTTER, y: 16, zoom: DEFAULT_ZOOM }
 
 const graphPanelRef = ref<HTMLElement | null>(null)
-
-/**
- * Where the zoom/fit controls render.
- *
- * They used to float `absolute top-2 right-2` *inside* the canvas — a
- * six-button toolbar permanently covering whichever lane sat at the top, which
- * is chrome hiding data. The panel header is where the graph's other control
- * ("Show superseded history") already lives, so they belong together there.
- *
- * Addressed by id rather than by prop because the target is two components up
- * and this is presentation, not state. Teleport moves the DOM only — the
- * component stays inside `<VueFlow>`, which is what `useVueFlow()` needs.
- */
-const CONTROLS_SLOT = '#graph-controls-slot'
-const controlsSlotReady = ref(false)
-onMounted(() => {
-  controlsSlotReady.value = Boolean(document.querySelector(CONTROLS_SLOT))
-})
 
 const { onFocusIn, onFocusOut } = useGraphKeyboardNav({
   nodes: computed(() => props.nodes),
@@ -140,34 +122,40 @@ interface LaneTrailMeta {
  * Stagger positions for the lane-trail animation along the selected vendor's
  * chain — index within the chain, and how long the chain is.
  *
- * `xById` holds only this vendor's nodes, so membership in it *is* the
- * "belongs to the selected lane" test; the edges are then ordered by their
- * source's column so the stagger runs Perceive → Observe rather than in
- * whatever order `buildGraph` emitted them.
+ * Walks the live path in execution order (via `activePath`), then pending
+ * placeholders in phase-column order. Canvas `(y, x)` sort was rejected
+ * because multi-cycle diagonals and row offsets can reorder edges relative to
+ * the actual Perceive → Observe sequence.
  */
 const laneTrailMeta = computed(() => {
   const map = new Map<string, LaneTrailMeta>()
   const vendorId = selectedVendorId.value
-  if (!vendorId) return map
+  if (!vendorId || !props.events?.length) return map
 
-  // Row first, then column. A lane that ran the loop twice has two rows of
-  // cards, and ordering by column alone would run the trail back and forth
-  // between them instead of through one pass and then the next.
-  const posById = new Map<string, { x: number; y: number }>()
-  for (const n of props.nodes) {
-    if (n.data.event.vendorId === vendorId) posById.set(n.id, n.position)
-  }
-  for (const n of props.pendingNodes) {
-    if (n.data.vendorId === vendorId) posById.set(n.id, n.position)
+  const live = activePath(props.events, vendorId)
+  const chainEdges: GraphEdge[] = []
+
+  for (let i = 1; i < live.length; i++) {
+    const edgeId = `flow-${live[i - 1]!.id}-${live[i]!.id}`
+    const edge = props.edges.find((e) => e.id === edgeId)
+    if (edge) chainEdges.push(edge)
   }
 
-  const chainEdges = props.edges
-    .filter((e) => (e.kind === 'flow' || e.kind === 'pending') && posById.has(e.source))
-    .sort((a, b) => {
-      const pa = posById.get(a.source)!
-      const pb = posById.get(b.source)!
-      return pa.y === pb.y ? pa.x - pb.x : pa.y - pb.y
-    })
+  const vendorPending = props.pendingNodes
+    .filter((n) => n.data.vendorId === vendorId)
+    .sort((a, b) => columnFor(a.data.phase) - columnFor(b.data.phase))
+
+  let previousId = live[live.length - 1]?.id
+  if (previousId) {
+    for (const pending of vendorPending) {
+      const edgeId = `pending-${previousId}-${pending.id}`
+      const edge = props.edges.find((e) => e.id === edgeId)
+      if (edge) {
+        chainEdges.push(edge)
+        previousId = pending.id
+      }
+    }
+  }
 
   chainEdges.forEach((e, i) => {
     map.set(e.id, {
@@ -188,17 +176,11 @@ const laneTrailMeta = computed(() => {
  */
 const baseFlowEdges = computed(() => {
   const nodeById = new Map(props.nodes.map((n) => [n.id, n]))
-  const pendingById = new Map(props.pendingNodes.map((n) => [n.id, n]))
 
   return props.edges.map((e) => {
     const target = nodeById.get(e.target)
     const targetRunning = target?.data.event.status === 'running'
     const animated = e.kind === 'flow' && targetRunning
-    const pendingTarget = pendingById.get(e.target)
-    const gatedActPending =
-      e.kind === 'pending'
-      && pendingTarget?.data.gated === true
-      && pendingTarget?.data.phase === 'act'
 
     const supersedes = e.kind === 'supersedes'
     const compensates = e.kind === 'compensates'
@@ -218,19 +200,16 @@ const baseFlowEdges = computed(() => {
       sourceHandle: vertical ? (compensates ? 'top' : 'bottom') : 'right',
       targetHandle: vertical ? (compensates ? 'bottom' : 'top') : 'left',
       animated,
-      gatedActPending,
       style:
         e.kind === 'compensates'
           ? { strokeDasharray: '4 4', stroke: 'var(--ui-warning)' }
           : e.kind === 'supersedes'
           ? { strokeDasharray: '4 4', stroke: 'var(--ui-text-dimmed)' }
           : e.kind === 'pending'
-            ? gatedActPending
-              ? { strokeDasharray: '2 4', stroke: 'var(--ui-primary)' }
-              : { strokeDasharray: '2 4', stroke: 'var(--ui-border)', opacity: 0.6 }
+            ? { strokeDasharray: '2 4', stroke: 'var(--ui-border-accented)' }
             : animated
               ? { strokeDasharray: '6 3', animationDuration: '2.5s' }
-              : { stroke: 'var(--ui-border)' },
+              : { stroke: 'var(--ui-border-accented)' },
     }
   })
 })
@@ -258,7 +237,7 @@ const flowEdges = computed(() => {
       sourceHandle: e.sourceHandle,
       targetHandle: e.targetHandle,
       animated: e.animated,
-      data: { ...meta, gated: e.gatedActPending },
+      data: { ...meta },
     }
   })
 })
@@ -377,11 +356,34 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
 
     <div
       ref="graphPanelRef"
-      class="relative flex-1 min-h-0"
+      class="relative flex-1 min-h-0 bg-canvas"
       tabindex="-1"
       @focusin="onFocusIn"
       @focusout="onFocusOut"
     >
+    <!-- Lane band + row rules sit *behind* Vue Flow — when this overlay was
+         after the canvas, the solid selection fill painted over the phase cards
+         in the selected row and washed them out entirely. -->
+    <div
+      v-if="vendorIds.length > 1"
+      class="absolute inset-0 z-0 pointer-events-none hidden md:block overflow-hidden"
+      aria-hidden="true"
+    >
+      <div
+        v-for="lane in lanes"
+        v-show="lane.vendorId === selectedVendorId"
+        :key="`highlight-${lane.vendorId}`"
+        class="absolute left-0 right-0 graph-lane-selected"
+        :style="laneHighlightStyle(lane)"
+      />
+      <div
+        v-for="lane in lanes"
+        :key="lane.vendorId"
+        class="absolute left-0 right-0 border-b border-default"
+        :style="rowRuleStyle(lane)"
+      />
+    </div>
+
     <ClientOnly>
       <VueFlow
         :nodes="flowNodes"
@@ -391,7 +393,7 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
         :min-zoom="0.3"
         :max-zoom="1.5"
         :fit-view-on-init="fitView"
-        class="h-full"
+        class="relative z-10 h-full"
         @node-click="({ node }) => emit('select', node.data.event)"
       >
         <Background :gap="20" />
@@ -425,17 +427,15 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
           <DebuggerSupersedesEdge v-bind="edgeProps" />
         </template>
 
-        <Teleport v-if="controlsSlotReady" :to="CONTROLS_SLOT">
-          <DebuggerGraphControls
-            :nodes="nodes"
-            :pending-nodes="pendingNodes"
-            :selected-id="selectedId"
-            :attention-node-ids="attentionNodeIds"
-            :variant="controlsVariant"
-            :fullscreen="fullscreen"
-            @toggle-fullscreen="toggleFullscreen"
-          />
-        </Teleport>
+        <DebuggerGraphControls
+          :nodes="nodes"
+          :pending-nodes="pendingNodes"
+          :selected-id="selectedId"
+          :attention-node-ids="attentionNodeIds"
+          :variant="controlsVariant"
+          :fullscreen="fullscreen"
+          @toggle-fullscreen="toggleFullscreen"
+        />
       </VueFlow>
 
       <template #fallback>
@@ -451,29 +451,6 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
         </ul>
       </template>
     </ClientOnly>
-
-    <!-- Row rules and vendor labels separate one vendor's chain from the next.
-         With a single vendor there's nothing to separate it from, and the page
-         header already names it — both would just be noise. -->
-    <div
-      v-if="vendorIds.length > 1"
-      class="absolute inset-0 pointer-events-none hidden md:block overflow-hidden"
-      aria-hidden="true"
-    >
-      <div
-        v-for="lane in lanes"
-        v-show="lane.vendorId === selectedVendorId"
-        :key="`highlight-${lane.vendorId}`"
-        class="absolute left-0 right-0 bg-primary/5"
-        :style="laneHighlightStyle(lane)"
-      />
-      <div
-        v-for="lane in lanes"
-        :key="lane.vendorId"
-        class="absolute left-0 right-0 border-b border-default"
-        :style="rowRuleStyle(lane)"
-      />
-    </div>
 
     <a
       href="#node-detail"
@@ -507,7 +484,7 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
     -->
     <div
       v-if="vendorIds.length > 1"
-      class="absolute inset-0 pointer-events-none hidden md:block overflow-hidden"
+      class="absolute inset-0 z-20 pointer-events-none hidden md:block overflow-hidden"
     >
       <UTooltip
         v-for="lane in lanes"
@@ -516,11 +493,11 @@ onUnmounted(() => window.removeEventListener('keydown', onFullscreenKeydown))
       >
         <button
           type="button"
-          class="absolute truncate rounded px-1.5 py-0.5 text-xs whitespace-nowrap pointer-events-auto cursor-pointer bg-default hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="absolute truncate rounded border px-1.5 py-0.5 text-xs whitespace-nowrap pointer-events-auto cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           :class="
             lane.vendorId === selectedVendorId
-              ? 'bg-primary/10 font-semibold text-default'
-              : 'bg-default/90 font-medium text-muted'
+              ? 'graph-vendor-label-selected font-semibold'
+              : 'border-transparent bg-default font-medium text-muted hover:bg-elevated'
           "
           :style="vendorLabelStyle(lane)"
           :aria-label="`Select ${vendorName(lane.vendorId)}`"

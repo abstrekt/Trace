@@ -9,12 +9,11 @@ const props = defineProps<{
 
 const event = computed(() => props.data.event)
 
-const { nodeTone, nodeChrome } = useStatusTone()
+const { nodeTone, nodeChrome, confidenceTone } = useStatusTone()
 
 /** Status is legible without clicking — FR2. */
 const chrome = computed(() => nodeChrome(event.value.status, props.data.superseded))
 const tone = computed(() => nodeTone(event.value.status, props.data.superseded))
-const nodeStatus = computed(() => (props.data.superseded ? 'superseded' : event.value.status))
 
 const recommendation = computed(
   () => (event.value.output as { recommendation?: string })?.recommendation,
@@ -29,11 +28,13 @@ const confidenceValue = computed(() => {
   return typeof value === 'number' ? value : null
 })
 
-/** The variable the review gate keys on — surfaced on blocked decide cards. */
-const confidenceDisplay = computed(() => {
-  if (confidenceValue.value === null) return null
-  return `${confidenceBand(confidenceValue.value)} · ${Math.round(confidenceValue.value * 100)}%`
-})
+const showConfidence = computed(
+  () =>
+    !props.data.superseded
+    && event.value.phase === 'decide'
+    && event.value.status === 'blocked'
+    && confidenceValue.value !== null,
+)
 
 /** Mirrors `cardHeightFor` in `shared/utils/graph.ts` — the layout module
  *  reserves a taller box for exactly this case. */
@@ -41,14 +42,6 @@ const isGatedDecide = computed(
   () => !props.data.superseded
     && event.value.phase === 'decide'
     && event.value.status === 'blocked',
-)
-
-const showConfidence = computed(
-  () =>
-    !props.data.superseded
-    && event.value.phase === 'decide'
-    && event.value.status === 'blocked'
-    && confidenceDisplay.value !== null,
 )
 
 /** Blocked decide steps: a one-line reasoning teaser on the card itself. */
@@ -90,8 +83,38 @@ const hasDetail = computed(() => Boolean(reasoning.value || recommendation.value
 
 const { scaleIn } = useMotionPresets()
 
+/** Blocked nodes carry an amber fill via NODE_CHROME — selection must not wipe it. */
+const hasStatusFill = computed(
+  () => event.value.status === 'blocked' && !props.data.superseded,
+)
+
+const selectedClasses = computed(() => {
+  if (!props.selected) return ''
+  // Blocked cards already carry amber border + fill — cobalt selection ring reads as a
+  // second, conflicting signal. Warning ring matches NODE_CHROME instead.
+  const ringColor = hasStatusFill.value
+    ? 'ring-[var(--ui-warning)]'
+    : 'ring-[var(--graph-node-selected-ring)]'
+  const ring = `ring-2 ring-inset ${ringColor} shadow-[0_0_0_1px_var(--ui-border-accented)]`
+  if (hasStatusFill.value) return ring
+  return `${ring} bg-elevated`
+})
+
 /** Blocked is the moment this node needs a human — draw the eye once, not forever. */
 const pulseBlocked = computed(() => chrome.value.pulse === true)
+
+const selectAnimating = ref(false)
+
+watch(
+  () => props.selected,
+  (isSelected) => {
+    if (!isSelected) return
+    selectAnimating.value = true
+    window.setTimeout(() => {
+      selectAnimating.value = false
+    }, 200)
+  },
+)
 
 /**
  * Inline expand/collapse, local to this card — separate from `selected`,
@@ -155,14 +178,15 @@ onUnmounted(() => {
     v-motion
     :initial="scaleIn.initial"
     :enter="scaleIn.enter"
-    class="relative flex flex-col justify-center rounded-panel border bg-default px-3 py-2 w-45 text-left transition-colors duration-200"
+    class="relative flex flex-col justify-center rounded-panel border bg-default px-3 py-2 w-45 text-left transition-colors duration-200 cursor-pointer"
     :class="[
       chrome.border,
       // Pinned, not content-derived: `shared/utils/graph.ts` positions every
       // card against these two heights, and a lane only reads as a row when
       // its cards share a bottom edge as well as a top one.
       isGatedDecide ? 'h-24' : 'h-16',
-      selected ? 'ring-1 ring-inset ring-border-accented bg-elevated' : '',
+      selectedClasses,
+      selectAnimating ? 'animate-node-select' : '',
       pulseBlocked ? 'animate-blocked-pulse' : '',
     ]"
   >
@@ -208,7 +232,12 @@ onUnmounted(() => {
         >
           Gen {{ data.generation }}
         </span>
-        <UiStatusShape :status="nodeStatus" :size="16" :class="tone.text" />
+        <UIcon
+          :name="tone.icon"
+          class="size-3 shrink-0"
+          :class="tone.text"
+          aria-hidden="true"
+        />
 
         <!--
           Local expand/collapse for a quick reasoning glance, additive to
@@ -252,12 +281,13 @@ onUnmounted(() => {
     >
       {{ actorLabel(event.actor) }}
     </div>
-    <p
-      v-if="showConfidence"
-      class="text-xs mt-0.5 font-medium tabular-nums"
-      :class="tone.text"
-    >
-      {{ confidenceDisplay }}
+    <p v-if="showConfidence && confidenceValue !== null" class="mt-0.5">
+      <UiStatusBadge
+        variant="plain"
+        :label="confidenceTone(confidenceValue).label"
+        :tone="confidenceTone(confidenceValue).text"
+        :icon="confidenceTone(confidenceValue).icon"
+      />
     </p>
     <p
       v-if="reasoningPreview"

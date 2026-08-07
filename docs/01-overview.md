@@ -20,7 +20,7 @@ The conversation is kept where it helps and bounded where it would hurt: it happ
 
 ## Status
 
-Not yet deployed — in active development. See root [`README.md`](../README.md) for the current build status and [`decisions.md`](../decisions.md) for the engineering judgment log.
+Deployed — [live demo](https://trace-one-mauve.vercel.app) on Vercel + Neon. See root [`README.md`](../README.md) for setup and [`decisions.md`](../decisions.md) for the engineering judgment log.
 
 ## Where to go next
 

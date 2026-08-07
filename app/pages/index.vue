@@ -180,7 +180,17 @@ function focusVendorLane(vendorId: string) {
   graphFocusVendorRequest.value = { vendorId, seq: focusSeq }
 }
 
+function applyViewTransitions(next: View) {
+  if (next === 'table' && graphFullscreen.value) {
+    graphFullscreen.value = false
+  }
+  if (next === 'graph' && taskOpen.value) {
+    taskOpen.value = false
+  }
+}
+
 function setView(next: View) {
+  applyViewTransitions(next)
   view.value = next
   syncUrl()
   // Arriving at the canvas with a row already chosen should land on that
@@ -387,26 +397,12 @@ watch(
  * a visible signal that hydration finished.
  */
 const hydrated = ref(false)
-const viewTabsRef = ref<{ triggersRef: unknown[] } | null>(null)
-
-/** UTabs doesn't forward per-trigger attrs — stamp test ids after mount. */
-function assignViewTabTestIds() {
-  nextTick(() => {
-    const triggers = viewTabsRef.value?.triggersRef
-    if (!triggers) return
-    VIEW_ITEMS.forEach((item, index) => {
-      const trigger = triggers[index] as { $el?: HTMLElement } | HTMLElement | undefined
-      const el = trigger instanceof HTMLElement ? trigger : trigger?.$el
-      if (el instanceof HTMLElement) el.setAttribute('data-testid', `view-${item.value}`)
-    })
-  })
-}
 
 onMounted(() => {
   const asked = route.query.view
   if (typeof asked === 'string' && VIEWS.includes(asked as View)) view.value = asked as View
+  applyViewTransitions(view.value)
   hydrated.value = true
-  assignViewTabTestIds()
 })
 
 /**
@@ -567,8 +563,7 @@ watch(
         }"
       >
         <section
-          class="flex-1 min-h-0 flex flex-col rounded-panel border border-default overflow-hidden"
-          :class="view === 'graph' ? 'bg-muted' : 'bg-default'"
+          class="flex-1 min-h-0 flex flex-col rounded-panel border border-default overflow-hidden bg-default"
         >
           <DebuggerPanelShell
             :collapsible="false"
@@ -592,23 +587,10 @@ watch(
             </template>
 
             <template #toolbar>
-              <!-- `ExecutionGraph` teleports its zoom/fit toolbar in here, so
-                   the controls that act on the canvas sit in the panel header
-                   rather than floating over the lanes they operate on. -->
-              <div v-show="view === 'graph'" id="graph-controls-slot" class="flex items-center" />
-
-              <!-- Two representations of one run. "Debug this run" lands on
-                   Graph rather than on a view of its own — a step is only
-                   legible in the run it belongs to. -->
-              <UTabs
-                ref="viewTabsRef"
+              <UiSegmentedControl
                 :model-value="view"
                 :items="[...VIEW_ITEMS]"
-                :content="false"
-                variant="pill"
-                size="xs"
-                color="neutral"
-                class="w-auto"
+                test-id-prefix="view"
                 @update:model-value="setView($event as View)"
               />
             </template>
@@ -676,8 +658,7 @@ watch(
       >
         <DebuggerPanelShell
           v-model:open="detailOpen"
-          :eyebrow="view === 'table' ? 'Vendor' : 'Step'"
-          :title="view === 'table' ? 'Decision' : 'Step detail'"
+          :eyebrow="view === 'table' ? 'Vendor decision' : 'Step details'"
           collapse-edge="right"
           rail-label="Detail"
           :scroll-body="view !== 'table'"
@@ -692,7 +673,6 @@ watch(
                 <HomeVendorDetailCard
                   :vendor="selectedVendor"
                   :queue="attentionQueue"
-                  @close="clearSelection"
                   @select="selectVendor"
                   @debug="debugVendor"
                 />

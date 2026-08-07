@@ -48,7 +48,7 @@ const rawEventData = computed(() => {
   return JSON.stringify(value, null, 2)
 })
 
-const { nodeTone } = useStatusTone()
+const { nodeTone, confidenceTone } = useStatusTone()
 
 const vendorName = computed(() => props.record?.name ?? props.event?.vendorId ?? '')
 const documents = computed(() => props.record?.documents ?? [])
@@ -194,10 +194,14 @@ const priorAct = computed(() => {
   return correctionContext(props.events, props.event).priorAct
 })
 
-const confidence = computed(() => {
+const confidenceValue = computed(() => {
   const value = output.value.confidence
-  return typeof value === 'number' ? confidenceLabel(value) : null
+  return typeof value === 'number' ? value : null
 })
+
+const confidenceBadge = computed(() =>
+  confidenceValue.value !== null ? confidenceTone(confidenceValue.value) : null,
+)
 
 watch(
   () => props.replay.isEditing.value,
@@ -296,7 +300,11 @@ const { slideUp } = useMotionPresets()
               class="flex flex-wrap items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"
               :class="nodeTone(event.status).text"
             >
-              <UiStatusShape :status="event.status" :size="11" />
+              <UIcon
+                :name="nodeTone(event.status).icon"
+                class="size-3 shrink-0"
+                aria-hidden="true"
+              />
               <span class="capitalize">{{ event.phase }}</span>
               <span aria-hidden="true">·</span>
               <span>{{ nodeTone(event.status).label }}</span>
@@ -308,14 +316,14 @@ const { slideUp } = useMotionPresets()
 
             <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
               <UiStatusBadge
-                v-if="confidence"
+                v-if="confidenceBadge"
                 data-testid="confidence-badge"
                 variant="plain"
-                :label="confidence"
-                :status="event.status === 'blocked' ? 'blocked' : 'done'"
-                :tone="event.status === 'blocked' ? undefined : 'text-muted'"
+                :label="confidenceBadge.label"
+                :tone="confidenceBadge.text"
+                :icon="confidenceBadge.icon"
               />
-              <span v-if="confidence" aria-hidden="true">·</span>
+              <span v-if="confidenceBadge" aria-hidden="true">·</span>
               <span class="truncate">{{ vendorName }}</span>
               <span aria-hidden="true">·</span>
               <span>

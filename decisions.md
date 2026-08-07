@@ -1062,3 +1062,122 @@ A fourth orphan outcome fell out of the work and is worth naming: when the opera
 One convergence is worth stating plainly rather than dressing up: their *"Control should move between them fluidly as uncertainty changes"* is the gate-engagement rule already in this log — the gate keys on the agent's confidence, not on whether the action is destructive — decided 2026-08-05, before the posts were read. It reads as a retrofit if you don't say the dates, so the README says the dates.
 
 **Deliberately cut:** A "how this maps to Zamp's roadmap" section — the mapping table in the framing section does that work in five rows, and a longer version becomes a pitch. Quoting the assignment brief in the README; the interpretation should stand on its own to anyone reading the repo, and quoting the brief back at its authors reads as showing homework. Any claim on problems #4–#9 of their engineering list; this touches four of them and that is enough to say once.
+
+---
+
+## Production deploy — Vercel + Neon — 2026-08-07
+
+**Decision:** Ship production on Vercel (`samiran2/trace`, aliased to [trace-one-mauve.vercel.app](https://trace-one-mauve.vercel.app)) with Neon Postgres (`Trace`, `aws-ap-southeast-1`). Schema applied once via `drizzle-kit push` against the Neon **pooled** connection string; demo data seeds on the first `/api/demo-session` call rather than at deploy time.
+
+**Alternatives considered:** Vercel GitHub integration for auto-deploy on push — attempted via `vercel git connect` but failed on the private `abstrekt/Zamp` repo without dashboard authorization; production shipped via `vercel deploy --prod` instead. Neon **direct** connection string — rejected for serverless; pooled endpoint used. Pre-seeding with `db:seed` before deploy — skipped; auto-seed on cold URL is the designed FR12 path.
+
+**Reasoning:** Executes the deploy target already chosen (Vercel Node serverless + Neon). Nuxt/Nitro's default `vercel` preset needs no `vercel.json`. `useDb()` reads `DATABASE_URL` at request time, so build-time env is unnecessary. Health check confirmed `database: connected`; challenge thread enabled via `GROQ_API_KEY` on Vercel.
+
+**Deliberately cut:** Git auto-deploy until the private repo is authorized in the Vercel dashboard.
+
+---
+
+## Paper-aligned UI polish — canvas chrome, pills, segmented toggles — 2026-08-07
+
+**Decision:** Graph zoom/fit controls and the drift-only **Reset layout** pill render as neutral overlays on the canvas (top-right / bottom-right), not in the panel header. A `--ui-bg-canvas` surface separates the dot grid from the app shell. `UiSegmentedControl` wraps `UTabs variant="pill"` for Table/Graph and audit activity filters. Status, decision, and confidence render as bordered pills via `useStatusTone()` (`decisionTone`, `confidenceTone`, warning triangle for `blocked`). Selected graph nodes get a stronger cobalt ring plus a transform-only scale pulse.
+
+**Alternatives considered:** Keeping controls in the header teleport — rejected; reset anchored to the header instead of the canvas, and controls competed with the view toggle. Leaving decision/confidence weight-only (2026-08-07 *Colour = attention*) — rejected per user direction to colour-code retain/revoke and confidence bands. Hand-rolled segmented buttons per surface — rejected; one `SegmentedControl` + `app.config.ts` `ui.tabs` keeps Paper-style toggles consistent.
+
+**Reasoning:** Operators pan and zoom against the canvas; controls belong on that surface in neutral chrome so cobalt stays reserved for real CTAs. Tinted status pills centralise the warning badge treatment (amber + triangle) that was previously text-only on most surfaces. Metric pills reuse `confidenceBand()` thresholds so colour cannot drift from the gate logic.
+
+**Deliberately cut:** Paper MCP token extraction (Paper Desktop unavailable during implementation) — values mapped to existing `--ui-*` ladder and Nuxt UI `ui.tabs` slots instead. Re-tuning semantic success/error/warning hex values. Auto-deploy or E2E for overlay placement — hand-verified once per project convention.
+
+---
+
+## Paper component fidelity — primitives match reference — 2026-08-07
+
+**Decision:** Replaced `UTabs`-based `UiSegmentedControl` with hand-rolled Paper pills (active = inverted charcoal fill, inactive = light grey). Status column uses full capsule badges with Lucide icons and green/orange tints (`done` restored to success). Decision and confidence use **text + icon only** — no chips — with `--paper-metric-low` (terracotta) for Low/revoke and `--paper-metric-moderate` (mustard) for Moderate. Added `UiFilterChip` outline triggers for table filter popovers; widened search input; tuned global input/checkbox/select/popover in `app.config.ts`.
+
+**Alternatives considered:** Keeping Nuxt UI pill tabs with sliding indicator — rejected; Paper uses separate filled pills, not a track. Chip-tinted decision/confidence (prior pass) — rejected per user; Paper SLA column is text-colored only. Rebuilding full Candidates dashboard layout — out of scope.
+
+**Reasoning:** The first Paper pass mapped concepts onto Nuxt defaults, which read as generic UI kit rather than the reference. Splitting status (capsule) from metrics (text color) matches how Paper encodes "state" vs "urgency/quality" on different columns.
+
+**Deliberately cut:** Dark-mode pixel-perfect Paper pass (tokens defined, light verified). StatusShape on graph nodes unchanged.
+
+
+**Decision:** Swapped the primary accent from deep cobalt (`#0044CC`, `--color-cobalt-*`) to a custom teal scale anchored at `#096B6B` (`--color-teal-*` in `main.css`, `primary: 'teal'` in `app.config.ts`). Geist, hairlines, two-tier radius, and zinc neutral unchanged.
+
+**Alternatives considered:** Keep cobalt — rejected by the user ("don't like the dark blue accent"). Slate/charcoal neutral accent — offered in planning, not chosen. Violet and indigo revert — offered, not chosen. Stock Tailwind `teal` without a custom ramp — rejected; default `teal-700` is borderline for text-on-white and lighter than the instrument-panel read this product wants.
+
+**Reasoning:** User picked teal explicitly for a technical instrument feel that stays visually clear of success green. Token-layer swap only: `--ui-primary` still maps to `primary-700` (light) / `primary-400` (dark), so every `text-primary` / `bg-primary` / `var(--ui-primary)` call site updates without component diffs. Anchor `#096B6B` measures 6.31:1 on white (AA+); dark-mode `400` (`#3FB8B0`) measures 7.22:1 on `--ui-bg` — both pass the same axe discipline as cobalt.
+
+**Deliberately cut:** Renaming the `cobalt-freight` vendor fixture — it is a company name, not a theme reference. Re-tuning semantic success/warning/error hues; teal is cyan-leaning and already distinct from Nuxt UI green at the accent weight used for `running`.
+
+---
+
+## Paper status chips — 6px radius, solid fills — 2026-08-07
+
+**Decision:** Status column badges use Paper-style **chips** (`--paper-badge-radius` = 6px control tier), not `rounded-full` capsules. Fill + ink pairs live in `main.css` (`--paper-status-done-*`, `--paper-status-attention-*`, etc.) and apply via `.paper-status-*` utilities in `useStatusTone` — no `/15` opacity washes or hairline borders.
+
+**Alternatives considered:** Full capsule (`rounded-full`, prior fidelity pass) — rejected per user; Paper reference uses softly rounded rectangles. Keeping Nuxt semantic `success`/`warning` tints — rejected; Paper Completed uses mint fill + forest ink, not framework green.
+
+**Reasoning:** Radius and colour are coupled in the reference: a pill shape with generic semantic washes read as UI-kit, not Paper. Centralising exact pairs in the token layer keeps AA checkable and matches how segment/metric tokens were already extracted.
+
+**Deliberately cut:** Paper MCP pixel extraction (still unavailable) — values tuned from reference screenshot. Filter chips (`UiFilterChip`) stay `rounded-full`; only status badges change.
+
+---
+
+## Paper segmented control — track + elevated active — 2026-08-07
+
+**Decision:** `UiSegmentedControl` now matches the Paper "Quick filters" pattern from the Candidates worklist frame: a `#F2F2EF` track (`rounded-lg`, 3px padding/gap), active segment as a white elevated pill (`rounded-[--ui-radius]`, `0 1px 2px` shadow, semibold 13px), inactive segments transparent on the track (medium 13px, `#6B6B66`), counts at 11px semibold `#9C9C96`. Tokens in `main.css`; Table/Graph toggle and audit activity filters share the primitive.
+
+**Alternatives considered:** Keeping separate `rounded-full` pills with inverted charcoal active fill (2026-08-07 *Paper component fidelity*) — rejected once the linked Paper frame was read via MCP; that frame uses a contained track, not detached pills. Removing Table/Graph icons for pixel-perfect match — rejected; icons aid the two-view distinction with no layout cost.
+
+**Reasoning:** The first fidelity pass inferred pill styling from Nuxt defaults; the reference frame is explicit about track + shadow elevation. One shared primitive keeps view toggle and audit filters visually aligned with the worklist filter tabs in Paper.
+
+**Deliberately cut:** Sliding indicator animation (Paper uses discrete segment fills, not a moving thumb). Dark-mode pixel-perfect pass — tokens defined, spot-checked once.
+
+---
+
+## Graph selection contrast — solid tokens, preserve blocked chrome — 2026-08-07
+
+**Decision:** Graph vendor selection uses solid `--graph-*` tokens in `main.css`: lane band (`.graph-lane-selected`), gutter label chip (`.graph-vendor-label-selected` with primary border + text), and full-strength `--graph-node-selected-ring`. `PhaseNode` selection no longer applies `bg-elevated` on blocked nodes — ring only — so amber `NODE_CHROME` fill is preserved.
+
+**Alternatives considered:** Keeping `bg-elevated/80` lane wash and `ring-primary/50` — rejected; read as disabled grey on canvas in both themes. Dimming non-selected lanes — rejected; selection should lift the active row, not grey out the rest.
+
+**Reasoning:** Three independent opacity-based treatments compounded on `#eceef2` canvas; worst case was gated Decide cards losing their amber tint when selected, which is exactly when the operator is looking at them.
+
+**Deliberately cut:** Opacity-based dimming of non-selected vendor lanes. Worklist row selection unchanged.
+
+**Follow-up 2026-08-07:** Lane highlight overlay was stacked *after* Vue Flow in the DOM, so the solid `--graph-lane-selected-bg` painted over phase cards in the selected row and made them unreadable. Moved band + row rules to `z-0` behind `VueFlow` (`z-10`); vendor labels stay `z-20`. Added `background: transparent` on `.vue-flow` so the band shows through the dot grid.
+
+---
+
+## Gated Act pending — neutral chrome — 2026-08-07
+
+**Decision:** Pending Act placeholders after a blocked Decide no longer use cobalt `border-primary` or primary-stroked pending edges. `PendingPhaseNode` matches Observe: dashed muted border, de-emphasised chrome. The review-gate signal is copy + lock icon only (`awaiting review`). `ExecutionGraph` and `LaneTrailEdge` treat all pending edges/trails with dimmed border tokens; live flow edges in a selected lane still trail in primary.
+
+**Alternatives considered:** Amber border on gated Act to echo blocked Decide — rejected; two amber frames per row still reads as double status chrome. Keeping cobalt on gated Act — rejected; collided with blocked Decide and looked like a second state color on every gated vendor.
+
+**Reasoning:** User asked why every need-attention row showed blue on Act; it was an intentional gate affordance that fought the amber Decide card. Pending phases are visually "not yet run"; gating is semantic data (`gated` on the node) carried in label text, not a third accent hue on the canvas.
+
+**Deliberately cut:** Removing `gated` from `buildGraph` pending data — still correct for labels and tests. Changing blocked `PhaseNode` amber chrome or lane-selection primary trail on live edges.
+
+---
+
+## Status icons unified on Lucide — graph matches table — 2026-08-07
+
+**Decision:** Graph nodes (`PhaseNode`, `PendingPhaseNode`, `NodeDetail` heading) use the same Lucide icons as the worklist table — `UIcon` with `useStatusTone().icon` (`circle-check`, `triangle-alert`, `circle-dashed`, etc.), not `StatusShape` silhouettes.
+
+**Alternatives considered:** Push the table onto `StatusShape` custom SVGs so both surfaces shared one primitive — rejected by user; the table's Lucide glyphs are the reference. Keep `StatusShape` on graph with a circle-check silhouette tuned to match Lucide — rejected; still two icon systems.
+
+**Reasoning:** Operators scan the table and graph side by side; mismatched warning and done glyphs on adjacent panels read as inconsistent state, not intentional encoding. One icon source (`useStatusTone`) on both surfaces is the smallest fix.
+
+**Deliberately cut:** `StatusShape.vue` is now unused in the app — left in place for now, not deleted in this pass. The 2026-08-05 shape-encoded-status depth claim is partly retired on graph/table; Lucide + text labels remain.
+
+---
+
+## Graph trail relay and pending chrome contrast — 2026-08-07
+
+**Decision:** Lane trail comet is a fixed 24px on every edge (`getTotalLength()` + `pathLength=1`), each edge traverses in `2.5s / chainLength` with stagger from `activePath` order (not canvas `(y, x)` sort). Pending placeholders and default edge strokes use `--ui-border-accented` dashed borders without opacity wash.
+
+**Alternatives considered:** Fraction-of-edge comet (`TRAIL_DASH × pathUnits`) — rejected; longer bezier gaps and cycle diagonals stretched the highlight with path geometry. Keeping full `2.5s` animation duration per edge while staggering by `segment` — rejected; overlapping traversals made the trail span multiple edges and broke exit handoff. `border-muted` on pending cards — rejected; faded into the dot grid at the opacity the edges also used.
+
+**Reasoning:** Operators read the trail as one marker moving through the chain; a comet that grows with edge length and edges that light in canvas sort order both broke that read. Measuring each bezier and normalizing dash to 24px fixes length; `segment` duration plus `activePath` edge walk fixes relay timing and Perceive → Observe sequence.
+
+**Deliberately cut:** Constant-speed traversal across edges of different lengths (speed varies, comet length stays fixed). Vitest for CSS stroke animation. New border tokens beyond existing `--ui-border-accented`.

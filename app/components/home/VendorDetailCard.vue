@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { VendorRow } from '~/composables/useAuditRows'
-import { REVIEW_THRESHOLD } from '~~/fixtures/vendors'
 
 /**
  * One vendor, opened alongside the table: what this run concluded.
@@ -13,9 +12,9 @@ const props = defineProps<{
   queue: VendorRow[]
 }>()
 
-defineEmits<{ close: []; select: [vendorId: string]; debug: [vendorId: string] }>()
+defineEmits<{ select: [vendorId: string]; debug: [vendorId: string] }>()
 
-const { nodeTone } = useStatusTone()
+const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
 </script>
 
 <template>
@@ -46,26 +45,15 @@ const { nodeTone } = useStatusTone()
   </div>
 
   <div v-else class="p-4 space-y-4">
-    <div class="flex items-start justify-between gap-2">
-      <div class="flex items-start gap-2.5 min-w-0">
-        <UiVendorLogo :vendor-id="vendor.vendorId" :name="vendor.name" :size="34" />
-        <div class="min-w-0 space-y-1">
-          <h2 class="text-lg font-semibold leading-tight">{{ vendor.name }}</h2>
+    <div class="flex items-start gap-2.5 min-w-0">
+      <UiVendorLogo :vendor-id="vendor.vendorId" :name="vendor.name" :size="34" />
+      <div class="min-w-0 space-y-1">
+        <h2 class="text-lg font-semibold leading-tight">{{ vendor.name }}</h2>
           <UiStatusBadge
-            variant="plain"
             :label="nodeTone(vendor.status).label"
             :status="vendor.status"
           />
-        </div>
       </div>
-      <UButton
-        size="xs"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-x"
-        aria-label="Close vendor details"
-        @click="$emit('close')"
-      />
     </div>
 
     <div class="flex flex-wrap gap-1">
@@ -81,24 +69,27 @@ const { nodeTone } = useStatusTone()
       </UBadge>
     </div>
 
-    <div class="rounded-panel border border-default bg-muted p-3 space-y-1.5">
+    <div class="rounded-panel border border-default bg-muted p-3 space-y-2">
       <p class="text-xs font-semibold uppercase tracking-wide text-muted">This run</p>
-      <p v-if="vendor.recommendation" class="text-sm font-medium">
-        {{ recommendationSentence(vendor.recommendation, vendor.accessScope) }}
-      </p>
+      <UiStatusBadge
+        v-if="vendor.recommendation"
+        variant="plain"
+        :label="decisionTone(vendor.recommendation).label"
+        :tone="decisionTone(vendor.recommendation).text"
+        :icon="decisionTone(vendor.recommendation).icon"
+      />
       <p v-if="vendor.reasoning" class="text-sm text-muted">{{ vendor.reasoning }}</p>
-      <!-- The card states what the agent concluded *and* how sure it was —
-           the confidence is what decided whether a human was asked at all.
-           Weighted rather than tinted, matching the row this card opens from:
-           the status badge above already carries the gate in amber. -->
-      <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
-        <span
+      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <UiStatusBadge
           v-if="vendor.confidence !== undefined"
-          :class="vendor.confidence < REVIEW_THRESHOLD ? 'font-medium text-default' : ''"
-        >{{ confidenceLabel(vendor.confidence) }}</span>
-        <span v-if="vendor.confidence !== undefined" aria-hidden="true">·</span>
-        <span>Decided {{ formatDay(vendor.decidedAt) }}</span>
-      </p>
+          variant="plain"
+          :label="confidenceTone(vendor.confidence).label"
+          :tone="confidenceTone(vendor.confidence).text"
+          :icon="confidenceTone(vendor.confidence).icon"
+        />
+        <span v-if="vendor.confidence !== undefined" class="text-xs text-muted">·</span>
+        <span class="text-xs text-muted">Decided {{ formatDay(vendor.decidedAt) }}</span>
+      </div>
     </div>
 
     <UButton

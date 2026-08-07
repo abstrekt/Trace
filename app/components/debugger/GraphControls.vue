@@ -56,22 +56,17 @@ function resetGraph() {
 </script>
 
 <template>
-  <!--
-    No positioning of its own any more. This used to be an overlay pinned
-    `top-2 right-2` over the canvas, which put a six-button toolbar
-    permanently on top of whichever lane sat at the top of the view.
-    `ExecutionGraph` now teleports it into the phase-header bar, so placement
-    belongs to the parent.
-  -->
-  <div
-    class="flex items-center gap-0.5 rounded-[--ui-radius] border border-default bg-default p-0.5"
-    role="toolbar"
-    aria-label="Graph view controls"
-  >
+  <div class="pointer-events-none absolute inset-0 z-10" aria-hidden="false">
+    <div
+      class="pointer-events-auto absolute top-2 right-2 flex items-center gap-0.5 rounded-[--ui-radius] border border-default bg-default/95 p-0.5 backdrop-blur-sm"
+      role="toolbar"
+      aria-label="Graph view controls"
+    >
       <UTooltip text="Zoom out">
         <UButton
           icon="i-lucide-minus"
           variant="ghost"
+          color="neutral"
           size="xs"
           aria-label="Zoom out"
           @click="zoomOut()"
@@ -81,6 +76,7 @@ function resetGraph() {
         <UButton
           icon="i-lucide-plus"
           variant="ghost"
+          color="neutral"
           size="xs"
           aria-label="Zoom in"
           @click="zoomIn()"
@@ -90,6 +86,7 @@ function resetGraph() {
         <UButton
           :icon="fullscreen ? 'i-lucide-minimize' : 'i-lucide-maximize'"
           variant="ghost"
+          color="neutral"
           size="xs"
           :aria-label="fullscreen ? 'Exit full screen' : 'Full screen'"
           :aria-pressed="fullscreen"
@@ -100,8 +97,9 @@ function resetGraph() {
         <div class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
         <UTooltip text="Focus blocked vendors">
           <UButton
-            icon="i-lucide-circle-alert"
+            icon="i-lucide-triangle-alert"
             variant="ghost"
+            color="neutral"
             size="xs"
             :disabled="attentionNodeIds.length === 0"
             aria-label="Focus blocked vendors"
@@ -112,6 +110,7 @@ function resetGraph() {
           <UButton
             icon="i-lucide-crosshair"
             variant="ghost"
+            color="neutral"
             size="xs"
             :disabled="!selectedId"
             aria-label="Focus selected step"
@@ -121,11 +120,11 @@ function resetGraph() {
       </template>
     </div>
 
-    <div v-if="layoutDirty" class="absolute bottom-3 right-2 pointer-events-auto">
+    <div v-if="layoutDirty" class="pointer-events-auto absolute bottom-3 right-3">
       <UButton
         size="sm"
-        variant="subtle"
-        color="primary"
+        variant="outline"
+        color="neutral"
         icon="i-lucide-rotate-ccw"
         data-testid="reset-layout-cta"
         aria-label="Reset layout"
@@ -133,5 +132,6 @@ function resetGraph() {
       >
         Reset layout
       </UButton>
+    </div>
   </div>
 </template>

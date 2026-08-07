@@ -18,7 +18,7 @@ import { vendorById } from '~~/fixtures/vendors'
  * ---------------------------------------------------------------------------
  * Type ladder (the whole app, not just this file)
  * ---------------------------------------------------------------------------
- * `text-xs`   badge labels, uppercase column headers, metadata chips, and the
+ * `text-xs`   badge labels, table column headers, metadata chips, and the
  *             worklist table's whole body — dense enough that a status label
  *             fits its column on one line
  * `text-sm`   default body: list rows, panel prose

@@ -60,11 +60,11 @@ flowchart LR
 
 ## Status
 
-Not yet deployed — in active development. See [`decisions.md`](./decisions.md) for the engineering judgment log.
+Deployed on Vercel + Neon. See [`decisions.md`](./decisions.md) for the engineering judgment log.
 
 ## Live demo
 
-_(pending deploy)_
+[https://trace-one-mauve.vercel.app](https://trace-one-mauve.vercel.app)
 
 ## Local setup
 

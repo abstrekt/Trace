@@ -2,7 +2,7 @@
 const props = withDefaults(
   defineProps<{
     eyebrow?: string
-    title: string
+    title?: string
     meta?: string
     open?: boolean
     collapsible?: boolean
@@ -49,7 +49,8 @@ const expandIcon = computed(() => {
   }
 })
 
-const railText = computed(() => props.railLabel ?? props.title)
+const headerLabel = computed(() => props.title ?? props.eyebrow ?? 'Panel')
+const railText = computed(() => props.railLabel ?? headerLabel.value)
 
 function setOpen(next: boolean) {
   emit('update:open', next)
@@ -76,7 +77,7 @@ function toggle() {
       type="button"
       class="shrink-0 flex flex-col items-center justify-start gap-2 w-8 h-full py-3 border-default hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="collapseEdge === 'left' ? 'border-r' : 'border-l'"
-      :aria-label="`Show ${title}`"
+      :aria-label="`Show ${headerLabel}`"
       @click="setOpen(true)"
     >
       <UIcon :name="expandIcon" class="size-4 shrink-0" aria-hidden="true" />
@@ -94,7 +95,7 @@ function toggle() {
       ref="railRef"
       type="button"
       class="shrink-0 flex items-center justify-center gap-2 h-8 w-full border-t border-default hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      :aria-label="`Show ${title}`"
+      :aria-label="`Show ${headerLabel}`"
       @click="setOpen(true)"
     >
       <UIcon :name="expandIcon" class="size-4 shrink-0" aria-hidden="true" />
@@ -116,8 +117,8 @@ function toggle() {
                 {{ eyebrow }}
               </p>
             </slot>
-            <div class="flex items-baseline gap-2 min-w-0">
-              <h2 class="text-sm font-semibold truncate">{{ title }}</h2>
+            <div v-if="title || meta" class="flex items-baseline gap-2 min-w-0">
+              <h2 v-if="title" class="text-sm font-semibold truncate">{{ title }}</h2>
               <span v-if="meta" class="text-xs text-muted shrink-0">{{ meta }}</span>
             </div>
           </div>
@@ -131,8 +132,10 @@ function toggle() {
             data-panel-collapse
             size="xs"
             variant="ghost"
+            color="neutral"
+            class="text-muted hover:text-default"
             :icon="collapseIcon"
-            :aria-label="`Hide ${title}`"
+            :aria-label="`Hide ${headerLabel}`"
             @click="toggle"
           />
         </header>

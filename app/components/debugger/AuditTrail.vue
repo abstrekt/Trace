@@ -150,33 +150,17 @@ defineExpose({
       </div>
     </template>
 
-    <div class="mb-3 shrink-0 space-y-2">
-      <div
-        class="flex flex-wrap gap-1"
-        role="group"
-        aria-label="Filter audit activity"
-        data-testid="audit-activity-filter"
-      >
-        <button
-          v-for="filter in activityFilters"
-          :key="filter.id"
-          type="button"
-          class="rounded-[--ui-radius] border px-2 py-1 text-xs transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :class="
-            activityFilter === filter.id
-              ? 'border-primary bg-elevated font-medium text-default'
-              : 'border-default text-muted hover:bg-elevated hover:text-default'
-          "
-          :aria-pressed="activityFilter === filter.id"
-          :data-testid="`audit-filter-${filter.id}`"
-          @click="activityFilter = filter.id"
-        >
-          {{ filter.label }}
-          <span v-if="filterCounts[filter.id]" class="text-muted">
-            ({{ filterCounts[filter.id] }})
-          </span>
-        </button>
-      </div>
+    <div class="mb-3 shrink-0 space-y-2" data-testid="audit-activity-filter">
+      <UiSegmentedControl
+        :model-value="activityFilter"
+        :items="activityFilters.map((f) => ({
+          label: f.label,
+          value: f.id,
+          count: filterCounts[f.id] || undefined,
+        }))"
+        test-id-prefix="audit-filter"
+        @update:model-value="activityFilter = $event as AuditActivityFilter"
+      />
 
       <div v-if="showFollowToggle && vendorIds.length > 1" class="flex items-center gap-2">
         <UCheckbox

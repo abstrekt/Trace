@@ -8,47 +8,38 @@ const props = defineProps<EdgeProps>()
 /** One sweep of the whole chain, Perceive → Observe. */
 const LANE_TRAIL_DURATION = 2.5
 
-/**
- * Highlight length, as a fraction of a single edge.
- *
- * A fraction, not a pixel count, because the trail path declares its own
- * `pathLength` below: SVG rescales every dash calculation to that declared
- * length, so `0.18` is 18% of a 40px gap and 18% of a 400px one. Eight of them
- * at half-overlap (see `TRAIL_LAYERS`) make the comet about four fifths of an
- * edge long, which leaves the head clear of its own tail at the ~40px gaps
- * this graph actually draws. Before that,
- * the dash was 10 user units against a ~40px edge on a 100-unit repeat — a
- * quarter-edge blip with a gap two and a half times longer than the path it
- * ran on, and a crossing time half again longer than the slot the stagger
- * budgeted for it.
- */
-const TRAIL_DASH = 0.18
+/** Fixed comet length in screen pixels — independent of edge geometry. */
+const TRAIL_COMET_PX = 24
+
+/** Fallback until `getTotalLength()` measures the bezier. */
+const DEFAULT_GEO_LENGTH = 40
 
 const edgePath = computed(() => getBezierPath(props))
 
 const variant = computed(() => (props.data?.variant as 'flow' | 'pending') ?? 'flow')
 const trailIndex = computed(() => (props.data?.trailIndex as number) ?? 0)
 const trailCount = computed(() => Math.max(1, (props.data?.trailCount as number) ?? 1))
-const gated = computed(() => props.data?.gated === true)
+
+const measurePath = ref<SVGPathElement | null>(null)
+const geoLength = ref(DEFAULT_GEO_LENGTH)
+
+watch(
+  () => edgePath.value[0],
+  async () => {
+    await nextTick()
+    const len = measurePath.value?.getTotalLength()
+    if (len && len > 0) geoLength.value = len
+  },
+  { immediate: true },
+)
 
 /**
- * The relay.
- *
- * Each edge declares itself `1 / trailCount` units long, against a dash
- * pattern one unit long. The offset then sweeps a constant `-1` per cycle —
- * one whole period — which means it crosses a single edge in exactly
- * `LANE_TRAIL_DURATION / trailCount`, and a delay of `index × segment` hands
- * the highlight from each edge to the next at the node between them. The chain
- * lights once per cycle instead of several times over.
- *
- * Expressing the period through `pathLength` rather than through the keyframe
- * is what keeps the endpoint a literal. A keyframe ending at
- * `calc(-1 * var(--trail-period))` reads as valid and even reports a running
- * animation, but an untyped custom property gives the browser no type to
- * interpolate between, so `stroke-dashoffset` silently pins to its start value
- * and nothing moves.
+ * Dash as a fraction of `pathLength=1` so the comet is always `TRAIL_COMET_PX`
+ * pixels long on any edge — short horizontal gaps and long cycle diagonals alike.
  */
-const pathUnits = computed(() => 1 / trailCount.value)
+const dashFraction = computed(() =>
+  Math.min(0.95, TRAIL_COMET_PX / geoLength.value),
+)
 
 /**
  * The comet is drawn from this many strokes, head to tail.
@@ -72,7 +63,7 @@ const TRAIL_FALLOFF = 1.4
 
 /** The colour the trail falls off *from*. */
 const trailColour = computed(() =>
-  variant.value === 'pending' && !gated.value
+  variant.value === 'pending'
     ? 'var(--ui-text-dimmed)'
     : 'var(--ui-primary)',
 )
@@ -92,44 +83,52 @@ const trailColour = computed(() =>
  */
 function layerStyle(index: number) {
   const t = index / (TRAIL_LAYERS - 1)
-  const dash = TRAIL_DASH * pathUnits.value
+  const dash = dashFraction.value
   const segment = LANE_TRAIL_DURATION / trailCount.value
 
-  // A layer trails the one ahead of it by a fraction of its own length. The
-  // offset covers one unit per `LANE_TRAIL_DURATION`, so a dash takes `dash ×
-  // DURATION` to pass any point — lag in time, and the spacing holds at every
-  // edge length without measuring one.
-  const lag = index * dash * TRAIL_OVERLAP * LANE_TRAIL_DURATION
+  const lag = index * dash * TRAIL_OVERLAP * segment
   const strength = (1 - t) ** TRAIL_FALLOFF
 
   return {
     stroke: `color-mix(in srgb, ${trailColour.value} ${(strength * 100).toFixed(1)}%, transparent)`,
     strokeWidth: 2 - 1.1 * t,
     strokeDasharray: `${dash} ${1 - dash}`,
-    animationDuration: `${LANE_TRAIL_DURATION}s`,
+    animationDuration: `${segment}s`,
     animationDelay: `${trailIndex.value * segment + lag}s`,
   }
 }
 
 const baseStyle = computed(() => {
   if (variant.value === 'pending') {
-    return gated.value
-      ? { stroke: 'var(--ui-primary)', strokeDasharray: '2 4', strokeWidth: 1.5 }
-      : { stroke: 'var(--ui-border)', strokeDasharray: '2 4', strokeWidth: 1.5, opacity: 0.6 }
+    return {
+      stroke: 'var(--ui-border-accented)',
+      strokeDasharray: '2 4',
+      strokeWidth: 1.5,
+    }
   }
-  return { stroke: 'var(--ui-border)', strokeWidth: 1.5 }
+  return { stroke: 'var(--ui-border-accented)', strokeWidth: 1.5 }
 })
 
 </script>
 
 <template>
   <BaseEdge :path="edgePath[0]" :style="baseStyle" />
+  <!-- Hidden path for geometry measurement — same `d` as the animated strokes. -->
+  <path
+    ref="measurePath"
+    :d="edgePath[0]"
+    fill="none"
+    stroke="none"
+    pointer-events="none"
+    aria-hidden="true"
+    class="absolute opacity-0"
+  />
   <!-- Tail first, so the brightest layer composites over the ones behind it. -->
   <path
     v-for="n in TRAIL_LAYERS"
     :key="n"
     :d="edgePath[0]"
-    :pathLength="pathUnits"
+    pathLength="1"
     fill="none"
     stroke-linecap="round"
     pointer-events="none"

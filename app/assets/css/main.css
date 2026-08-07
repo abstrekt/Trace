@@ -14,20 +14,20 @@
  * step below) to exactly #0044CC, verified at 7.78:1 on white.
  */
 @theme static {
-  --color-cobalt-50: #EFF4FF;
-  --color-cobalt-100: #E5ECFA;
-  --color-cobalt-200: #C7D8F7;
-  --color-cobalt-300: #9BBAF0;
-  --color-cobalt-400: #6694E6;
-  --color-cobalt-500: #3A6FD8;
-  --color-cobalt-600: #1A55CC;
-  --color-cobalt-700: #0044CC;
-  --color-cobalt-800: #0036A3;
-  --color-cobalt-900: #032C82;
-  --color-cobalt-950: #041C4F;
+  --color-cobalt-50: #eff4ff;
+  --color-cobalt-100: #e5ecfa;
+  --color-cobalt-200: #c7d8f7;
+  --color-cobalt-300: #9bbaf0;
+  --color-cobalt-400: #6694e6;
+  --color-cobalt-500: #3a6fd8;
+  --color-cobalt-600: #1a55cc;
+  --color-cobalt-700: #0044cc;
+  --color-cobalt-800: #0036a3;
+  --color-cobalt-900: #032c82;
+  --color-cobalt-950: #041c4f;
 
-  --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* Second radius tier for panels/cards/graph nodes — generates
      `rounded-panel`. Controls (buttons, inputs, badges) keep using
@@ -84,37 +84,148 @@ html {
  * #636369 clears AA on every ground instead.
  */
 :root {
-  --ui-bg: #FFFFFF;
-  --ui-bg-muted: #FAFAFA;
-  --ui-bg-elevated: #F3F3F3;
-  --ui-bg-accented: #EAEAEA;
+  --ui-bg: #ffffff;
+  --ui-bg-muted: #fafafa;
+  --ui-bg-elevated: #f3f3f3;
+  /* Graph canvas — cool tint, lighter than elevated so the dot grid reads without
+     feeling like a separate grey slab. */
+  --ui-bg-canvas: #fbfcfe;
+  --ui-bg-accented: #eaeaea;
   --ui-bg-inverted: #141412;
 
-  --ui-border: #E6E6E8;
-  --ui-border-muted: #F0F0F1;
-  --ui-border-accented: #D4D4D7;
+  --ui-border: #e6e6e8;
+  --ui-border-muted: #f0f0f1;
+  --ui-border-accented: #d4d4d7;
 
-  --ui-text-highlighted: #0F0F14;
-  --ui-text-toned: #4A4A50;
+  --ui-text-highlighted: #0f0f14;
+  --ui-text-toned: #4a4a50;
   --ui-text-muted: #636369;
-  --ui-text-dimmed: #96969B; /* decorative only (dividers, watermarks) — never text */
+  --ui-text-dimmed: #96969b; /* decorative only (dividers, watermarks) — never text */
+
+  /* Paper control tokens — segmented tabs, metric text, status chips */
+  --paper-segment-track-bg: #f2f2ef;
+  --paper-segment-track-radius: 8px;
+  --paper-segment-active-bg: #ffffff;
+  --paper-segment-active-radius: 6px;
+  --paper-segment-active-shadow: 0 1px 2px #1a1a180f;
+  --paper-segment-active-text: #1a1a18;
+  --paper-segment-inactive-text: #6b6b66;
+  --paper-segment-count-text: #9c9c96;
+  --paper-metric-low: #9a4a42;
+  --paper-metric-moderate: #8a6b2e;
+  /* Status chips — pale fill + saturated ink (Paper Completed / Needs attention). */
+  --paper-badge-radius: var(--ui-radius);
+  --paper-status-done-bg: #e7f2ec;
+  --paper-status-done-text: #256f47;
+  --paper-status-attention-bg: #fcf0e6;
+  --paper-status-attention-text: #8f4f18;
+  --paper-status-running-bg: #e8eef9;
+  --paper-status-running-text: #0044cc;
+  --paper-status-neutral-bg: #f3f3f3;
+  --paper-status-neutral-text: #636369;
+
+  /* Dropdown / overflow menu — Paper ZPI-0 (11px panel, 7px item rows). */
+  --paper-menu-radius: 11px;
+  --paper-menu-item-radius: 7px;
+  --paper-menu-padding: 6px;
+  --paper-menu-gap: 2px;
+  --paper-menu-border: #e6e5e0;
+  --paper-menu-shadow: 0 12px 28px #1414121f, 0 2px 6px #1414120f;
+  --paper-menu-item-hover-bg: #f5f6f8;
+  --paper-menu-divider: #f0f0ec;
+  --paper-menu-icon: #6b6b66;
+  --paper-menu-destructive: #c8472e;
+
+  /* Checkbox — squircle box, cobalt fill when checked (reference Paper control). */
+  --paper-checkbox-radius: 36%;
+  --paper-checkbox-checked-bg: var(--ui-primary);
+  --paper-checkbox-unchecked-border: var(--ui-border-accented);
+  --paper-checkbox-check-stroke: 3;
+
+  /* Graph selection — solid fills/rings on canvas (no opacity washes). */
+  --graph-lane-selected-bg: #e8ebf1;
+  --graph-vendor-label-selected-bg: #ffffff;
+  --graph-vendor-label-selected-text: var(--ui-primary);
+  --graph-vendor-label-selected-border: var(--ui-primary);
+  --graph-node-selected-ring: var(--ui-primary);
 }
 
 .dark {
-  --ui-bg: #1A1A18;
+  --ui-bg: #1a1a18;
   --ui-bg-muted: #141412;
   --ui-bg-elevated: #242422;
-  --ui-bg-accented: #2E2E2B;
-  --ui-bg-inverted: #FAFAFA;
+  --ui-bg-canvas: #1e1e1c;
+  --ui-bg-accented: #2e2e2b;
+  --ui-bg-inverted: #fafafa;
 
-  --ui-border: #2A2A28;
+  --ui-border: #2a2a28;
   --ui-border-muted: #232320;
-  --ui-border-accented: #3A3A36;
+  --ui-border-accented: #3a3a36;
 
-  --ui-text-highlighted: #F5F5F4;
-  --ui-text-toned: #C4C4C0;
-  --ui-text-muted: #A8A8A4;
-  --ui-text-dimmed: #77777A;
+  --ui-text-highlighted: #f5f5f4;
+  --ui-text-toned: #c4c4c0;
+  --ui-text-muted: #a8a8a4;
+  --ui-text-dimmed: #77777a;
+
+  --paper-segment-track-bg: #2e2e2b;
+  --paper-segment-active-bg: #3a3a36;
+  --paper-segment-active-shadow: 0 1px 2px #00000040;
+  --paper-segment-active-text: #f5f5f4;
+  --paper-segment-inactive-text: #a8a8a4;
+  --paper-segment-count-text: #77777a;
+  --paper-metric-low: #d4a09a;
+  --paper-metric-moderate: #c9b07a;
+  --paper-status-done-bg: #1a2e24;
+  --paper-status-done-text: #8fd4a8;
+  --paper-status-attention-bg: #2e2418;
+  --paper-status-attention-text: #e8b88a;
+  --paper-status-running-bg: #1a2438;
+  --paper-status-running-text: #9bbaf0;
+  --paper-status-neutral-bg: #242422;
+  --paper-status-neutral-text: #a8a8a4;
+
+  --paper-menu-border: var(--ui-border);
+  --paper-menu-shadow: 0 12px 28px #00000040, 0 2px 6px #00000026;
+  --paper-menu-item-hover-bg: var(--ui-bg-accented);
+  --paper-menu-divider: var(--ui-border-muted);
+  --paper-menu-icon: var(--ui-text-muted);
+  --paper-menu-destructive: #d4846e;
+
+  --graph-lane-selected-bg: #25282c;
+  --graph-vendor-label-selected-bg: #242422;
+  --graph-vendor-label-selected-text: var(--ui-primary);
+  --graph-vendor-label-selected-border: var(--ui-primary);
+  --graph-node-selected-ring: var(--ui-primary);
+}
+
+/*
+ * Interactive affordance — native buttons and Nuxt UI v4 both ship
+ * cursor: default. One token-layer fix beats sprinkling cursor-pointer
+ * across dozens of call sites.
+ */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+summary,
+select:not(:disabled),
+label[for],
+[role="tab"]:not([aria-disabled="true"]),
+[role="checkbox"]:not([data-disabled]),
+[role="menuitem"]:not([data-disabled]),
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled) {
+  cursor: pointer;
+}
+
+/* Graph nodes — phase cards open NodeDetail; pending placeholders are inert. */
+.vue-flow__node-phase,
+.vue-flow__node[data-type="phase"] {
+  cursor: pointer;
+}
+
+.vue-flow__node-pending,
+.vue-flow__node[data-type="pending"] {
+  cursor: not-allowed;
 }
 
 /*
@@ -137,19 +248,199 @@ html {
    Derived from the warning token (not a hardcoded hex) so it stays in sync
    with the AA-tuned shade above in both color modes. */
 @keyframes blocked-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-warning) 35%, transparent); }
-  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-warning) 0%, transparent); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-warning) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-warning) 0%, transparent);
+  }
 }
 
 .animate-blocked-pulse {
   animation: blocked-pulse 1.8s ease-out 2;
 }
 
+/* Selected graph node — transform only, no opacity (AA constraint). */
+@keyframes node-select-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+.animate-node-select {
+  animation: node-select-pulse 200ms ease-out;
+}
+
+.bg-canvas {
+  background-color: var(--ui-bg-canvas);
+}
+
+/* Dark tooltip surface — always blackish/white, independent of page theme. */
+.tooltip-surface {
+  background-color: #1a1a18;
+  border-color: #3a3a36;
+  color: #f5f5f4;
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+}
+
+/* Paper segmented control — track + elevated active segment. */
+.paper-segment-track {
+  background-color: var(--paper-segment-track-bg);
+  border-radius: var(--paper-segment-track-radius);
+}
+
+.paper-segment-active {
+  background-color: var(--paper-segment-active-bg);
+  color: var(--paper-segment-active-text);
+  font-weight: 600;
+  border-radius: var(--paper-segment-active-radius);
+  box-shadow: var(--paper-segment-active-shadow);
+}
+
+.paper-segment-inactive {
+  background-color: transparent;
+  color: var(--paper-segment-inactive-text);
+  font-weight: 500;
+  border-radius: var(--paper-segment-track-radius);
+}
+
+.paper-segment-inactive:hover {
+  color: var(--ui-text-highlighted);
+}
+
+.paper-segment-count {
+  color: var(--paper-segment-count-text);
+}
+
+/* Paper dropdown panel — popover, select, dropdownMenu content chrome. */
+.paper-menu-panel {
+  border-radius: var(--paper-menu-radius) !important;
+  padding: var(--paper-menu-padding);
+  border: 1px solid var(--paper-menu-border);
+  box-shadow: var(--paper-menu-shadow);
+  background-color: var(--ui-bg);
+}
+
+/* Filter popover rows — checkbox options styled as Paper menu items. */
+.paper-menu-panel .paper-filter-menu [data-slot="fieldset"] {
+  gap: var(--paper-menu-gap);
+}
+
+.paper-menu-panel .paper-filter-menu [data-slot="item"] {
+  min-height: 34px;
+  align-items: center;
+  border-radius: var(--paper-menu-item-radius);
+  padding-inline: 10px;
+  margin: 0;
+}
+
+.paper-menu-panel .paper-filter-menu [data-slot="item"]:hover {
+  background-color: var(--paper-menu-item-hover-bg);
+}
+
+.paper-menu-panel .paper-filter-menu [data-slot="label"] {
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+/* Solid hover fill — overrides Nuxt UI's elevated/50 ::before wash. */
+.paper-menu-panel [data-slot="item"][data-highlighted]:not([data-disabled])::before,
+.paper-menu-panel [data-slot="item"][data-state="open"]:not([data-disabled])::before {
+  background-color: var(--paper-menu-item-hover-bg);
+  border-radius: var(--paper-menu-item-radius);
+}
+
+/* Destructive menu rows — Paper terracotta, distinct from AA error token. */
+.paper-menu-panel [data-slot="item"].text-error,
+.paper-menu-panel [data-slot="item"][class*="text-error"] {
+  color: var(--paper-menu-destructive);
+}
+
+.paper-menu-panel [data-slot="item"].text-error [data-slot="itemLeadingIcon"],
+.paper-menu-panel [data-slot="item"][class*="text-error"] [data-slot="itemLeadingIcon"] {
+  color: var(--paper-menu-destructive);
+}
+
+/* Text-only metric tones (confidence / decision) — Paper SLA column style. */
+.text-metric-low {
+  color: var(--paper-metric-low);
+}
+
+.text-metric-moderate {
+  color: var(--paper-metric-moderate);
+}
+
+/* Paper status chips — 6px radius, solid fill + ink (no border, not pill). */
+.paper-status-chip {
+  border-radius: var(--paper-badge-radius);
+}
+
+.paper-status-done {
+  background-color: var(--paper-status-done-bg);
+  color: var(--paper-status-done-text);
+}
+
+.paper-status-attention {
+  background-color: var(--paper-status-attention-bg);
+  color: var(--paper-status-attention-text);
+}
+
+.paper-status-running {
+  background-color: var(--paper-status-running-bg);
+  color: var(--paper-status-running-text);
+}
+
+.paper-status-neutral {
+  background-color: var(--paper-status-neutral-bg);
+  color: var(--paper-status-neutral-text);
+}
+
+/* Paper checkbox — flat squircle, cobalt checked fill, thick rounded check. */
+[role="checkbox"][data-slot="base"] {
+  border-radius: var(--paper-checkbox-radius);
+  border-color: var(--paper-checkbox-unchecked-border);
+  box-shadow: none;
+}
+
+[role="checkbox"][data-slot="base"][data-state="checked"] {
+  border-color: transparent;
+}
+
+[role="checkbox"][data-slot="base"] [data-slot="indicator"] {
+  border-radius: inherit;
+  background-color: var(--paper-checkbox-checked-bg);
+}
+
+[role="checkbox"][data-slot="base"] [data-slot="icon"] svg {
+  stroke-width: var(--paper-checkbox-check-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Graph selection affordances — lane band, gutter label, node ring. */
+.graph-lane-selected {
+  background-color: var(--graph-lane-selected-bg);
+}
+
+.graph-vendor-label-selected {
+  background-color: var(--graph-vendor-label-selected-bg);
+  color: var(--graph-vendor-label-selected-text);
+  border-color: var(--graph-vendor-label-selected-border);
+}
+
 /* StatusShape's "running" arc. transform-box/transform-origin are set
    explicitly because SVG's default rotation origin is the element's own
    bounding box, not the 16×16 viewBox center the arc is drawn against. */
 @keyframes status-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .animate-status-spin {
@@ -162,6 +453,12 @@ html {
    default handle dots are affordances for a gesture that doesn't exist, and
    `PhaseNode` now carries four of them. Hidden rather than removed: the edges
    are routed from these positions, so they still have to lay out. */
+/* Selected-vendor lane band sits behind the canvas (z-0); keep the flow surface
+   transparent so the band reads through the dot grid between cards. */
+.vue-flow {
+  background: transparent;
+}
+
 .vue-flow__handle {
   opacity: 0;
   pointer-events: none;
@@ -170,18 +467,18 @@ html {
 /* Selected-vendor lane: a bright dash travels along each edge in the chain,
    staggered so the highlight reads as one path through Perceive → Observe.
 
-   Everything geometry-dependent lives on the element: `LaneTrailEdge.vue`
-   declares each edge `1 / chain length` units long via `pathLength` and sets
-   the dash pattern, duration and per-edge delay to match. The offset below
-   therefore sweeps exactly one dash period per cycle whatever the edges
-   actually measure — a 40px gap between cards, or a wider one after a
-   correction stacks a lane taller.
+   Geometry-dependent timing and dash sizing live in `LaneTrailEdge.vue`: each
+   trail path declares `pathLength=1`, measures its bezier for a fixed 24px
+   comet, and runs one traversal per `2.5s / chainLength` segment. The offset
+   below sweeps a literal `-1` per cycle on that normalized length.
 
    The endpoint stays a literal on purpose. `calc(-1 * var(--period))` here
    reports a running animation and interpolates nothing: an untyped custom
    property gives the browser no type to tween, so the offset pins to 0. */
 @keyframes lane-trail-dash {
-  to { stroke-dashoffset: -1; }
+  to {
+    stroke-dashoffset: -1;
+  }
 }
 
 .lane-trail-edge {
@@ -203,7 +500,9 @@ html {
 
 /* Audit trail entries, staggered in on refresh. */
 .audit-item-enter-active {
-  transition: opacity 200ms ease-out, transform 200ms ease-out;
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out;
 }
 
 .audit-item-enter-from {

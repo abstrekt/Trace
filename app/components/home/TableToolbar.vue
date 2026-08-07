@@ -1,29 +1,12 @@
 <script setup lang="ts">
 import type { FilterFacets, VendorFilters } from '~/composables/useAuditRows'
 
-/**
- * Narrows the audit table, from directly above it.
- *
- * Replaces the sidebar `FilterPanel`: five stacked groups in a fixed 280px
- * track were taller than the table they filtered, and put the controls a full
- * column away from the rows they act on. Each dimension keeps a real,
- * keyboard-operable control — the checkbox groups moved into popovers
- * unchanged.
- *
- * `filters` is read-only to this component — every change leaves as a whole
- * new object on `update:filters`. Mutating the prop in place would let the
- * toolbar and the page disagree about what's applied, which is exactly the bug
- * a single owner of filter state exists to prevent.
- */
 const props = defineProps<{
   filters: VendorFilters
   facets: FilterFacets
   activeCount: number
-  /** Rows after filtering, and the run's total — the count only means
-   *  something as a fraction. */
   shownCount: number
   totalCount: number
-  /** Graph-only: superseded branch toggle lives with lane-narrowing filters. */
   showSupersededOption?: boolean
   supersededCount?: number
 }>()
@@ -61,101 +44,95 @@ function onScopesChange(value: string[]) {
       placeholder="Search vendors"
       icon="i-lucide-search"
       size="sm"
-      class="w-56"
+      class="min-w-64 w-72"
       aria-label="Search vendors by name"
       @update:model-value="onQueryChange"
     />
 
     <UPopover>
-      <UButton
-        size="sm"
-        variant="subtle"
-        color="neutral"
-        trailing-icon="i-lucide-chevron-down"
-        :class="filters.statuses.length ? 'text-primary' : ''"
-      >
-        Status<template v-if="filters.statuses.length"> · {{ filters.statuses.length }}</template>
-      </UButton>
+      <template #default="{ open }">
+        <UiFilterChip
+          label="Status"
+          :open="open"
+          :active="filters.statuses.length > 0"
+          :count="filters.statuses.length || undefined"
+        />
+      </template>
       <template #content>
-        <div class="p-3">
-          <UCheckboxGroup
-            :model-value="filters.statuses"
-            :items="facets.statuses"
-            value-key="value"
-            label-key="label"
-            size="sm"
-            @update:model-value="onStatusesChange"
-          >
-            <template #label="{ item }">
-              <span class="flex items-center justify-between gap-4 w-full text-sm">
-                <span class="truncate">{{ item.label }}</span>
-                <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
-              </span>
-            </template>
-          </UCheckboxGroup>
-        </div>
+        <UCheckboxGroup
+          class="paper-filter-menu"
+          :model-value="filters.statuses"
+          :items="facets.statuses"
+          value-key="value"
+          label-key="label"
+          size="sm"
+          @update:model-value="onStatusesChange"
+        >
+          <template #label="{ item }">
+            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+              <span class="truncate">{{ item.label }}</span>
+              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+            </span>
+          </template>
+        </UCheckboxGroup>
       </template>
     </UPopover>
 
     <UPopover>
-      <UButton
-        size="sm"
-        variant="subtle"
-        color="neutral"
-        trailing-icon="i-lucide-chevron-down"
-        :class="filters.tiers.length ? 'text-primary' : ''"
-      >
-        Tier<template v-if="filters.tiers.length"> · {{ filters.tiers.length }}</template>
-      </UButton>
+      <template #default="{ open }">
+        <UiFilterChip
+          label="Tier"
+          :open="open"
+          :active="filters.tiers.length > 0"
+          :count="filters.tiers.length || undefined"
+        />
+      </template>
       <template #content>
-        <div class="p-3">
-          <UCheckboxGroup
-            :model-value="filters.tiers"
-            :items="facets.tiers"
-            value-key="value"
-            label-key="label"
-            size="sm"
-            @update:model-value="onTiersChange"
-          >
-            <template #label="{ item }">
-              <span class="flex items-center justify-between gap-4 w-full text-sm">
-                <span class="truncate">{{ item.label }}</span>
-                <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
-              </span>
-            </template>
-          </UCheckboxGroup>
-        </div>
+        <UCheckboxGroup
+          class="paper-filter-menu"
+          :model-value="filters.tiers"
+          :items="facets.tiers"
+          value-key="value"
+          label-key="label"
+          size="sm"
+          @update:model-value="onTiersChange"
+        >
+          <template #label="{ item }">
+            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+              <span class="truncate">{{ item.label }}</span>
+              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+            </span>
+          </template>
+        </UCheckboxGroup>
       </template>
     </UPopover>
 
     <UPopover>
-      <UButton
-        size="sm"
-        variant="subtle"
-        color="neutral"
-        trailing-icon="i-lucide-chevron-down"
-        :class="filters.scopes.length ? 'text-primary' : ''"
-      >
-        Access scope<template v-if="filters.scopes.length"> · {{ filters.scopes.length }}</template>
-      </UButton>
+      <template #default="{ open }">
+        <UiFilterChip
+          label="Access scope"
+          :open="open"
+          :active="filters.scopes.length > 0"
+          :count="filters.scopes.length || undefined"
+        />
+      </template>
       <template #content>
-        <div class="p-3">
-          <UCheckboxGroup
-            :model-value="filters.scopes"
-            :items="facets.scopes"
-            value-key="value"
-            label-key="label"
-            size="sm"
-            @update:model-value="onScopesChange"
-          >
-            <template #label="{ item }">
-              <span class="flex items-center justify-between gap-4 w-full text-sm">
-                <span class="truncate">{{ item.label }}</span>
-                <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
-              </span>
-            </template>
-          </UCheckboxGroup>
-        </div>
+        <UCheckboxGroup
+          class="paper-filter-menu"
+          :model-value="filters.scopes"
+          :items="facets.scopes"
+          value-key="value"
+          label-key="label"
+          size="sm"
+          @update:model-value="onScopesChange"
+        >
+          <template #label="{ item }">
+            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+              <span class="truncate">{{ item.label }}</span>
+              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+            </span>
+          </template>
+        </UCheckboxGroup>
       </template>
     </UPopover>
 
@@ -172,7 +149,6 @@ function onScopesChange(value: string[]) {
     </UCheckbox>
 
     <div class="ml-auto flex items-center gap-2">
-      <!-- Only once it's a fraction of the whole: "15 of 15" is noise. -->
       <p v-if="shownCount !== totalCount" class="text-xs text-muted tabular-nums">
         {{ shownCount }} of {{ totalCount }}
       </p>

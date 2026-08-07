@@ -31,8 +31,7 @@ const label = computed(() =>
     is the exact confusion this node exists to prevent.
   -->
   <div
-    class="flex h-16 flex-col justify-center rounded-panel border bg-default px-3 py-2 w-45 text-left"
-    :class="data.gated && data.phase === 'act' ? 'border-primary' : 'border-dashed border-muted'"
+    class="flex h-16 flex-col justify-center rounded-panel border border-dashed border-accented bg-default px-3 py-2 w-45 text-left cursor-not-allowed"
   >
     <!-- Named to match `PhaseNode`; a pending step is never superseded, so it
          needs no vertical pair. -->
@@ -43,7 +42,12 @@ const label = computed(() =>
         <UIcon :name="PHASE_ICON[data.phase]" class="size-3.5 shrink-0" aria-hidden="true" />
         {{ data.phase }}
       </span>
-      <UiStatusShape status="pending" :size="16" :class="tone.text" />
+      <UIcon
+        :name="tone.icon"
+        class="size-3 shrink-0"
+        :class="tone.text"
+        aria-hidden="true"
+      />
     </div>
 
     <div class="text-xs mt-0.5 text-muted inline-flex items-center gap-1">

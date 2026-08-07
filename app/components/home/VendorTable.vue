@@ -1,9 +1,5 @@
 <script setup lang="ts">
-import { REVIEW_THRESHOLD } from '~~/fixtures/vendors'
-// Explicit: a newly added `shared/utils` export isn't in the auto-import
-// registry until the dev server rescans.
-import { confidenceBand } from '~~/shared/utils/labels'
-import { STATUS_RANK, type VendorRow } from '~/composables/useAuditRows'
+import type { VendorRow } from '~/composables/useAuditRows'
 
 /**
  * Every vendor in the current run, one row each.
@@ -20,7 +16,7 @@ const props = defineProps<{
 
 defineEmits<{ select: [vendorId: string]; debug: [vendorId: string]; reset: [] }>()
 
-const { nodeTone } = useStatusTone()
+const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
 
 /**
  * Column sorting is presentational only — deliberately not part of
@@ -96,21 +92,8 @@ function onRowKeydown(event: KeyboardEvent, index: number) {
 }
 
 /**
- * Retain and revoke are told apart by silhouette, not hue.
- *
- * They used to be green and red — and the red landed the exact same pixel
- * value as the low-confidence cell in the next column, while the green matched
- * the "Done" badge two columns over. Same colours, adjacent cells, unrelated
- * meanings. A revocation is also a *direction*, not a failure: on most of these
- * rows it is the correct call, and painting it red said otherwise.
- *
- * Colour in this table now means one thing — this row wants a human — so the
- * icons carry the distinction the way `StatusShape` already does for status.
+ * Retain and revoke are colour-coded via `decisionTone()` — see useStatusTone.
  */
-const RECOMMENDATION_ICON: Record<string, string> = {
-  retain: 'i-lucide-circle-check',
-  revoke: 'i-lucide-shield-off',
-}
 
 /** ~2 lines at min column width — skip tooltip when the clamp won't hide text. */
 const SUMMARY_TOOLTIP_MIN = 96
@@ -126,7 +109,7 @@ function summaryNeedsTooltip(text: string) {
  */
 const summaryTooltipUi = {
   content:
-    'flex flex-col items-start gap-0 h-auto max-h-none rounded-panel border border-default bg-default p-3 text-sm leading-relaxed text-default shadow-sm max-w-[50ch] ring-0 select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
+    'tooltip-surface flex flex-col items-start gap-0 h-auto max-h-none rounded-sm ring ring-[#3a3a36] p-2 leading-relaxed shadow-sm max-w-[50ch] select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
 }
 </script>
 
@@ -136,13 +119,13 @@ const summaryTooltipUi = {
        reach entirely. Scrolling is honest; a hidden control isn't. -->
   <table class="w-full min-w-[620px] text-xs">
     <thead
-      class="sticky top-0 z-10 border-b border-default bg-default text-left text-xs text-muted uppercase tracking-wide"
+      class="sticky top-0 z-10 border-b border-default bg-muted text-left text-xs text-muted"
     >
       <tr>
         <th
           v-for="column in SORT_COLUMNS"
           :key="column.key"
-          class="px-4 py-2 font-semibold"
+          class="px-4 py-2.5 font-medium"
         >
           <button
             type="button"
@@ -159,8 +142,8 @@ const summaryTooltipUi = {
             <UIcon v-else name="i-lucide-chevrons-up-down" class="size-3.5 opacity-40" />
           </button>
         </th>
-        <th class="px-4 py-2 font-semibold">Summary</th>
-        <th class="px-4 py-2 font-semibold sr-only">Actions</th>
+        <th class="px-4 py-2.5 font-medium">Summary</th>
+        <th class="px-4 py-2.5 font-medium sr-only">Actions</th>
       </tr>
     </thead>
     <tbody>
@@ -201,7 +184,7 @@ const summaryTooltipUi = {
              happens to be. Paired with the status column's shape, never
              color alone. -->
         <td
-          class="px-4 py-3 font-medium border-l-2"
+          class="px-4 py-3.5 font-medium border-l-2"
           :class="row.status === 'blocked' ? 'border-l-amber-500' : 'border-l-transparent'"
         >
           <span class="flex items-center gap-2 whitespace-nowrap">
@@ -209,39 +192,28 @@ const summaryTooltipUi = {
             <span>{{ row.name }}</span>
           </span>
         </td>
-        <td class="px-4 py-3">
-          <span
-            v-if="row.recommendation"
-            class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap"
-          >
-            <UIcon
-              :name="RECOMMENDATION_ICON[row.recommendation] ?? 'i-lucide-circle-question-mark'"
-              class="size-4 text-muted"
-            />
-            {{ recommendationLabel(row.recommendation) }}
-          </span>
-          <span v-else class="text-muted">—</span>
-        </td>
-        <!--
-          Weight, not hue. `REVIEW_THRESHOLD` is exactly what gates a row, so a
-          red confidence cell was the same fact as the amber Status badge beside
-          it, told twice in two different colours — and it was the same red as
-          "Revoke access" on the other side, which means something else
-          entirely. Full ink at medium weight still separates a gated row's
-          confidence from a resolved one's without spending a colour on it.
-        -->
-        <td class="px-4 py-3 whitespace-nowrap">
-          <span
-            v-if="row.confidence !== undefined"
-            :class="row.confidence < REVIEW_THRESHOLD ? 'font-medium text-default' : 'text-muted'"
-          >
-            {{ confidenceBand(row.confidence) }} · {{ Math.round(row.confidence * 100) }}%
-          </span>
-          <span v-else class="text-muted">—</span>
-        </td>
-        <td class="px-4 py-3">
+        <td class="px-4 py-3.5">
           <UiStatusBadge
+            v-if="row.recommendation"
             variant="plain"
+            :label="decisionTone(row.recommendation).label"
+            :tone="decisionTone(row.recommendation).text"
+            :icon="decisionTone(row.recommendation).icon"
+          />
+          <span v-else class="text-muted">—</span>
+        </td>
+        <td class="px-4 py-3.5 whitespace-nowrap">
+          <UiStatusBadge
+            v-if="row.confidence !== undefined"
+            variant="plain"
+            :label="confidenceTone(row.confidence).label"
+            :tone="confidenceTone(row.confidence).text"
+            :icon="confidenceTone(row.confidence).icon"
+          />
+          <span v-else class="text-muted">—</span>
+        </td>
+        <td class="px-4 py-3.5">
+          <UiStatusBadge
             :label="nodeTone(row.status).label"
             :status="row.status"
           />
@@ -249,7 +221,7 @@ const summaryTooltipUi = {
         <!-- The widest column: two clamped lines in the table; full text on
              hover via UTooltip (pointer scan aid) and in the detail card after
              keyboard row selection. -->
-        <td class="px-4 py-3 text-muted w-[34%] min-w-[200px]">
+        <td class="px-4 py-3.5 text-muted w-[34%] min-w-[200px]">
           <UTooltip
             v-if="row.reasoning"
             :disabled="!summaryNeedsTooltip(row.reasoning)"
@@ -263,7 +235,7 @@ const summaryTooltipUi = {
             </template>
           </UTooltip>
         </td>
-        <td class="px-4 py-3 text-right">
+        <td class="px-4 py-3.5 text-right">
           <div
             class="inline-flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
           >
