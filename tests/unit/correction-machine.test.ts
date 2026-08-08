@@ -535,6 +535,54 @@ describe("correction machine — challenge thread", () => {
     expect(actor.getSnapshot().value).toBe("editing");
   });
 
+  it("carries a document cited mid-conversation into the form", () => {
+    // The chat's own evidence chips write CHANGE just like the form's do —
+    // same context field, so a citation picked while still arguing isn't
+    // lost if the operator ends up writing the correction themselves.
+    // SKIP_TO_FORM assigns nothing, so whatever CHANGE left in context
+    // carries straight through.
+    const actor = start({});
+    actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });
+    actor.send({
+      type: "CHANGE",
+      reasoning: "",
+      evidenceRefs: ["security-attestation"],
+    });
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual([
+      "security-attestation",
+    ]);
+
+    actor.send({ type: "SKIP_TO_FORM" });
+    expect(actor.getSnapshot().value).toBe("editing");
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual([
+      "security-attestation",
+    ]);
+  });
+
+  it("an accepted proposal takes its own citations, not ones picked mid-conversation", async () => {
+    // ACCEPT_PROPOSAL always assigns evidenceRefs from the agent's own
+    // suggestion — intentional: accepting the agent's proposal means taking
+    // *its* case, not silently keeping the operator's own in-progress picks.
+    const actor = start({
+      ask: async () => ({
+        reply: "You are right.",
+        suggestedCorrection: proposal,
+        signature: "sig-test",
+      }),
+    });
+    actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });
+    actor.send({ type: "CHANGE", reasoning: "", evidenceRefs: ["dpa"] });
+    actor.send({ type: "MESSAGE", content: "You ignored the attestation." });
+    await vi.waitFor(() =>
+      expect(actor.getSnapshot().context.suggestion).not.toBeNull(),
+    );
+
+    actor.send({ type: "ACCEPT_PROPOSAL" });
+    expect(actor.getSnapshot().context.evidenceRefs).toEqual(
+      proposal.evidenceRefs,
+    );
+  });
+
   it("backing out of the form returns to the conversation, not to nothing", async () => {
     const actor = start({});
     actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });

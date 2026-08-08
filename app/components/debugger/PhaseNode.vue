@@ -1,3 +1,17 @@
+<script lang="ts">
+/**
+ * Blocked-node ids that have already played their one-shot "needs you" pulse
+ * this session. Module scope, not component state, on purpose: the
+ * table/graph toggle in `pages/index.vue` is `v-if`/`v-else`, so it fully
+ * unmounts and remounts every `PhaseNode` on every switch, and a CSS
+ * animation restarts along with its element. Without this set surviving that
+ * remount, "pulse once" replayed every time the operator returned to graph
+ * view, on every blocked node — reading as a persistent glow rather than a
+ * one-time flash.
+ */
+const pulsedBlockedIds = new Set<string>();
+</script>
+
 <script setup lang="ts">
 import { Handle, Position, useVueFlow } from "@vue-flow/core";
 import type { GraphNode } from "~~/shared/utils/graph";
@@ -97,28 +111,18 @@ const cardLabelClass = computed(() =>
     : "text-xs text-muted line-clamp-2",
 );
 
-/** Whether the inline popover would have anything in it — a card with no
- *  reasoning and no recommendation offered a chevron that opened "No reasoning
- *  recorded for this step yet." */
+/** Whether the inline popover would have anything in it. Used to gate the
+ *  chevron itself — there's no `phase === 'decide'` check anywhere; the
+ *  chevron only ever showed on Decide before because `recommendation` and
+ *  `reasoning` are the only two output keys that phase's fixtures populate.
+ *  `summary` is the one every other phase carries, and the card face clips it
+ *  to two lines (`cardLabelClass` above) — the popover is where the full text
+ *  becomes readable, so it counts as detail worth a chevron too. */
 const hasDetail = computed(() =>
-  Boolean(reasoning.value || recommendation.value),
+  Boolean(reasoning.value || recommendation.value || summary.value),
 );
 
 const { scaleIn } = useMotionPresets();
-
-/**
- * The ends of the loop, which carry one terminal each rather than two.
- *
- * Read off `PHASE_SEQUENCE` rather than spelling `perceive`/`observe` here, so
- * the two stay whatever that array says the first and last steps are. Phase,
- * not edges: a step whose neighbour is merely hidden — **Show superseded
- * history** off — still *has* that connection, and dropping its socket would
- * claim otherwise. Only Perceive and Observe genuinely have nothing to join.
- */
-const isChainEntry = computed(() => event.value.phase === PHASE_SEQUENCE[0]);
-const isChainExit = computed(
-  () => event.value.phase === PHASE_SEQUENCE[PHASE_SEQUENCE.length - 1],
-);
 
 /**
  * Phase hue on the rail — withheld wherever status has something to say.
@@ -150,9 +154,25 @@ const selectedClasses = computed(() => {
   return "graph-node-selected bg-elevated";
 });
 
-/** Blocked is the moment this node needs a human — draw the eye once, not forever. */
+/**
+ * Blocked is the moment this node needs a human — draw the eye once, not
+ * forever, and not once per remount either (see `pulsedBlockedIds` above).
+ * Stays a pure computed — `pulsedBlockedIds.add` happens in the `watch`
+ * below, not here, so reading this never has a side effect.
+ */
 const pulseBlocked = computed(
-  () => chrome.value.pulse === true && !props.selected,
+  () =>
+    chrome.value.pulse === true &&
+    !props.selected &&
+    !pulsedBlockedIds.has(event.value.id),
+);
+
+watch(
+  pulseBlocked,
+  (playing) => {
+    if (playing) pulsedBlockedIds.add(event.value.id);
+  },
+  { immediate: true },
 );
 
 /**
@@ -248,7 +268,7 @@ onUnmounted(() => {
       id="left"
       type="target"
       :position="Position.Left"
-      :class="{ 'graph-terminal-hidden': isChainEntry }"
+      :class="{ 'graph-terminal-hidden': !data.hasIncoming }"
     />
     <Handle id="top" type="target" :position="Position.Top" />
 
@@ -362,8 +382,7 @@ onUnmounted(() => {
       -->
       <div
         v-if="event.actor === 'human'"
-        class="text-xs mt-0.5 font-medium"
-        :class="data.superseded ? 'text-muted' : 'text-primary'"
+        class="text-xs mt-0.5 font-medium text-cobalt-600 dark:text-cobalt-300"
       >
         {{ actorLabel(event.actor) }}
       </div>
@@ -388,7 +407,7 @@ onUnmounted(() => {
       id="right"
       type="source"
       :position="Position.Right"
-      :class="{ 'graph-terminal-hidden': isChainExit }"
+      :class="{ 'graph-terminal-hidden': !data.hasOutgoing }"
     />
     <Handle id="bottom" type="source" :position="Position.Bottom" />
 
@@ -409,11 +428,18 @@ onUnmounted(() => {
         <p v-if="recommendation" class="font-semibold">
           {{ recommendationLabel(recommendation) }}
         </p>
-        <p v-if="reasoning" class="mt-1 text-muted line-clamp-3">
+        <p v-if="reasoning" class="mt-1 text-muted">
           {{ reasoning }}
         </p>
-        <p v-if="!recommendation && !reasoning" class="text-muted">
-          No reasoning recorded for this step yet.
+        <p
+          v-if="summary"
+          class="text-muted"
+          :class="{ 'mt-1': recommendation || reasoning }"
+        >
+          {{ summary }}
+        </p>
+        <p v-if="!recommendation && !reasoning && !summary" class="text-muted">
+          No detail recorded for this step yet.
         </p>
       </div>
     </Teleport>

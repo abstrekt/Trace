@@ -150,10 +150,25 @@ export interface GraphNode {
   data: {
     event: TraceEvent;
     superseded: boolean;
-    /** 0 = live, 1 = one correction back, and so on. */
+    /**
+     * 0 = live. Otherwise this step's position in its correction chain,
+     * counted from the original decision (1) — stable regardless of how
+     * many further corrections happen after it.
+     */
     generation: number;
     /** Which pass of the loop this card belongs to. 0 for a single run. */
     cycle: number;
+    /**
+     * Whether a real edge terminates at this card's left/right connector —
+     * computed from `edges` once they're final, not guessed from the card's
+     * phase. A superseded card stacked above its row (no horizontal edge at
+     * all, only the vertical `supersedes` one) is the case a phase-position
+     * guess gets wrong: it isn't chain-entry/exit, so it looks connected when
+     * it isn't. `supersedes`/`compensates` edges route vertically and are
+     * hidden by CSS regardless, so only `flow`/`pending` count here.
+     */
+    hasIncoming: boolean;
+    hasOutgoing: boolean;
   };
 }
 
@@ -313,8 +328,14 @@ function slotKey(cycle: number, column: number): string {
 
 export interface SupersededPlacement {
   event: TraceEvent;
-  /** How many corrections back this is. 1 is the step directly replaced. */
-  depth: number;
+  /**
+   * This step's position in its correction chain, counted from the original
+   * decision (1). Stable once assigned — a later correction extends the
+   * count for the *next* generation, it never renumbers this one, which is
+   * what lets "Gen N" mean the same thing on every render no matter how many
+   * further corrections happen after this card was superseded.
+   */
+  generation: number;
   /** Which pass of the loop it ran in. */
   cycle: number;
   /** Column, i.e. which phase. */
@@ -351,14 +372,18 @@ export function supersededPlacements(
 
   for (const anchor of live) {
     let current = anchor;
-    let depth = 0;
     let stack = 0;
+    const chain: Array<{
+      event: TraceEvent;
+      cycle: number;
+      column: number;
+      stack: number;
+    }> = [];
 
     while (current.forkedFrom) {
       const previous = byId.get(current.forkedFrom);
       if (!previous) break;
 
-      depth += 1;
       const cycle = cycleForSequence(live, previous.sequence);
       const column = columnFor(previous.phase);
       const key = slotKey(cycle, column);
@@ -369,9 +394,23 @@ export function supersededPlacements(
         taken.add(key);
       }
 
-      placements.push({ event: previous, depth, cycle, column, stack });
+      chain.push({ event: previous, cycle, column, stack });
       current = previous;
     }
+
+    // `chain[0]` is one correction back from what's live now; the last entry
+    // is the root. Counting from that end — not from the live tail the walk
+    // started at — is what keeps a step's generation number fixed once
+    // assigned, instead of shifting every time a further correction lands.
+    chain.forEach(({ event, cycle, column, stack }, i) => {
+      placements.push({
+        event,
+        generation: chain.length - i,
+        cycle,
+        column,
+        stack,
+      });
+    });
   }
 
   return placements;
@@ -423,6 +462,9 @@ export function buildGraph(
           superseded: false,
           generation: 0,
           cycle: cycleIndex(live, event),
+          // Set for real once every lane's edges are final — see below.
+          hasIncoming: false,
+          hasOutgoing: false,
         },
       });
     }
@@ -502,6 +544,40 @@ export function buildGraph(
       }
     }
 
+    // Reconnect a stacked-in-row superseded step to its own live successor,
+    // for every generation a vendor has been corrected — not just the first.
+    // The walk above pairs *consecutive entries of `live`*, which is the
+    // right adjacency for one correction: the pair straddling the vacated
+    // slot is `perceive → act`, column-increasing, so the `between` lookup
+    // above finds the superseded decide and routes through it. It stops
+    // being right the moment a second correction lands — the superseded
+    // decide drops out of `live` too, and the pair that now straddles *its*
+    // vacated slot is the previous pass's observe into this pass's act,
+    // column-decreasing, so the guard above skips it before `between` ever
+    // runs. Keying off cycle + column instead of position in `live` survives
+    // that: whatever occupies the next column of *this same pass* is what
+    // this step fed, live or in-row, regardless of how many more corrections
+    // land after it.
+    if (showHistory) {
+      for (const placement of inRow.values()) {
+        const successor = live.find(
+          (e) =>
+            cycleIndex(live, e) === placement.cycle &&
+            columnFor(e.phase) === placement.column + 1,
+        );
+        if (!successor) continue;
+
+        const id = `flow-${placement.event.id}-${successor.id}`;
+        if (edges.some((e) => e.id === id)) continue; // walk above already drew it
+        edges.push({
+          id,
+          source: placement.event.id,
+          target: successor.id,
+          kind: "flow",
+        });
+      }
+    }
+
     // The fork.
     //
     // A corrected step inherits the incoming edge of the step it replaced,
@@ -522,8 +598,13 @@ export function buildGraph(
     // Oldest first, because a vendor corrected twice in `compensate` mode leaves
     // a chain — d₂ replaced by d₅ replaced by d₈ — and each fork edge is what
     // the next one inherits. Newest-first stops the cascade after one hop.
+    // Oldest is the *lowest* generation number (generation counts up from the
+    // root), not the highest — the numbering runs the opposite direction from
+    // the old backward-hop-count scheme this replaced.
     const drawn = new Set(edges.map((e) => e.id));
-    const oldestFirst = [...inRow.values()].sort((a, b) => b.depth - a.depth);
+    const oldestFirst = [...inRow.values()].sort(
+      (a, b) => a.generation - b.generation,
+    );
 
     for (const placement of oldestFirst) {
       const replacement = placement.event.supersededBy;
@@ -597,7 +678,7 @@ export function buildGraph(
 
     // Each superseded step, in its own row where that column is free and
     // stacked above the live row where it isn't — see `supersededPlacements`.
-    for (const { event, depth, cycle, column, stack } of placements) {
+    for (const { event, generation, cycle, column, stack } of placements) {
       nodes.push({
         id: event.id,
         type: "phase",
@@ -608,7 +689,14 @@ export function buildGraph(
               ? y + cycle * CYCLE_OFFSET + cardCentreOffset(CARD_HEIGHT)
               : y - stack * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
         },
-        data: { event, superseded: true, generation: depth, cycle },
+        data: {
+          event,
+          superseded: true,
+          generation,
+          cycle,
+          hasIncoming: false,
+          hasOutgoing: false,
+        },
       });
 
       if (event.supersededBy) {
@@ -621,6 +709,21 @@ export function buildGraph(
       }
     }
   });
+
+  // A card's left/right handle draws only where a real edge plugs into it.
+  // Nodes and edges are built as independent arrays above, so this is the one
+  // pass with both finished at once. `flow` and `pending` are the only kinds
+  // that ever run horizontally — `supersedes`/`compensates` route vertically
+  // and are hidden by CSS regardless of connectivity.
+  const horizontal = edges.filter(
+    (e) => e.kind === "flow" || e.kind === "pending",
+  );
+  const hasIncoming = new Set(horizontal.map((e) => e.target));
+  const hasOutgoing = new Set(horizontal.map((e) => e.source));
+  for (const node of nodes) {
+    node.data.hasIncoming = hasIncoming.has(node.id);
+    node.data.hasOutgoing = hasOutgoing.has(node.id);
+  }
 
   return {
     nodes,

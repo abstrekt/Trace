@@ -82,7 +82,7 @@ function onKeydown(event: KeyboardEvent, index: number) {
       role="radio"
       :aria-checked="modelValue === item.value"
       :tabindex="modelValue === item.value ? 0 : -1"
-      class="inline-flex items-center gap-1.5 px-3.25 py-1.5 text-control leading-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      class="inline-flex text-xs items-center gap-1.5 px-3.25 py-1.5 text-nowrap leading-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="
         modelValue === item.value
           ? 'paper-segment-active'

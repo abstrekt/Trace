@@ -10,8 +10,8 @@ const LEGACY_KEY = "trace-panel-collapse";
  * from drifting from the one `clamp` actually enforces.
  */
 export const LAYOUT_LIMITS = {
-  taskWidth: { min: 200, max: 420 },
-  auditWidth: { min: 240, max: 480 },
+  taskWidth: { min: 200, max: 280 },
+  auditWidth: { min: 250, max: 400 },
   vendorPaneHeight: {
     min: 120,
     max: 520,
@@ -22,7 +22,7 @@ export const LAYOUT_LIMITS = {
 
 const DEFAULTS: DebuggerLayoutState = {
   taskWidth: 260,
-  auditWidth: 300,
+  auditWidth: 380,
   vendorPaneHeight: 280,
   taskOpen: true,
   detailOpen: true,
@@ -40,6 +40,40 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Vendor/activity split bounds — activity capped at 50% of the container. */
+export function vendorPaneHeightBounds(containerHeight?: number) {
+  const limits = LAYOUT_LIMITS.vendorPaneHeight;
+  if (!containerHeight) {
+    return { min: limits.min, max: limits.max };
+  }
+  const half = containerHeight * 0.5;
+  const vendorMin = Math.max(limits.min, half);
+  const vendorMax = Math.min(limits.max, containerHeight - limits.activityMin);
+  return { min: vendorMin, max: Math.max(vendorMin, vendorMax) };
+}
+
+function normalizeState(state: DebuggerLayoutState): DebuggerLayoutState {
+  return {
+    taskWidth: clamp(
+      state.taskWidth,
+      LAYOUT_LIMITS.taskWidth.min,
+      LAYOUT_LIMITS.taskWidth.max,
+    ),
+    auditWidth: clamp(
+      state.auditWidth,
+      LAYOUT_LIMITS.auditWidth.min,
+      LAYOUT_LIMITS.auditWidth.max,
+    ),
+    vendorPaneHeight: clamp(
+      state.vendorPaneHeight,
+      LAYOUT_LIMITS.vendorPaneHeight.min,
+      LAYOUT_LIMITS.vendorPaneHeight.max,
+    ),
+    taskOpen: state.taskOpen,
+    detailOpen: state.detailOpen,
+  };
+}
+
 function readState(): DebuggerLayoutState {
   const base = { ...DEFAULTS };
 
@@ -49,13 +83,13 @@ function readState(): DebuggerLayoutState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<DebuggerLayoutState>;
-      return {
+      return normalizeState({
         taskWidth: parsed.taskWidth ?? base.taskWidth,
         auditWidth: parsed.auditWidth ?? base.auditWidth,
         vendorPaneHeight: parsed.vendorPaneHeight ?? base.vendorPaneHeight,
         taskOpen: parsed.taskOpen ?? base.taskOpen,
         detailOpen: parsed.detailOpen ?? base.detailOpen,
-      };
+      });
     }
   } catch {
     // fall through to legacy migration
@@ -112,30 +146,43 @@ export function useDebuggerLayout() {
   );
 
   function resizeTask(delta: number) {
-    taskWidth.value = clamp(
-      taskWidth.value + delta,
-      LAYOUT_LIMITS.taskWidth.min,
-      LAYOUT_LIMITS.taskWidth.max,
-    );
+    const { min, max } = LAYOUT_LIMITS.taskWidth;
+    const next = taskWidth.value + delta;
+    if (next < min) {
+      taskOpen.value = false;
+      taskWidth.value = min;
+      return;
+    }
+    taskWidth.value = clamp(next, min, max);
   }
 
   function resizeAudit(delta: number) {
-    auditWidth.value = clamp(
-      auditWidth.value - delta,
-      LAYOUT_LIMITS.auditWidth.min,
-      LAYOUT_LIMITS.auditWidth.max,
-    );
+    const { min, max } = LAYOUT_LIMITS.auditWidth;
+    const next = auditWidth.value - delta;
+    if (next < min) {
+      detailOpen.value = false;
+      auditWidth.value = min;
+      return;
+    }
+    auditWidth.value = clamp(next, min, max);
   }
 
   function resizeVendorPane(delta: number, containerHeight?: number) {
-    const limits = LAYOUT_LIMITS.vendorPaneHeight;
-    const maxFromContainer = containerHeight
-      ? containerHeight - limits.activityMin
-      : limits.max;
+    const bounds = vendorPaneHeightBounds(containerHeight);
     vendorPaneHeight.value = clamp(
       vendorPaneHeight.value + delta,
-      limits.min,
-      Math.min(limits.max, maxFromContainer),
+      bounds.min,
+      bounds.max,
+    );
+  }
+
+  function clampVendorPaneHeight(containerHeight?: number) {
+    if (!containerHeight) return;
+    const bounds = vendorPaneHeightBounds(containerHeight);
+    vendorPaneHeight.value = clamp(
+      vendorPaneHeight.value,
+      bounds.min,
+      bounds.max,
     );
   }
 
@@ -160,6 +207,7 @@ export function useDebuggerLayout() {
     resizeTask,
     resizeAudit,
     resizeVendorPane,
+    clampVendorPaneHeight,
     resetTaskWidth,
     resetAuditWidth,
     resetVendorPaneHeight,

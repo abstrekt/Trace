@@ -1,6 +1,11 @@
-import { formatLocalTime, formatUtcTime } from "~~/shared/utils/labels";
+import {
+  formatDay,
+  formatLocalDay,
+  formatLocalTime,
+  formatUtcTime,
+} from "~~/shared/utils/labels";
 
-/** Local `6:23am (IST)` after mount; UTC placeholder on SSR to avoid hydration mismatch. */
+/** Local `6:23am` after mount; UTC placeholder on SSR to avoid hydration mismatch. */
 export function useLocalTimeDisplay() {
   const ready = ref(false);
 
@@ -12,5 +17,11 @@ export function useLocalTimeDisplay() {
     return ready.value ? formatLocalTime(value) : formatUtcTime(value);
   }
 
-  return { displayLocalTime: display };
+  function displayDatetime(value: Date | string): string {
+    return ready.value
+      ? `${formatLocalDay(value)}, ${formatLocalTime(value)}`
+      : `${formatDay(value)}, ${formatUtcTime(value)}`;
+  }
+
+  return { displayLocalTime: display, displayLocalDateTime: displayDatetime };
 }

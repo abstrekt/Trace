@@ -165,11 +165,34 @@ function toDate(value: Date | string | null | undefined): Date | null {
  * happens to be reading: the stored instant is UTC, so that's what's shown.
  *
  * No zero-padding on the day — `9-Aug-2026`, not `09-Aug-2026`.
+ *
+ * Used as SSR placeholder for `formatLocalDay` (which pairs with
+ * `formatLocalTime`). After mount in a browser, `formatLocalDay` shows the
+ * local date instead, avoiding hydration mismatch while keeping date/time in
+ * sync across the UTC/local day boundary.
  */
 export function formatDay(value: Date | string | null | undefined): string {
   const date = toDate(value);
   if (!date) return EMPTY_DATE;
   return `${date.getUTCDate()}-${MONTH_ABBREVIATIONS[date.getUTCMonth()]}-${date.getUTCFullYear()}`;
+}
+
+/**
+ * Browser-local date — same shape as `formatDay` (`9-Aug-2026`) but built
+ * from local calendar date instead of UTC. Pairs with `formatLocalTime` to
+ * show a consistent local date/time for timestamps that span the UTC/local
+ * day boundary.
+ *
+ * Call from the client after hydration, or gate with `useLocalTimeDisplay`
+ * so SSR can show `formatDay` first (which uses UTC, avoiding hydration
+ * mismatch). Hover `title` should carry `toIsoTimestamp`.
+ */
+export function formatLocalDay(
+  value: Date | string | null | undefined,
+): string {
+  const date = toDate(value);
+  if (!date) return EMPTY_DATE;
+  return `${date.getDate()}-${MONTH_ABBREVIATIONS[date.getMonth()]}-${date.getFullYear()}`;
 }
 
 /**
@@ -244,44 +267,19 @@ function formatClock12(date: Date, utc: boolean): string {
   return `${hour12}:${String(minutes).padStart(2, "0")}${period}`;
 }
 
-/** Short TZ label in parentheses — `IST`, not `GMT+5:30`. */
-function localTimezoneAbbrev(date: Date): string {
-  const locales = ["en-IN", "en-US", "en-GB"];
-  const attempts: Intl.DateTimeFormatOptions["timeZoneName"][] = [
-    "short",
-    "shortGeneric",
-  ];
-  let fallback = "";
-
-  for (const locale of locales) {
-    for (const timeZoneName of attempts) {
-      try {
-        const parts = new Intl.DateTimeFormat(locale, {
-          timeZoneName,
-        }).formatToParts(date);
-        const abbr =
-          parts.find((part) => part.type === "timeZoneName")?.value ?? "";
-        if (!abbr) continue;
-        if (!fallback) fallback = abbr;
-        if (!abbr.startsWith("GMT")) return abbr;
-      } catch {
-        continue;
-      }
-    }
-  }
-
-  return fallback;
-}
-
 /** SSR placeholder — same shape as local display, UTC clock. */
 export function formatUtcTime(value: Date | string): string {
   const date = toDate(value);
   if (!date) return EMPTY_DATE;
-  return `${formatClock12(date, true)} (UTC)`;
+  return formatClock12(date, true);
 }
 
 /**
- * Browser-local clock — `6:23am (IST)`.
+ * Browser-local clock — `6:23am`.
+ *
+ * No timezone abbreviation in the visible label — the full ISO instant is
+ * already available on hover via `toIsoTimestamp`, so a parenthetical like
+ * `(IST)` on every timestamp was information already stated, restated.
  *
  * Call from the client after hydration, or gate with `useLocalTimeDisplay` so
  * SSR can show `formatUtcTime` first. Hover `title` should carry `toIsoTimestamp`.
@@ -289,9 +287,7 @@ export function formatUtcTime(value: Date | string): string {
 export function formatLocalTime(value: Date | string): string {
   const date = toDate(value);
   if (!date) return EMPTY_DATE;
-  const clock = formatClock12(date, false);
-  const abbr = localTimezoneAbbrev(date);
-  return abbr ? `${clock} (${abbr})` : clock;
+  return formatClock12(date, false);
 }
 
 export function toIsoTimestamp(

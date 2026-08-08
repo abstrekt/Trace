@@ -101,7 +101,7 @@ const { nodeTone, rowTone, decisionTone, confidenceTone } = useStatusTone();
             variant="plain"
             :label="actorLabel('human')"
             icon="i-lucide-user"
-            tone="text-primary"
+            tone="text-cobalt-600 dark:text-cobalt-300"
           />
         </template>
       </span>
@@ -126,9 +126,9 @@ const { nodeTone, rowTone, decisionTone, confidenceTone } = useStatusTone();
     </div>
 
     <UButton
-      size="xs"
-      variant="outline"
-      color="neutral"
+      size="sm"
+      variant="soft"
+      color="primary"
       icon="i-lucide-hat-glasses"
       block
       :data-testid="`debug-detail-${vendor.vendorId}`"

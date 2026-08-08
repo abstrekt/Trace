@@ -9,7 +9,6 @@ import { buildAuditExport } from "~~/shared/utils/auditExport";
 import type { TraceEvent } from "~~/shared/types/events";
 import { auditTrail } from "~~/shared/utils/events";
 import { actorIcon, actorLabel, toIsoTimestamp } from "~~/shared/utils/labels";
-import { vendorById } from "~~/fixtures/vendors";
 
 const props = defineProps<{
   events: TraceEvent[];
@@ -40,10 +39,12 @@ const filterCounts = computed(() => ({
 }));
 
 const visibleEntries = computed(() =>
-  filterAuditEntries(entries.value, {
-    activityFilter: activityFilter.value,
-    vendorId: effectiveVendorId.value,
-  }),
+  [
+    ...filterAuditEntries(entries.value, {
+      activityFilter: activityFilter.value,
+      vendorId: effectiveVendorId.value,
+    }),
+  ].reverse(),
 );
 
 const activityFilters: { id: AuditActivityFilter; label: string }[] = [
@@ -51,10 +52,6 @@ const activityFilters: { id: AuditActivityFilter; label: string }[] = [
   { id: "human", label: "Human actions" },
   { id: "superseded", label: "Superseded" },
 ];
-
-function vendorName(id: string) {
-  return vendorById(id)?.name ?? id;
-}
 
 function exportAuditTrail() {
   const sessionId = props.events[0]?.sessionId;
@@ -72,7 +69,7 @@ function exportAuditTrail() {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col p-4 text-sm">
+  <div class="flex h-full min-h-0 flex-col p-4 pt-2 text-sm">
     <div class="mb-2 flex items-center justify-between gap-2">
       <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">
         Activity
@@ -91,6 +88,7 @@ function exportAuditTrail() {
       <UiSegmentedControl
         label="Filter activity"
         :model-value="activityFilter"
+        class=""
         :items="
           activityFilters.map((f) => ({
             label: f.label,
@@ -112,78 +110,88 @@ function exportAuditTrail() {
         No events match this filter.
       </p>
 
-      <ol v-else class="space-y-1.5">
-        <li v-for="entry in visibleEntries" :key="entry.id">
-          <article
-            class="flex items-start gap-2 rounded-[--ui-radius] border px-2.5 py-2"
-            :class="
-              entry.supersededBy
-                ? 'border-dashed border-warning/70 bg-warning/5'
-                : 'border-default'
-            "
-          >
-            <div class="min-w-0 flex-1">
-              <div class="mb-1 flex items-start justify-between gap-2">
-                <time
-                  class="shrink-0 text-xs tabular-nums text-muted"
-                  :datetime="toIsoTimestamp(entry.createdAt)"
-                  :title="toIsoTimestamp(entry.createdAt)"
-                >
-                  {{ displayLocalTime(entry.createdAt) }}
-                </time>
-                <span
-                  class="truncate text-xs text-muted"
-                  :title="entry.vendorId"
-                >
-                  {{ vendorName(entry.vendorId) }}
-                </span>
-              </div>
+      <!--
+        A timeline, not a stack of cards. Rows aren't selectable — there's
+        never been a click handler on the row itself, only on the "View in
+        graph" button — but a bordered, padded box around each entry read as
+        one anyway. A rail (dot + connecting line) plus unboxed content reads
+        as a record to scan, not a list of buttons.
+      -->
+      <ol v-else>
+        <li
+          v-for="(entry, index) in visibleEntries"
+          :key="entry.id"
+          class="flex gap-3"
+        >
+          <div class="flex w-2 shrink-0 flex-col items-center">
+            <span
+              class="mt-1 size-2 shrink-0 rounded-full border-2 bg-default"
+              :class="entry.supersededBy ? 'border-warning' : 'border-default'"
+              aria-hidden="true"
+            />
+            <span
+              v-if="index < visibleEntries.length - 1"
+              class="mt-1 w-px flex-1 bg-border"
+              aria-hidden="true"
+            />
+          </div>
 
-              <p class="truncate font-medium text-default">
-                {{ auditEntrySummary(entry, events) }}
-              </p>
-
-              <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-                <UiStatusBadge
-                  variant="plain"
-                  class="shrink-0"
-                  :label="actorLabel(entry.actor)"
-                  :icon="actorIcon(entry.actor)"
-                  :tone="
-                    entry.actor === 'human' ? 'text-primary' : 'text-muted'
-                  "
+          <div class="relative min-w-0 flex-1 pb-2">
+            <div class="mb-1 flex items-start justify-between gap-2">
+              <time
+                class="shrink-0 text-xs tabular-nums text-muted"
+                :datetime="toIsoTimestamp(entry.createdAt)"
+                :title="toIsoTimestamp(entry.createdAt)"
+              >
+                {{ displayLocalTime(entry.createdAt) }}
+              </time>
+              <button
+                type="button"
+                class="group/open flex items-center gap-1 rounded-[--ui-radius] px-1.5 py-1 text-xs text-muted hover:bg-elevated hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+                :aria-label="`View ${auditEntrySummary(entry, events)} in graph`"
+                :data-event-id="entry.id"
+                data-testid="audit-open-in-graph"
+                @click="emit('openInGraph', entry)"
+              >
+                <UIcon
+                  name="i-lucide-external-link"
+                  class="size-3.5 shrink-0"
+                  aria-hidden="true"
                 />
-                <span class="text-xs uppercase text-muted">{{
-                  entry.phase
-                }}</span>
-              </div>
-
-              <p v-if="entry.supersededBy" class="mt-1.5 text-xs text-warning">
-                Replaced by a later correction
-              </p>
+                <span
+                  class="max-w-0 overflow-hidden whitespace-nowrap transition-[max-width] duration-200 ease-out group-hover/open:max-w-22"
+                  aria-hidden="true"
+                >
+                  View in graph
+                </span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              class="group/open shrink-0 flex items-center gap-1 rounded-[--ui-radius] px-1.5 py-1 text-xs text-muted hover:bg-elevated hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              :aria-label="`Open ${auditEntrySummary(entry, events)} in graph`"
-              :data-event-id="entry.id"
-              data-testid="audit-open-in-graph"
-              @click="emit('openInGraph', entry)"
-            >
-              <UIcon
-                name="i-lucide-external-link"
-                class="size-3.5 shrink-0"
-                aria-hidden="true"
+            <p class="truncate font-medium text-default">
+              {{ auditEntrySummary(entry, events) }}
+            </p>
+
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <UiStatusBadge
+                variant="plain"
+                class="shrink-0"
+                :label="actorLabel(entry.actor)"
+                :icon="actorIcon(entry.actor)"
+                :tone="
+                  entry.actor === 'human'
+                    ? 'text-cobalt-600 dark:text-cobalt-300'
+                    : 'text-muted'
+                "
               />
-              <span
-                class="max-w-0 overflow-hidden whitespace-nowrap transition-[max-width] duration-200 ease-out group-hover/open:max-w-22"
-                aria-hidden="true"
-              >
-                Open in graph
-              </span>
-            </button>
-          </article>
+              <span class="text-xs uppercase text-muted">{{
+                entry.phase
+              }}</span>
+            </div>
+
+            <p v-if="entry.supersededBy" class="mt-1.5 text-xs text-warning">
+              Replaced by a later correction
+            </p>
+          </div>
         </li>
       </ol>
     </div>

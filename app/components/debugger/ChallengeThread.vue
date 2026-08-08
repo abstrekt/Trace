@@ -56,6 +56,27 @@ function applyStarter(text: string) {
 }
 
 /**
+ * The documents the operator is citing while arguing — the same context
+ * field and the same chips as the manual form's `toggleEvidence`
+ * (`NodeDetail.vue`), so a selection made mid-conversation survives into the
+ * form if the operator ends up there: `SKIP_TO_FORM` assigns nothing, so
+ * whatever `evidenceRefs` already holds carries straight through. Picked
+ * from what this run perceived, not uploaded — same reasoning as the form:
+ * a citation has to be something the run could actually have seen.
+ */
+function toggleEvidence(type: string) {
+  const current = props.replay.context.value.evidenceRefs;
+  const next = current.includes(type)
+    ? current.filter((ref) => ref !== type)
+    : [...current, type];
+  props.replay.change(
+    props.replay.context.value.reasoning,
+    props.replay.context.value.disputedCriterion,
+    next,
+  );
+}
+
+/**
  * Enter sends, Shift+Enter breaks the line — the convention for a composer.
  * IME composition is excluded so committing a candidate doesn't submit
  * a half-typed message.
@@ -269,6 +290,45 @@ const { slideUp } = useMotionPresets();
       </div>
 
       <p class="text-xs text-muted">Enter to send · Shift+Enter for new line</p>
+
+      <!-- Same fieldset as the manual form's citation chips
+           (`NodeDetail.vue`), over the same `evidenceRefs` context — a doc
+           picked while arguing is still there if the operator ends up in
+           the form. -->
+      <fieldset v-if="documents?.length" class="space-y-1.5">
+        <legend class="text-xs font-medium">
+          Which documents are you relying on?
+          <span class="text-muted font-normal">(optional)</span>
+        </legend>
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="doc in documents"
+            :key="doc.type"
+            type="button"
+            :data-testid="`challenge-evidence-toggle-${doc.type}`"
+            :aria-pressed="replay.context.value.evidenceRefs.includes(doc.type)"
+            :disabled="asking"
+            class="inline-flex items-center gap-1 rounded-[--ui-radius] border px-1.5 py-0.5 text-xs transition-colors duration-200 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            :class="
+              replay.context.value.evidenceRefs.includes(doc.type)
+                ? 'border-primary text-primary bg-elevated'
+                : 'border-default text-muted hover:bg-elevated'
+            "
+            @click="toggleEvidence(doc.type)"
+          >
+            <UIcon
+              :name="
+                replay.context.value.evidenceRefs.includes(doc.type)
+                  ? 'i-lucide-check'
+                  : 'i-lucide-paperclip'
+              "
+              class="size-3 shrink-0"
+              aria-hidden="true"
+            />
+            {{ documentLabel(doc.type) }}
+          </button>
+        </div>
+      </fieldset>
 
       <div class="flex flex-wrap gap-2">
         <UButton

@@ -3,7 +3,10 @@ import type { TraceEvent } from "~~/shared/types/events";
 import type { VendorFilters } from "~/composables/useAuditRows";
 import { activePath, perceivedRecord } from "~~/shared/utils/events";
 import { apiMessage } from "~/machines/correction";
-import { LAYOUT_LIMITS } from "~/composables/useDebuggerLayout";
+import {
+  LAYOUT_LIMITS,
+  vendorPaneHeightBounds,
+} from "~/composables/useDebuggerLayout";
 
 /**
  * Trace, whole.
@@ -179,14 +182,26 @@ const {
   resizeTask,
   resizeAudit,
   resizeVendorPane,
+  clampVendorPaneHeight,
   resetTaskWidth,
   resetAuditWidth,
   resetVendorPaneHeight,
 } = useDebuggerLayout();
 
+const vendorPaneBounds = computed(() =>
+  vendorPaneHeightBounds(vendorSplitRef.value?.clientHeight),
+);
+
 function onResizeVendorPane(delta: number) {
   resizeVendorPane(delta, vendorSplitRef.value?.clientHeight);
 }
+
+watch(
+  () => vendorSplitRef.value?.clientHeight,
+  (height) => {
+    if (height) clampVendorPaneHeight(height);
+  },
+);
 
 /* -------------------------------------------------------------------------
  * Actions
@@ -361,6 +376,16 @@ watch(
  */
 const correctionCount = computed(
   () => events.value.filter((e) => e.actor === "human").length,
+);
+
+/**
+ * Compensating actions — a correction whose act already ran, reversed
+ * without erasing that it happened (see `decisions.md`, "Compensating
+ * actions"). The product's most distinctive mechanic had no surface in the
+ * Run overview stats at all; this is that surface.
+ */
+const reversedCount = computed(
+  () => events.value.filter((e) => e.compensates).length,
 );
 
 /**
@@ -602,6 +627,7 @@ watch(
             :decided-count="decidedCount"
             :attention-count="attentionCount"
             :correction-count="correctionCount"
+            :reversed-count="reversedCount"
             :started-at="runStartedAt"
             @open-queue="filterToAttention"
           />
@@ -751,8 +777,8 @@ watch(
                   inline
                   label="Resize vendor decision section"
                   :value="vendorPaneHeight"
-                  :min="LAYOUT_LIMITS.vendorPaneHeight.min"
-                  :max="LAYOUT_LIMITS.vendorPaneHeight.max"
+                  :min="vendorPaneBounds.min"
+                  :max="vendorPaneBounds.max"
                   @resize="onResizeVendorPane"
                   @reset="resetVendorPaneHeight"
                 />

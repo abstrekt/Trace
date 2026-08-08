@@ -347,6 +347,22 @@ export function createCorrectionMachine(services: CorrectionServices) {
           },
         },
         on: {
+          // The operator citing documents while still arguing, not yet
+          // submitting — same shape as `editing`'s handler, since it's the
+          // same context field either form writes. Carries forward untouched
+          // into `editing` via SKIP_TO_FORM (which assigns nothing); a doc
+          // picked here and then overridden by ACCEPT_PROPOSAL is
+          // intentional — accepting the agent's proposal takes *its*
+          // citations, not the operator's own in-progress ones.
+          CHANGE: {
+            actions: assign({
+              reasoning: ({ event }) => event.reasoning,
+              disputedCriterion: ({ event, context }) =>
+                event.disputedCriterion ?? context.disputedCriterion,
+              evidenceRefs: ({ event, context }) =>
+                event.evidenceRefs ?? context.evidenceRefs,
+            }),
+          },
           // Carries the agent's proposal into the form as a starting point.
           // Every field stays editable — the operator signs this, not the agent.
           ACCEPT_PROPOSAL: {

@@ -304,8 +304,11 @@ describe("buildGraph — superseded history", () => {
       .map((n) => n.position.y);
 
     expect(new Set(ys).size).toBe(3);
-    expect(nodes.find((n) => n.id === "d1")!.data.generation).toBe(2);
-    expect(nodes.find((n) => n.id === "d2")!.data.generation).toBe(1);
+    // Generation counts forward from the root (d1, the original decision) —
+    // stable regardless of how many further corrections land — not backward
+    // from whichever generation happens to be live right now.
+    expect(nodes.find((n) => n.id === "d1")!.data.generation).toBe(1);
+    expect(nodes.find((n) => n.id === "d2")!.data.generation).toBe(2);
   });
 });
 
@@ -397,6 +400,33 @@ describe("buildGraph — a compensated lane", () => {
 
   const graph = () => buildGraph(compensated);
   const nodeById = (id: string) => graph().nodes.find((n) => n.id === id)!;
+
+  /**
+   * d2 replaced by d3, itself the product of a second compensating
+   * correction (a3 reverses a2). Shared by the "forks to every generation"
+   * test and the connectivity regression test below it — both need a vendor
+   * corrected twice to exercise generations past the first.
+   */
+  const twice: TraceEvent[] = [
+    ...compensated.map((e) =>
+      e.id === "d2" ? { ...e, supersededBy: "d3" } : e,
+    ),
+    evt({
+      id: "d3",
+      phase: "decide",
+      sequence: 8,
+      actor: "human",
+      forkedFrom: "d2",
+    }),
+    evt({
+      id: "a3",
+      phase: "act",
+      sequence: 9,
+      compensates: "a2",
+      output: { action: "access-revoked" },
+    }),
+    evt({ id: "o3", phase: "observe", sequence: 10 }),
+  ];
 
   it("puts the second pass in the same four columns, not a fifth and sixth", () => {
     // The defect this replaces: `x` came from `sequence`, so sequences 5–7
@@ -535,34 +565,29 @@ describe("buildGraph — a compensated lane", () => {
   });
 
   it("forks to every generation of a vendor corrected twice", () => {
-    // d2 replaced by d5 replaced by d8, each pass reversing the last. Every
-    // decision was made on the one perceive, so every decision hangs off it.
-    const twice: TraceEvent[] = [
-      ...compensated.map((e) =>
-        e.id === "d2" ? { ...e, supersededBy: "d3" } : e,
-      ),
-      evt({
-        id: "d3",
-        phase: "decide",
-        sequence: 8,
-        actor: "human",
-        forkedFrom: "d2",
-      }),
-      evt({
-        id: "a3",
-        phase: "act",
-        sequence: 9,
-        compensates: "a2",
-        output: { action: "access-revoked" },
-      }),
-      evt({ id: "o3", phase: "observe", sequence: 10 }),
-    ];
-
+    // d2 replaced by d3, each pass reversing the last. Every decision was
+    // made on the one perceive, so every decision hangs off it.
     const into = buildGraph(twice)
       .edges.filter((e) => e.kind === "flow" && e.source === "p1")
       .map((e) => e.target);
 
     expect(into).toEqual(expect.arrayContaining(["d1", "d2", "d3"]));
+  });
+
+  it("connects a stacked-in-row superseded decision to its own act, for every generation", () => {
+    // d1's own D→A edge always worked (p1 and a1 stay adjacent in `live` no
+    // matter how many corrections land). d2's is the regression case: once
+    // d2 is itself superseded by d3, it drops out of `live`, and the pair
+    // that now straddles its vacated slot is o1→a2 — column-decreasing, so
+    // the cross-cycle guard used to eat it before the `between` lookup ever
+    // ran, leaving d2 with no path to a2 at all.
+    const flow = buildGraph(twice)
+      .edges.filter((e) => e.kind === "flow")
+      .map(({ source, target }) => [source, target]);
+
+    expect(flow).toContainEqual(["d1", "a1"]);
+    expect(flow).toContainEqual(["d2", "a2"]);
+    expect(flow).toContainEqual(["d3", "a3"]);
   });
 
   it("measures the edge across an emptied column as the longer one it is", () => {

@@ -12,11 +12,15 @@ import { toIsoTimestamp } from "~~/shared/utils/labels";
  * stats (`decidedCount`, `correctionCount`) moved in from the page header,
  * which now carries only product identity.
  */
-defineProps<{
+const props = defineProps<{
   vendorCount: number;
   decidedCount: number;
   attentionCount: number;
   correctionCount: number;
+  /** Compensating actions — a correction whose act already ran, reversed
+   *  without erasing that it happened. See `decisions.md`, "Compensating
+   *  actions". */
+  reversedCount: number;
   /** Earliest event's timestamp — see `runStartedAt` in `index.vue` for why
    *  this isn't just the most recent decision. */
   startedAt?: string | Date;
@@ -29,11 +33,25 @@ defineProps<{
 defineEmits<{ "open-queue": [] }>();
 
 const { nodeTone } = useStatusTone();
-const { displayLocalTime } = useLocalTimeDisplay();
+const { displayLocalDateTime } = useLocalTimeDisplay();
 
 /** `REVIEW_THRESHOLD` never changes at runtime — a plain constant, not a
  *  computed. */
 const thresholdPct = Math.round(REVIEW_THRESHOLD * 100);
+
+/**
+ * Whether "Started" needs the full row to itself. `Corrected` and `Reversed`
+ * are both optional cells ahead of it in the two-column grid — present or
+ * absent independently — so whether `Started` lands in a fresh row's first
+ * cell (needs the span) or a second cell already started by one of them
+ * (doesn't) depends on how many of the two rendered, not just one of them.
+ */
+const startedSpansFull = computed(
+  () =>
+    (Number(props.correctionCount > 0) + Number(props.reversedCount > 0)) %
+      2 ===
+    0,
+);
 </script>
 
 <template>
@@ -56,66 +74,83 @@ const thresholdPct = Math.round(REVIEW_THRESHOLD * 100);
          rather than one run-on sentence carrying both. "processor-tier
          access" isn't restated here; the Policy block below states it
          precisely, so the first line only carries what that block doesn't. -->
-    <div class="max-w-[70ch] space-y-2 text-sm text-muted">
-      <p>
-        Quarterly review confirming each vendor still qualifies for the access
-        it currently holds.
+    <div class="space-y-1.5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+        Summary
       </p>
-      <p>
-        Each vendor moves through Perceive → Decide → Act → Observe. Anything
-        the agent isn't confident enough to decide alone stops here for a human.
-      </p>
+      <div class="max-w-[70ch] space-y-2 text-sm text-muted">
+        <p>
+          Quarterly review confirming each vendor still qualifies for the access
+          it currently holds.
+        </p>
+        <p>
+          Each vendor moves through Perceive → Decide → Act → Observe. Anything
+          the agent isn't confident enough to decide alone stops here for a
+          human.
+        </p>
+      </div>
     </div>
 
-    <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-      <div>
-        <dt class="text-xs text-muted">Decided</dt>
-        <dd class="font-medium">{{ decidedCount }} of {{ vendorCount }}</dd>
-      </div>
-      <div>
-        <dt class="text-xs text-muted">Needs attention</dt>
-        <dd :class="attentionCount ? nodeTone('blocked').text : 'text-success'">
-          <component
-            :is="attentionCount ? 'button' : 'span'"
-            :type="attentionCount ? 'button' : undefined"
-            class="flex items-center gap-1 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            :class="attentionCount ? 'hover:underline' : ''"
-            :aria-label="
-              attentionCount
-                ? `Show only the ${attentionCount} vendors at the review gate`
-                : undefined
-            "
-            @click="attentionCount && $emit('open-queue')"
+    <div class="space-y-1.5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+        Metrics
+      </p>
+      <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+        <div>
+          <dt class="text-xs text-muted">Decided</dt>
+          <dd class="font-medium">{{ decidedCount }} of {{ vendorCount }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-muted">Needs attention</dt>
+          <dd
+            :class="attentionCount ? nodeTone('blocked').text : 'text-success'"
           >
-            <UIcon
-              :name="
+            <component
+              :is="attentionCount ? 'button' : 'span'"
+              :type="attentionCount ? 'button' : undefined"
+              class="flex items-center gap-1 font-medium rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :class="attentionCount ? 'hover:underline' : ''"
+              :aria-label="
                 attentionCount
-                  ? 'i-lucide-circle-alert'
-                  : 'i-lucide-circle-check-big'
+                  ? `Show only the ${attentionCount} vendors at the review gate`
+                  : undefined
               "
-              class="size-3.5 shrink-0"
-              aria-hidden="true"
-            />
-            {{ attentionCount }}
-          </component>
-        </dd>
-      </div>
-      <div v-if="correctionCount">
-        <dt class="text-xs text-muted">Corrected</dt>
-        <dd class="font-medium">{{ correctionCount }}</dd>
-      </div>
-      <div v-if="startedAt" :class="correctionCount ? '' : 'col-span-2'">
-        <dt class="text-xs text-muted">Started</dt>
-        <dd class="font-medium">
-          <time
-            :datetime="toIsoTimestamp(startedAt)"
-            :title="toIsoTimestamp(startedAt)"
-          >
-            {{ displayLocalTime(startedAt) }}
-          </time>
-        </dd>
-      </div>
-    </dl>
+              @click="attentionCount && $emit('open-queue')"
+            >
+              <UIcon
+                :name="
+                  attentionCount
+                    ? 'i-lucide-circle-alert'
+                    : 'i-lucide-circle-check-big'
+                "
+                class="size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              {{ attentionCount }}
+            </component>
+          </dd>
+        </div>
+        <div v-if="correctionCount">
+          <dt class="text-xs text-muted">Corrected</dt>
+          <dd class="font-medium">{{ correctionCount }}</dd>
+        </div>
+        <div v-if="reversedCount">
+          <dt class="text-xs text-muted">Reversed</dt>
+          <dd class="font-medium">{{ reversedCount }}</dd>
+        </div>
+        <div v-if="startedAt" :class="startedSpansFull ? 'col-span-2' : ''">
+          <dt class="text-xs text-muted">Started</dt>
+          <dd class="font-medium">
+            <time
+              :datetime="toIsoTimestamp(startedAt)"
+              :title="toIsoTimestamp(startedAt)"
+            >
+              {{ displayLocalDateTime(startedAt) }}
+            </time>
+          </dd>
+        </div>
+      </dl>
+    </div>
 
     <!-- The workflow's own rules, stated once, up front, rather than only
          ever appearing repeated on every gated Decide card's policy check. -->

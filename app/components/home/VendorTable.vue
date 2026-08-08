@@ -247,7 +247,7 @@ const summaryTooltipUi = {
               variant="plain"
               :label="actorLabel('human')"
               icon="i-lucide-user"
-              tone="text-muted"
+              tone="text-cobalt-600 dark:text-cobalt-300"
             />
           </div>
         </td>

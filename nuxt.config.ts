@@ -18,6 +18,16 @@ export default defineNuxtConfig({
 
   modules: ["@nuxt/ui", "@vueuse/motion/nuxt", "@nuxt/fonts"],
 
+  // Light by default rather than following the OS/browser preference — a
+  // reviewer's system theme shouldn't decide which mode they land on.
+  // `UiColorModeToggle` still sets `colorMode.preference` explicitly on
+  // click, so manual switching (and its `localStorage` persistence) is
+  // unaffected; this only changes the unvisited-session default.
+  colorMode: {
+    preference: "light",
+    fallback: "light",
+  },
+
   fonts: {
     families: [
       { name: "Geist", provider: "google", global: true },

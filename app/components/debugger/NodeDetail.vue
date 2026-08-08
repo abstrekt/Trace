@@ -421,7 +421,9 @@ const { slideUp } = useMotionPresets();
               <span class="ml-auto text-muted">{{ stepLabel }}</span>
             </p>
 
-            <h2 class="text-lg font-semibold leading-tight">{{ headline }}</h2>
+            <h2 class="text-xs py-1">
+              {{ headline }}
+            </h2>
 
             <p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
               <UiStatusBadge
@@ -435,7 +437,13 @@ const { slideUp } = useMotionPresets();
               <span v-if="confidenceBadge" aria-hidden="true">·</span>
               <span class="truncate">{{ vendorName }}</span>
               <span aria-hidden="true">·</span>
-              <span>
+              <span
+                :class="
+                  event.actor === 'human'
+                    ? 'font-medium text-cobalt-600 dark:text-cobalt-300'
+                    : ''
+                "
+              >
                 {{
                   event.actor === "human"
                     ? "Corrected by an operator"
@@ -659,7 +667,7 @@ const { slideUp } = useMotionPresets();
               :class="
                 highlightedDoc === doc.type
                   ? 'bg-elevated border-border-accented'
-                  : 'border-default'
+                  : 'border-transparent'
               "
             >
               <div class="flex items-baseline justify-between gap-2">
