@@ -25,7 +25,8 @@ const props = withDefaults(
   },
 );
 
-const { fitView, getViewport, setViewport, onNodesInitialized } = useVueFlow();
+const { fitView, getViewport, setViewport, onNodesInitialized, findNode } =
+  useVueFlow();
 
 const lastFocusedId = ref<string | null>(null);
 const lastVendorFocusSeq = ref(0);
@@ -45,6 +46,27 @@ onNodesInitialized(() => {
   ready.value = true;
 });
 
+function nextFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+/**
+ * `fitView` only frames a node it has already measured, and dimensions land
+ * through VueFlow's own ResizeObserver cycle — a beat later than the `nextTick`
+ * the callers below already wait on. That gap is invisible for the initial
+ * load (`ready` doesn't flip until `onNodesInitialized` has measured
+ * everything), but a node born mid-session — a correction's forked decide
+ * card — hasn't been through that cycle yet, so `fitView` ran against a
+ * zero-size node and panned nowhere. Poll a few frames for real dimensions,
+ * bounded so a node that somehow never measures doesn't hang the focus.
+ */
+async function waitForMeasured(id: string, maxFrames = 5) {
+  for (let i = 0; i < maxFrames; i++) {
+    if (findNode(id)?.dimensions?.width) return;
+    await nextFrame();
+  }
+}
+
 /** Keeps the canvas clear of the frozen label column after a fit. */
 async function clampViewport() {
   const vp = getViewport();
@@ -56,6 +78,7 @@ async function focusNode(id: string | null) {
   if (!ready.value || !id || id === lastFocusedId.value) return;
   lastFocusedId.value = id;
   await nextTick();
+  await waitForMeasured(id);
   await fitView({ nodes: [id], padding: 0.4, duration: 200 });
   await clampViewport();
 }
@@ -77,6 +100,7 @@ async function focusVendor(request: { vendorId: string; seq: number } | null) {
   if (nodeIds.length === 0) return;
 
   await nextTick();
+  await Promise.all(nodeIds.map((id) => waitForMeasured(id)));
   await fitView({ nodes: nodeIds, padding: 0.3, duration: 200 });
   await clampViewport();
 }

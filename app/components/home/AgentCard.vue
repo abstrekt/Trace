@@ -59,17 +59,6 @@ const startedSpansFull = computed(
        the panel's subject, so stating it again here would be the second of
        two identical headings inside 60px. -->
   <section class="p-4 space-y-4">
-    <p>
-      <span class="paper-agent-chip">
-        <UIcon
-          name="i-lucide-bot"
-          class="size-3.5 shrink-0"
-          aria-hidden="true"
-        />
-        {{ AGENT_NAME }}
-      </span>
-    </p>
-
     <!-- Two thoughts, two paragraphs — what this run is, then how it works —
          rather than one run-on sentence carrying both. "processor-tier
          access" isn't restated here; the Policy block below states it
@@ -90,6 +79,26 @@ const startedSpansFull = computed(
         </p>
       </div>
     </div>
+
+    <!-- Who's running it, stated first — the panel's own opening line is
+         "who's running it, what policy it checks against, and how far along
+         it is," so identity leads rather than trailing after Policy as a
+         disconnected chip. -->
+    <section class="space-y-1.5">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+        Agent
+      </p>
+      <p class="">
+        <span class="paper-agent-chip">
+          <UIcon
+            name="i-lucide-bot"
+            class="size-3.5 shrink-0"
+            aria-hidden="true"
+          />
+          {{ AGENT_NAME }}
+        </span>
+      </p>
+    </section>
 
     <div class="space-y-1.5">
       <p class="text-xs font-semibold uppercase tracking-wide text-muted">
@@ -120,7 +129,7 @@ const startedSpansFull = computed(
               <UIcon
                 :name="
                   attentionCount
-                    ? 'i-lucide-circle-alert'
+                    ? 'i-lucide-triangle-alert'
                     : 'i-lucide-circle-check-big'
                 "
                 class="size-3.5 shrink-0"

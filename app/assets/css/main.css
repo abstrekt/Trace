@@ -362,7 +362,8 @@ input[type="radio"]:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  *::details-content {
     transition-duration: 0.001ms !important;
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
@@ -498,6 +499,33 @@ input[type="radio"]:not(:disabled) {
     linear-gradient(transparent, var(--ui-bg) 70%),
     radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 40%), transparent),
     radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 40%), transparent);
+}
+
+/*
+ * Animated `<details>` reveal, via the standards-track `::details-content`
+ * pseudo-element plus `interpolate-size` — no JS, and no fallback code path
+ * needed: a browser that doesn't recognise these properties just keeps the
+ * native instant show/hide it already had, so this is pure progressive
+ * enhancement. `allow-discrete` is what lets `content-visibility` itself
+ * transition, which is what keeps the collapsed content out of tab order
+ * without cutting the closing animation off mid-flight. Covered by the global
+ * `prefers-reduced-motion` duration collapse above, which lists
+ * `*::details-content` alongside `*::before`/`*::after` for exactly this.
+ */
+.details-animate {
+  interpolate-size: allow-keywords;
+}
+
+.details-animate::details-content {
+  overflow: hidden;
+  block-size: 0;
+  transition:
+    block-size 200ms ease-out,
+    content-visibility 200ms ease-out allow-discrete;
+}
+
+.details-animate[open]::details-content {
+  block-size: auto;
 }
 
 /* Dark tooltip surface — always blackish/white, independent of page theme. */

@@ -16,7 +16,7 @@ export const LAYOUT_LIMITS = {
     min: 120,
     max: 520,
     /** Activity pane keeps at least this much height when resizing. */
-    activityMin: 120,
+    activityMin: 72,
   },
 } as const;
 

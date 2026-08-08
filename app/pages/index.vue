@@ -595,7 +595,40 @@ watch(
       class="m-3"
     />
 
-    <p v-if="pending" class="p-4 text-sm text-muted" role="status">Loading…</p>
+    <!-- Mirrors the real three-column shape below rather than a bare
+         "Loading…" line, so the layout doesn't jump once data lands. -->
+    <div
+      v-if="pending"
+      class="flex-1 flex flex-col lg:flex-row gap-0 overflow-hidden p-3 min-h-0"
+      role="status"
+      aria-label="Loading audit workspace"
+    >
+      <div
+        class="shrink-0 min-h-0 rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mb-0 w-full p-4 space-y-3"
+        :style="{ width: `${taskWidth}px` }"
+      >
+        <USkeleton class="h-3.5 w-20" />
+        <USkeleton class="h-3 w-full" />
+        <USkeleton class="h-3 w-4/5" />
+        <USkeleton class="h-20 w-full rounded-panel" />
+      </div>
+
+      <div
+        class="flex-1 min-w-0 min-h-0 rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mx-3 lg:mb-0 p-4 space-y-3"
+      >
+        <USkeleton class="h-3.5 w-32" />
+        <USkeleton class="h-full w-full rounded-panel" />
+      </div>
+
+      <div
+        class="shrink-0 min-h-0 rounded-panel border border-default bg-default overflow-hidden w-full p-4 space-y-3"
+        :style="{ width: `${auditWidth}px` }"
+      >
+        <USkeleton class="h-3.5 w-24" />
+        <USkeleton class="h-24 w-full rounded-panel" />
+        <USkeleton class="h-24 w-full rounded-panel" />
+      </div>
+    </div>
 
     <UAlert
       v-else-if="error"
@@ -614,7 +647,7 @@ watch(
       <!-- Agent panel -->
       <aside
         v-show="!graphFullscreen"
-        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mb-0 w-full lg:w-(--panel-width)"
+        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden mb-3 lg:mb-0 w-full lg:w-(--panel-width) lg:transition-[width] lg:duration-200 lg:ease-out"
         :style="{ '--panel-width': taskOpen ? `${taskWidth}px` : '2rem' }"
       >
         <DebuggerPanelShell
@@ -737,7 +770,7 @@ watch(
       <aside
         id="node-detail"
         tabindex="-1"
-        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width) lg:self-stretch"
+        class="shrink-0 min-h-0 flex flex-col rounded-panel border border-default bg-default overflow-hidden w-full lg:w-(--panel-width) lg:self-stretch lg:transition-[width] lg:duration-200 lg:ease-out"
         :style="{ '--panel-width': detailOpen ? `${auditWidth}px` : '2rem' }"
       >
         <DebuggerPanelShell

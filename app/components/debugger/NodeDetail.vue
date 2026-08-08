@@ -643,6 +643,7 @@ const { slideUp } = useMotionPresets();
         <details
           v-if="documents.length"
           :open="documentsOpen"
+          class="details-animate"
           data-testid="documents"
         >
           <summary
@@ -658,7 +659,7 @@ const { slideUp } = useMotionPresets();
             />
             Documents on file ({{ documents.length }})
           </summary>
-          <ul class="mt-2 space-y-1">
+          <ul class="mt-2 divide-y divide-default">
             <li
               v-for="doc in documents"
               :id="`doc-${doc.type}`"
@@ -690,7 +691,7 @@ const { slideUp } = useMotionPresets();
         </details>
 
         <!-- Still a debugger: the exact payload stays one click away. -->
-        <details v-if="event.input">
+        <details v-if="event.input" class="details-animate">
           <!-- `text-muted`, not `text-dimmed`: dimmed is a decorative token
                (main.css says so) and measures 2.94:1 as text. -->
           <summary
