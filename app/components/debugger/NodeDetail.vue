@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { CriterionResult, TraceEvent } from "~~/shared/types/events";
-import type { ChallengeMessage } from "~~/shared/utils/challenge";
+import type {
+  ChallengeMessage,
+  Recommendation,
+} from "~~/shared/utils/challenge";
 import type { PerceivedRecord } from "~~/shared/utils/events";
 import { generalizeCorrection } from "~~/shared/utils/generalize";
 import { columnFor, PHASE_SEQUENCE } from "~~/shared/utils/graph";
@@ -276,9 +279,9 @@ watch(
  * "leave it alone" has to mean "keep what stands". The alternative, which is
  * what shipped, is a form whose outcome is a constant the operator never chose.
  */
-const currentRecommendation = computed(() => {
+const currentRecommendation = computed<Recommendation>(() => {
   const value = output.value.recommendation;
-  return typeof value === "string" ? value : "retain";
+  return isRecommendation(value) ? value : "retain";
 });
 
 /** Retain / revoke, in the operator's words, from the policy's own two. */
@@ -304,6 +307,16 @@ const submitLabel = computed(() => {
     ? "Correct the reasoning"
     : "Correct and reverse";
 });
+
+/**
+ * The radio group's own items are built from `RECOMMENDATIONS`, so the value
+ * coming back is always one of them — but `URadioGroup` types its emit as the
+ * generic acceptable-value union, so the narrowing has to happen here rather
+ * than being asserted away at the call site.
+ */
+function pickRecommendation(value: unknown) {
+  if (isRecommendation(value)) props.replay.setRecommendation(value);
+}
 
 function startEditing() {
   if (props.event)
@@ -890,7 +903,7 @@ const { slideUp } = useMotionPresets();
               legend="What should the outcome be?"
               :disabled="replay.isSubmitting.value"
               :ui="{ legend: 'text-xs font-medium' }"
-              @update:model-value="replay.setRecommendation(String($event))"
+              @update:model-value="pickRecommendation"
             />
 
             <label v-if="disputedCriterionOptions.length > 1" class="block">

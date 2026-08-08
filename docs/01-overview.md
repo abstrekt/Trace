@@ -27,3 +27,4 @@ Deployed — [live demo](https://trace-one-mauve.vercel.app) on Vercel + Neon. S
 - [`02-requirements.md`](./02-requirements.md) — functional and non-functional requirements, in/out of scope
 - [`03-architecture.md`](./03-architecture.md) — event schema, API contract, replay mechanics
 - [`05-build-plan.md`](./05-build-plan.md) — stack, repo layout, schedule
+- [`07-challenge-agent.md`](./07-challenge-agent.md) — the one live-model surface: request flow, prompt rules, validators, accepted risks

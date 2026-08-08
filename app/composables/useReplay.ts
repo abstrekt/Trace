@@ -3,6 +3,7 @@ import { $fetch } from "ofetch";
 import { apiMessage, createCorrectionMachine } from "~/machines/correction";
 import type {
   ChallengeMessage,
+  Recommendation,
   SuggestedCorrection,
 } from "~~/shared/utils/challenge";
 
@@ -210,11 +211,11 @@ export function useReplay(
     threadError,
     // Both take the decision's current outcome, so the form opens on what
     // already stands rather than on a default the operator never chose.
-    edit: (eventId: string, recommendation: string) =>
+    edit: (eventId: string, recommendation: Recommendation) =>
       send({ type: "EDIT", eventId, recommendation }),
-    discuss: (eventId: string, recommendation: string) =>
+    discuss: (eventId: string, recommendation: Recommendation) =>
       send({ type: "DISCUSS", eventId, recommendation }),
-    setRecommendation: (recommendation: string) =>
+    setRecommendation: (recommendation: Recommendation) =>
       send({ type: "SET_RECOMMENDATION", recommendation }),
     message: (content: string) => send({ type: "MESSAGE", content }),
     acceptProposal: () => send({ type: "ACCEPT_PROPOSAL" }),

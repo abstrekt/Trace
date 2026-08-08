@@ -58,10 +58,11 @@
 - FR17: Without a model API key the thread is disabled with an explanation; every other flow, including correction and replay, is unaffected
 - FR18: A failed turn (rate limit, timeout, truncation) preserves the conversation and is retryable
 - FR19: A submitted correction's `challengeTranscript` may only contain agent turns a live model call actually produced for that decision — an `"agent"` turn without a valid signature is dropped from the stored record, not trusted on the client's word (`server/utils/challengeSigning.ts`; see `docs/07-challenge-agent.md`)
+- FR20: The operator can cite documents from the perceived record while arguing, not only in the form. The composer's chips write the same `evidenceRefs` the form does, so a citation picked mid-conversation survives into the correction
 
 ### Generalisation
-- FR19: After a correction lands, the run is checked for other vendors exhibiting the defect the operator named, keyed on the criterion they disputed
-- FR20: Matches are reported with whether each already executed; an empty result is stated rather than hidden
+- FR21: After a correction lands, the run is checked for other vendors exhibiting the defect the operator named, keyed on the criterion they disputed
+- FR22: Matches are reported with whether each already executed; an empty result is stated rather than hidden
 
 ## Non-functional requirements
 

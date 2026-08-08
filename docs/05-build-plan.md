@@ -8,7 +8,7 @@
 
 Scope (in/out), functional and non-functional requirements: [`02-requirements.md`](./02-requirements.md). Event schema, API contract, replay mechanics: [`03-architecture.md`](./03-architecture.md).
 
-**Status:** Phases 0–6 shipped and deployed. The depth target extended past its original scope after the fact — see [Depth target](#depth-target). The phases below stay as written rather than being rewritten to match what landed; where the two differ, `decisions.md` records why.
+**Status:** Phases 0–6 shipped and deployed. The depth target extended past its original scope after the fact — see [Depth target](#depth-target). Work since has been refinement rather than new phases: an adversarial pass over the challenge surface, stable generation numbering on the canvas, and a pass over first-load and transition states. The phases below stay as written rather than being rewritten to match what landed; where the two differ, `decisions.md` records why.
 
 ---
 
@@ -16,7 +16,7 @@ Scope (in/out), functional and non-functional requirements: [`02-requirements.md
 
 | Layer     | Choice                                                                                                                                                                                                                                                                                        |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Framework | Nuxt 3/4 + TypeScript                                                                                                                                                                                                                                                                         |
+| Framework | Nuxt 4 + TypeScript (the decision was recorded as "Nuxt 3/4"; `nuxt@4.5` is what shipped)                                                                                                                                                                                                                                                                   |
 | API       | Nitro (`server/api/sessions/`, `server/utils/`)                                                                                                                                                                                                                                               |
 | Styling   | Tailwind + Nuxt UI                                                                                                                                                                                                                                                                            |
 | State     | XState statechart + composables                                                                                                                                                                                                                                                               |

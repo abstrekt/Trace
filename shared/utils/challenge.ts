@@ -36,7 +36,7 @@ export interface ChallengeMessage {
 
 /** What the agent proposes the operator submit. Never applied automatically. */
 export interface SuggestedCorrection {
-  recommendation: string;
+  recommendation: Recommendation;
   reasoning: string;
   disputedCriterion?: string;
   evidenceRefs?: string[];
@@ -51,6 +51,19 @@ export interface GroundingContext {
 
 /** The only directions a decision can take. */
 export const RECOMMENDATIONS = ["retain", "revoke"] as const;
+
+/**
+ * The same two directions as a type, derived from the constant rather than
+ * retyped beside it. Everything that carries an outcome — the model's
+ * suggestion, the correction machine's context, the form's radio group — reads
+ * this, so a third direction would be one edit here and a compile error at
+ * every surface that has to handle it.
+ */
+export type Recommendation = (typeof RECOMMENDATIONS)[number];
+
+export function isRecommendation(value: unknown): value is Recommendation {
+  return (RECOMMENDATIONS as readonly unknown[]).includes(value);
+}
 
 function trimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -78,13 +91,7 @@ export function groundSuggestion(
   const candidate = raw as Record<string, unknown>;
 
   const recommendation = trimmed(candidate.recommendation);
-  if (
-    !RECOMMENDATIONS.includes(
-      recommendation as (typeof RECOMMENDATIONS)[number],
-    )
-  ) {
-    return null;
-  }
+  if (!isRecommendation(recommendation)) return null;
 
   const reasoning = trimmed(candidate.reasoning);
   if (!reasoning) return null;

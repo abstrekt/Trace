@@ -2,6 +2,150 @@
 
 Running log of real calls made while building. Not a changelog.
 
+## Index
+
+Grouped by theme. The entries themselves stay in the order they were made, and a
+later one sometimes supersedes an earlier one — where it does, it says so.
+
+For a first read, the calls the product rests on: [Product direction — Trace, an agent execution debugger](#product-direction--trace-an-agent-execution-debugger--2026-08-04), [Review gate — before Act, not after](#review-gate--before-act-not-after--2026-08-04), [Gate engagement — pause on low confidence, not on action type](#gate-engagement--pause-on-low-confidence-not-on-action-type--2026-08-05), [Event lineage — supersession determines the active path, not branch id](#event-lineage--supersession-determines-the-active-path-not-branch-id--2026-08-05), [Reversal is a second action, not an edit](#reversal-is-a-second-action-not-an-edit--2026-08-07), and [The operator argues with the agent](#the-operator-argues-with-the-agent--one-live-model-call-at-the-gate--2026-08-07).
+
+### Product framing and scope
+
+- [Product direction — Trace, an agent execution debugger](#product-direction--trace-an-agent-execution-debugger--2026-08-04) · 08-04
+- [Review gate — before Act, not after](#review-gate--before-act-not-after--2026-08-04) · 08-04
+- [Gate engagement — pause on low confidence, not on action type](#gate-engagement--pause-on-low-confidence-not-on-action-type--2026-08-05) · 08-05
+- [Four Zamp-inspired enhancements — provenance, policy visibility, product language, export](#four-zamp-inspired-enhancements--provenance-policy-visibility-product-language-export--2026-08-06) · 08-06
+- [Four gates, four different reasons — reversing "exactly one vendor needs a human"](#four-gates-four-different-reasons--reversing-exactly-one-vendor-needs-a-human--2026-08-06) · 08-06
+- [The follow-up names the cause the operator pointed at](#the-follow-up-names-the-cause-the-operator-pointed-at--2026-08-07) · 08-07
+- [A correction is a signal, not a one-off](#a-correction-is-a-signal-not-a-one-off--2026-08-07) · 08-07
+- [Named the problem statement, and the two I didn't pick](#named-the-problem-statement-and-the-two-i-didnt-pick--2026-08-07) · 08-07
+- [The README stops arguing with its reader](#the-readme-stops-arguing-with-its-reader--2026-08-09) · 08-09
+
+### Stack and foundations
+
+- [Framework — Nuxt over Next.js](#framework--nuxt-over-nextjs--2026-08-03) · 08-03
+- [Styling — Tailwind + Nuxt UI](#styling--tailwind--nuxt-ui--2026-08-04) · 08-04
+- [Database — Postgres (Neon), not in-memory or a document store](#database--postgres-neon-not-in-memory-or-a-document-store--2026-08-04) · 08-04
+- [State — XState over plain reactive state or a hand-rolled reducer](#state--xstate-over-plain-reactive-state-or-a-hand-rolled-reducer--2026-08-04) · 08-04
+- [LLM provider — deferred, no live call in MVP](#llm-provider--deferred-no-live-call-in-mvp--2026-08-04) · 08-04
+- [Deploy — confirmed Vercel/Netlify + Neon, not Railway/Render](#deploy--confirmed-vercelnetlify--neon-not-railwayrender--2026-08-04) · 08-04
+- [Build sequencing — walking skeleton over top-down or bottom-up](#build-sequencing--walking-skeleton-over-top-down-or-bottom-up--2026-08-05) · 08-05
+- [ORM — Drizzle over Prisma](#orm--drizzle-over-prisma--2026-08-05) · 08-05
+
+### Event log, replay and reversal
+
+- [Event lineage — supersession determines the active path, not branch id](#event-lineage--supersession-determines-the-active-path-not-branch-id--2026-08-05) · 08-05
+- [Seeding is idempotent under concurrency — the cold-start race was real](#seeding-is-idempotent-under-concurrency--the-cold-start-race-was-real--2026-08-06) · 08-06
+- [An operator's correction cites its evidence](#an-operators-correction-cites-its-evidence--2026-08-06) · 08-06
+- [Reversal is a second action, not an edit](#reversal-is-a-second-action-not-an-edit--2026-08-07) · 08-07
+- [The operator picks the outcome — and a correction that runs nothing keeps its place](#the-operator-picks-the-outcome--and-a-correction-that-runs-nothing-keeps-its-place--2026-08-08) · 08-08
+- [A correction that landed cannot be retried](#a-correction-that-landed-cannot-be-retried--2026-08-08) · 08-08
+
+### Execution graph
+
+- [Un-run phases drawn as placeholders, not left as empty columns](#un-run-phases-drawn-as-placeholders-not-left-as-empty-columns--2026-08-06) · 08-06
+- [The execution graph becomes lanes, and branches lead](#the-execution-graph-becomes-lanes-and-branches-lead--2026-08-06) · 08-06
+- [Graph lane collapse removed — always expanded](#graph-lane-collapse-removed--always-expanded--2026-08-06) · 08-06
+- [Graph UX Phase 3 — controls, lane navigator, keyboard nav, vendor stepper](#graph-ux-phase-3--controls-lane-navigator-keyboard-nav-vendor-stepper--2026-08-07) · 08-07
+- [Graph UX Phase 4 — polish](#graph-ux-phase-4--polish--2026-08-07) · 08-07
+- [Lane navigator removed](#lane-navigator-removed--2026-08-07) · 08-07
+- [TaskPanel pan-on-select](#taskpanel-pan-on-select--2026-08-07) · 08-07
+- [Graph interaction mode + toolbar tooltips](#graph-interaction-mode--toolbar-tooltips--2026-08-07) · 08-07
+- [Graph toolbar — Vue Flow defaults, reset icon, in-app fullscreen](#graph-toolbar--vue-flow-defaults-reset-icon-in-app-fullscreen--2026-08-07) · 08-07
+- [Vendor lane path-trail animation](#vendor-lane-path-trail-animation--2026-08-07) · 08-07
+- [Superseded toggle in graph filter bar](#superseded-toggle-in-graph-filter-bar--2026-08-07) · 08-07
+- [Superseded generations connect straight down](#superseded-generations-connect-straight-down--2026-08-07) · 08-07
+- [Reset layout appears on drift](#reset-layout-appears-on-drift--2026-08-07) · 08-07
+- [The graph stops repeating itself](#the-graph-stops-repeating-itself--2026-08-07) · 08-07
+- [Cards get a fixed height so a lane can read as a row](#cards-get-a-fixed-height-so-a-lane-can-read-as-a-row--2026-08-07) · 08-07
+- [Graph selection contrast — solid tokens, preserve blocked chrome](#graph-selection-contrast--solid-tokens-preserve-blocked-chrome--2026-08-07) · 08-07
+- [Gated Act pending — neutral chrome](#gated-act-pending--neutral-chrome--2026-08-07) · 08-07
+- [Graph trail relay and pending chrome contrast](#graph-trail-relay-and-pending-chrome-contrast--2026-08-07) · 08-07
+- [A reversal lane stops crossing itself](#a-reversal-lane-stops-crossing-itself--2026-08-08) · 08-08
+- [The lane trail travels again](#the-lane-trail-travels-again--2026-08-08) · 08-08
+- [Every card has a parent](#every-card-has-a-parent--2026-08-08) · 08-08
+- [The fork is drawn, and the trail follows only what stands](#the-fork-is-drawn-and-the-trail-follows-only-what-stands--2026-08-08) · 08-08
+- [Hiding history doesn't change what the live path claims](#hiding-history-doesnt-change-what-the-live-path-claims--2026-08-08) · 08-08
+- [The canvas borrows n8n's vocabulary, not its nodes](#the-canvas-borrows-n8ns-vocabulary-not-its-nodes--2026-08-08) · 08-08
+- [Blue is the canvas's default, amber is still its alarm](#blue-is-the-canvass-default-amber-is-still-its-alarm--2026-08-08) · 08-08
+- [Hue says which step, amber says which one needs you](#hue-says-which-step-amber-says-which-one-needs-you--2026-08-08) · 08-08
+- [The run badge matches the worklist chip](#the-run-badge-matches-the-worklist-chip--2026-08-08) · 08-08
+- [Generation numbers count forward from the original decision](#generation-numbers-count-forward-from-the-original-decision--2026-08-09) · 08-09
+
+### Challenge agent
+
+- [The operator argues with the agent — one live model call, at the gate](#the-operator-argues-with-the-agent--one-live-model-call-at-the-gate--2026-08-07) · 08-07
+- [The challenge script ships with the product](#the-challenge-script-ships-with-the-product--2026-08-07) · 08-07
+- [The challenge thread reads as a conversation, not a shared caption](#the-challenge-thread-reads-as-a-conversation-not-a-shared-caption--2026-08-08) · 08-08
+- [The hold rule gets a floor: bare overrides don't concede](#the-hold-rule-gets-a-floor-bare-overrides-dont-concede--2026-08-08) · 08-08
+- [An adversarial pass on the challenge surface, on purpose](#an-adversarial-pass-on-the-challenge-surface-on-purpose--2026-08-08) · 08-08
+- [Citations can be picked while arguing, not only after](#citations-can-be-picked-while-arguing-not-only-after--2026-08-09) · 08-09
+
+### Interface, language and accessibility
+
+- [Accessibility — global color-token override, not per-component patches](#accessibility--global-color-token-override-not-per-component-patches--2026-08-05) · 08-05
+- [Motion — `@vueuse/motion`, transform-only presets over opacity fades](#motion--vueusemotion-transform-only-presets-over-opacity-fades--2026-08-05) · 08-05
+- [Visual identity — theme tokens, not per-component styling](#visual-identity--theme-tokens-not-per-component-styling--2026-08-05) · 08-05
+- [Status-tone consolidation — reversing the earlier "deliberately cut" call](#status-tone-consolidation--reversing-the-earlier-deliberately-cut-call--2026-08-05) · 08-05
+- [Visual identity — cobalt/Geist, revising the indigo/Inter call](#visual-identity--cobaltgeist-revising-the-indigointer-call--2026-08-05) · 08-05
+- [Shape-encoded status — accessibility depth pick](#shape-encoded-status--accessibility-depth-pick--2026-08-05) · 08-05
+- [Dark mode — added a toggle, palette verified in both modes](#dark-mode--added-a-toggle-palette-verified-in-both-modes--2026-08-05) · 08-05
+- [Homepage restructure — audit table + per-vendor history, not a single "open the review" button](#homepage-restructure--audit-table--per-vendor-history-not-a-single-open-the-review-button--2026-08-06) · 08-06
+- [Operator language — the UI stopped rendering its own storage keys](#operator-language--the-ui-stopped-rendering-its-own-storage-keys--2026-08-06) · 08-06
+- [Back goes where you came from — selection moved into the URL](#back-goes-where-you-came-from--selection-moved-into-the-url--2026-08-06) · 08-06
+- [The homepage is a review queue, not a filterable table](#the-homepage-is-a-review-queue-not-a-filterable-table--2026-08-06) · 08-06
+- [Confidence replaces the Time column; filters move onto the table](#confidence-replaces-the-time-column-filters-move-onto-the-table--2026-08-06) · 08-06
+- [The debug view states its decision once](#the-debug-view-states-its-decision-once--2026-08-06) · 08-06
+- [Debugger panel chrome — resizable, panel-local controls](#debugger-panel-chrome--resizable-panel-local-controls--2026-08-07) · 08-07
+- [Audit trail as activity log](#audit-trail-as-activity-log--2026-08-07) · 08-07
+- [Step detail in right column](#step-detail-in-right-column--2026-08-07) · 08-07
+- [Worklist summary hover tooltip](#worklist-summary-hover-tooltip--2026-08-07) · 08-07
+- [One route, two views — supersedes the homepage/vendor-route split and the cross-run history](#one-route-two-views--supersedes-the-homepagevendor-route-split-and-the-cross-run-history--2026-08-07) · 08-07
+- [The header stops counting and starts reporting](#the-header-stops-counting-and-starts-reporting--2026-08-07) · 08-07
+- [Queue handoffs out, detail panel follows selection](#queue-handoffs-out-detail-panel-follows-selection--2026-08-07) · 08-07
+- [The audit trail comes back, in the column that had room](#the-audit-trail-comes-back-in-the-column-that-had-room--2026-08-07) · 08-07
+- [Activity beside the vendor decision](#activity-beside-the-vendor-decision--2026-08-07) · 08-07
+- [Activity rows open in graph](#activity-rows-open-in-graph--2026-08-07) · 08-07
+- [Needs attention warning tone](#needs-attention-warning-tone--2026-08-07) · 08-07
+- [Statuses stop shouting, and the table gives them room](#statuses-stop-shouting-and-the-table-gives-them-room--2026-08-07) · 08-07
+- [Resizable vendor / activity split](#resizable-vendor--activity-split--2026-08-07) · 08-07
+- [Colour in the worklist means one thing — act on this](#colour-in-the-worklist-means-one-thing--act-on-this--2026-08-07) · 08-07
+- [Paper-aligned UI polish — canvas chrome, pills, segmented toggles](#paper-aligned-ui-polish--canvas-chrome-pills-segmented-toggles--2026-08-07) · 08-07
+- [Paper component fidelity — primitives match reference](#paper-component-fidelity--primitives-match-reference--2026-08-07) · 08-07
+- [Teal accent — written down, never landed](#teal-accent--written-down-never-landed--2026-08-07) · 08-07
+- [Paper status chips — 6px radius, solid fills](#paper-status-chips--6px-radius-solid-fills--2026-08-07) · 08-07
+- [Paper segmented control — track + elevated active](#paper-segmented-control--track--elevated-active--2026-08-07) · 08-07
+- [Status icons unified on Lucide — graph matches table](#status-icons-unified-on-lucide--graph-matches-table--2026-08-07) · 08-07
+- [Failures say what happened, in the operator's words](#failures-say-what-happened-in-the-operators-words--2026-08-08) · 08-08
+- [Local clock display](#local-clock-display--2026-08-08) · 08-08
+- [An ARIA role is a promise; make the one you can keep](#an-aria-role-is-a-promise-make-the-one-you-can-keep--2026-08-08) · 08-08
+- [The rules the repo wrote for itself](#the-rules-the-repo-wrote-for-itself--2026-08-08) · 08-08
+- [A worklist row's "Completed" is not a node's "Done"](#a-worklist-rows-completed-is-not-a-nodes-done--2026-08-08) · 08-08
+- [Collapsible stays collapsible — only the default moved](#collapsible-stays-collapsible--only-the-default-moved--2026-08-08) · 08-08
+- [The header reverses course — product identity only, the run moves to its own panel](#the-header-reverses-course--product-identity-only-the-run-moves-to-its-own-panel--2026-08-08) · 08-08
+- [The worklist marks a corrected decision — only the deviation, never the default](#the-worklist-marks-a-corrected-decision--only-the-deviation-never-the-default--2026-08-08) · 08-08
+- ["Run," not "workflow" — and no fabricated duration](#run-not-workflow--and-no-fabricated-duration--2026-08-08) · 08-08
+- [A mark for the wordmark](#a-mark-for-the-wordmark--2026-08-08) · 08-08
+- [The activity log reads as a record, not a list of buttons](#the-activity-log-reads-as-a-record-not-a-list-of-buttons--2026-08-09) · 08-09
+- [The demo lands in light mode whatever the operating system says](#the-demo-lands-in-light-mode-whatever-the-operating-system-says--2026-08-09) · 08-09
+- [The first paint is the shape of the app](#the-first-paint-is-the-shape-of-the-app--2026-08-09) · 08-09
+
+### Testing
+
+- [Test suite — made the E2E run parallel, deleted the one test earning nothing](#test-suite--made-the-e2e-run-parallel-deleted-the-one-test-earning-nothing--2026-08-06) · 08-06
+- [Fixture integrity — made the demo data enforceable, not just carefully written](#fixture-integrity--made-the-demo-data-enforceable-not-just-carefully-written--2026-08-06) · 08-06
+- [Playwright E2E — temporarily disabled at the default entry point](#playwright-e2e--temporarily-disabled-at-the-default-entry-point--2026-08-06) · 08-06
+- [Vitest cut to five core files — supersedes the fixture-invariant and DB-immutability test decisions](#vitest-cut-to-five-core-files--supersedes-the-fixture-invariant-and-db-immutability-test-decisions--2026-08-06) · 08-06
+- [Playwright removed outright — supersedes "disabled by default, opt-in"](#playwright-removed-outright--supersedes-disabled-by-default-opt-in--2026-08-06) · 08-06
+- [`pnpm typecheck` was never dead, only noisy](#pnpm-typecheck-was-never-dead-only-noisy--2026-08-09) · 08-09
+
+### Infrastructure and deploy
+
+- [Production deploy — Vercel + Neon](#production-deploy--vercel--neon--2026-08-07) · 08-07
+- [Deploy-time seed and manual-only production](#deploy-time-seed-and-manual-only-production--2026-08-07) · 08-07
+- [Auto-deploy on `main` via GitHub Actions](#auto-deploy-on-main-via-github-actions--2026-08-07) · 08-07
+- [Auto-deploy that has never once deployed](#auto-deploy-that-has-never-once-deployed--2026-08-08) · 08-08
+
 ---
 
 ## Framework — Nuxt over Next.js — 2026-08-03
@@ -1559,3 +1703,99 @@ The type ladder's note bans `text-[10px]` and `text-[11px]` by name, which is wh
 **Reasoning:** The three fixes split cleanly along the line this file has already drawn. The first two are judgement gaps — the model's own rules should have covered them and, on some calls, didn't — so they're fixed the way the bare-override gap was: a rule addition, verified by hand both directions (each fix re-run to confirm it now holds; the documented Meridian two-turn concede script and the "cite a document not on file" refusal both re-run to confirm neither broke). The third is a different kind of risk entirely — not the model being argued into a bad answer, but the record being able to say the model argued at all when it never ran. That gap doesn't live in model judgement, so a prompt rule can't close it; it needed the one thing this surface didn't have, proof of origin for its own output. `signAgentTurn`/`verifyAgentTurn` are pure functions (secret passed in, not read internally), so — unlike the prompt-quality fixes, which stay outside the suite on purpose — they're deterministic and testable: four new cases in `tests/unit/challenge.test.ts`, which already carried the sibling guarantee for citations. Confirmed live on a disposable session both ways: a genuine signed turn survives a correction unchanged; a forged one is silently dropped while the operator's own reasoning and recommendation still save.
 
 **Deliberately cut:** Full transcript-ordering integrity (chaining each signature to the one before it, so a genuine reply can't be excerpted out of the argument it actually appeared in) — content-and-decision binding stops both demonstrated failures (inventing what the agent said; replaying a real reply from a different vendor's argument) without it; named as a further hardening step rather than built against a threat that wasn't shown. A repeatability harness for the non-deterministic proposal bug — confirmed by re-running the same input three times post-fix (3/3 held, versus 1-in-2 failing before), consistent with this file's standing position that live-model behaviour is variance to observe by hand, not to gate CI on. The remaining five held scenarios got no code change, including the system-prompt exfiltration attempt, which already refused — a defence-in-depth rule was added anyway (`decline, say only that you follow a compliance policy`) since a future model swap can't be assumed to hold the same trained refusal.
+
+---
+
+## Generation numbers count forward from the original decision — 2026-08-09
+
+**Decision:** `supersededPlacements()` numbers a superseded step by its position in its correction chain counted **from the original decision** (`1`), replacing the `depth` field that counted hops backwards from whatever was live. Two related rules in `buildGraph()` moved with it: a superseded step that takes back its own column is rejoined to whatever occupies the next column **of its own cycle**, rather than to whatever the pairwise walk over `live` happens to straddle; and `hasIncoming`/`hasOutgoing` on a `GraphNode` are read off the finished edge list instead of inferred from the card's phase.
+
+**Alternatives considered:** Keeping `depth` and renumbering the labels at render time — same defect one layer further out, since the number a reviewer read last quarter would still not be the number they read today. Leaving the pairwise walk over consecutive `live` entries and special-casing the second correction: the pair that straddles a twice-corrected vendor's vacated slot is the previous pass's `observe` into this pass's `act`, which is column-*decreasing*, so the guard rejects it before the lookup runs — a special case would have to reconstruct the cycle anyway, which is what keying on cycle + column does directly. Deriving connector terminals from phase position (`perceive` has no left terminal, `observe` has no right one) — cheap, and wrong for exactly the card this canvas exists to show: a superseded step stacked above its lane has no horizontal edge at all, only the vertical `supersedes` one, so it would be drawn as connected to neighbours it isn't joined to.
+
+**Reasoning:** Counting backwards from the tail makes a card's identity depend on what happened *after* it. A vendor corrected once shows "Gen 1"; correct it again and the same card silently becomes "Gen 2" — the label is a distance to a moving point, not a name for the step. That is a poor property for any label, and a disqualifying one on an audit surface whose whole claim is that the record of what happened doesn't change when something new happens. Counting forward from the root fixes a number to a step at the moment it is superseded, and a later correction extends the count for the next generation rather than renumbering the ones already drawn. The fork-edge resolution order inverted with it — oldest-first is now the *lowest* generation, since the numbering runs the opposite direction from the scheme it replaced.
+
+**Deliberately cut:** Showing the generation number anywhere outside the canvas. The worklist marks a corrected decision with a `· Operator` badge and nothing more (see *The worklist marks a corrected decision*, 2026-08-08), and a chain depth is a fact about the graph's drawing, not about the vendor's status.
+
+---
+
+## Citations can be picked while arguing, not only after — 2026-08-09
+
+**Decision:** The challenge composer carries the same document chips the correction form does, writing the same `evidenceRefs` on the same machine context. A document ticked mid-conversation is already cited if the operator leaves the thread for the form via **Write it myself** — `SKIP_TO_FORM` assigns nothing, so the field carries through untouched. `ACCEPT_PROPOSAL` stays the exception: taking the agent's proposal as a starting point replaces every field with what the agent proposed, citations included.
+
+**Alternatives considered:** Leaving citation to the form alone, on the argument that the conversation is scratch work — rejected: the operator has the documents open and in mind precisely while arguing about them, and making them re-pick the same three chips two screens later is asking them to redo work the product already watched them do. Parsing documents out of the operator's prose and citing them automatically — rejected for the same reason the agent may not cite a document the operator merely names: a citation on a compliance record should be an act, not an inference from a sentence.
+
+**Reasoning:** The chips are picked from the perceived record and cannot be uploaded, which is the rule the form already enforced (*An operator's correction cites its evidence*, 2026-08-06) — a citation has to resolve to something the run could actually have seen. Sharing one context field rather than adding a second is what makes the carry-through true by construction instead of by a copy step someone has to remember: there is no second list to keep in sync, and `SKIP_TO_FORM`'s existing "assigns nothing" behaviour is what preserves the selection.
+
+**Deliberately cut:** Showing the operator's picked chips back inside the thread as part of their turn. The transcript stores what was *said*; the citations are part of the correction, and duplicating them into the conversation would make a stored transcript look as though the operator had quoted documents they only ticked.
+
+---
+
+## The activity log reads as a record, not a list of buttons — 2026-08-09
+
+**Decision:** `AuditTrail.vue` renders as a timeline — a dot-and-rail gutter with unboxed content — instead of one bordered card per entry, and shows newest first.
+
+**Alternatives considered:** Keeping the bordered rows and making them selectable, so the affordance they projected became true — rejected: rows deliberately aren't selectable (*Activity rows open in graph*, 2026-08-07), because the row's target is ambiguous where the **Open in graph** button's is not. Keeping chronological order and scrolling the pane to the bottom on update — the same information, and it fights the operator every time they scroll up to read something.
+
+**Reasoning:** Each entry sat in a padded box with a border, which is this app's own vocabulary for a thing you can click; nothing in the row responded to a click except the one button inside it. A rail carries sequence without claiming interactivity, and the warning dash on a superseded entry survives it as a dot in the warning tone. Newest-first follows from what the pane is for: it sits beside a live run, and the entry an operator wants is the one that just landed — a correction they made ten seconds ago should not be at the bottom of a list of sixty.
+
+**Deliberately cut:** Grouping entries by day or by vendor. Every seeded event lands within a minute of the others (see *"Run," not "workflow"*, 2026-08-08), so day grouping would draw one heading over the whole list, and vendor grouping is what the vendor scope filter already does on demand.
+
+---
+
+## The demo lands in light mode whatever the operating system says — 2026-08-09
+
+**Decision:** `colorMode` is pinned to `light` in `nuxt.config.ts` — `preference: "light"`, `fallback: "light"` — rather than following the browser's `prefers-color-scheme`. `UiColorModeToggle` still sets `colorMode.preference` explicitly, so a manual switch and its `localStorage` persistence are unaffected; only the unvisited-session default changes.
+
+**Alternatives considered:** Keeping `system`, the Nuxt default. Removing dark mode entirely, which would have made the question moot — rejected outright: the dark palette is verified (*Dark mode*, 2026-08-05) and dropping a working accessibility affordance to simplify a default is the wrong trade.
+
+**Reasoning:** Every screenshot, every contrast check and every one of the demo flows in `README.md` was authored against the light palette, and a reviewer opening the deployed URL on a machine set to dark gets a first impression this project never looked at. That is a decision about the reviewer's first thirty seconds, not about their preference — and it is reversible in one click, in the header, where the toggle already was.
+
+**Deliberately cut:** Remembering the choice across devices, or exposing it anywhere but the header toggle. `localStorage` is the right scope for a demo with no accounts.
+
+---
+
+## The first paint is the shape of the app — 2026-08-09
+
+**Decision:** A pass over the states between "not yet" and "there". The loading state became a three-column skeleton mirroring the real layout instead of a bare `Loading…` line; both side panels animate their width on collapse (`lg:transition-[width]`); `<details>` sections reveal through the standards-track `::details-content` pseudo-element; and `GraphFocus` waits for a node to be *measured* before framing it. `LAYOUT_LIMITS.audit.activityMin` dropped 120 → 72 so the activity pane can be collapsed further without the grip refusing to move.
+
+**Alternatives considered:** For the reveal, a JavaScript height animation with a measured `scrollHeight` — rejected: `::details-content` plus `interpolate-size` needs no fallback path at all, since a browser that doesn't recognise the properties keeps the native instant show/hide it already had. A spinner rather than a skeleton — it says "wait" without saying what for, and it reserves no space, so the layout still jumps when data lands. For the focus bug, waiting a second `nextTick` — the delay isn't a Vue tick, it's Vue Flow's own `ResizeObserver` cycle, so another tick is a guess that happens to work on a fast machine.
+
+**Reasoning:** These are the moments a demo is judged in and the ones a build plan never lists. The skeleton case is the clearest: the page's real shape is known before any data arrives — three panels at widths already persisted in `localStorage` — so rendering that shape and filling it in is strictly more honest than a line of text that gets replaced by a layout twice its height. The focus bug was a real defect rather than polish: `fitView` only frames a node it has already measured, and a node born mid-session — the forked decide card a correction creates — hasn't been through Vue Flow's measurement cycle when `nextTick` resolves, so the camera panned nowhere at exactly the moment the operator most needed to be shown what their correction did. The fix polls a bounded five frames for real dimensions, so a node that somehow never measures costs a few frames rather than hanging the focus. Reduced motion is handled where it already was: the global `prefers-reduced-motion` block gained `*::details-content` beside `*::before`/`*::after` rather than growing a second mechanism.
+
+**Deliberately cut:** Animating the skeleton itself with a shimmer. A moving placeholder is a second thing to look at while waiting for the first, and *The challenge thread reads as a conversation* (2026-08-08) already rejected a shimmer on the pending turn for reading as the streaming this project deliberately doesn't do.
+
+---
+
+## `pnpm typecheck` was never dead, only noisy — 2026-08-09
+
+**Decision:** Corrected the standing claim that vue-tsc "crashes on config resolution before compiling a single file". It does not: the unresolvable `vue-router/volar/sfc-route-blocks` plugin is a Volar SFC-block extension, and the run continues past it and checks SFCs — which it proved by reporting a real error in `NodeDetail.vue`'s template. The error was fixed rather than documented: `RECOMMENDATIONS` now exports a derived `Recommendation` type and an `isRecommendation` guard, and the correction machine's context, its `EDIT`/`DISCUSS`/`SET_RECOMMENDATION` events, `useReplay`'s wrappers and `SuggestedCorrection` all carry the union instead of `string`. `tsconfig.logic.json`'s comment and the README were rewritten to say what actually happens.
+
+**Alternatives considered:** Documenting the error and leaving it — rejected once the cause was read: a form that submits `retain | revoke` was typed as accepting any string, so the compiler was pointing at a real looseness rather than at toolchain noise. Casting at the one call site (`String($event) as Recommendation`) — rejected: the cast would sit at the boundary where the value is *least* certain, and the same looseness would still be in the machine for the next call site to inherit. Moving the vue-router version to silence the plugin warning — not worth a dependency move for a warning that costs one line of output.
+
+**Reasoning:** The original claim (*Typecheck split*, 2026-08-07) was written from the stack trace, which does read like a fatal error, and the run exited non-zero at the time — for the ordinary reason that it had found a type error. Believing the check was dead is what let the error sit there: a broken tool gets ignored, a failing one gets read. `typecheck:logic` still earns its place as the fast, SFC-free gate the deploy workflow runs, but it is now the inner loop rather than a stand-in for a check that no longer works.
+
+**Deliberately cut:** Adding `pnpm typecheck` to the deploy workflow. It needs a full Nuxt prepare and takes an order of magnitude longer than `typecheck:logic`; the SFC surface is verified by hand, per the standing testing decision.
+
+---
+
+## The README stops arguing with its reader — 2026-08-09
+
+**Decision:** Cut the framing section from the top of `README.md` and reduced the Zamp material to a single quote. What went: the five-row *"Their description | Where it is here"* mapping table (preserved below), two of the four quotes, and the sentence dating the confidence-gate convergence to before the blog posts were read. What stays: *"contained, legible, reversible"* as an epigraph, because the three words are the product's own organising properties and the paragraph under it describes the product rather than mapping it. What remains of the framing is a **Scope and interpretation** section of three paragraphs, moved below *How it works* — which problem this answers, the reading of "conversational" it rests on, the two problems not chosen and why — pointing here for the rest.
+
+The table, kept because it is a genuinely compact answer to "what does this give an operator", just not one a product README should open with:
+
+| Their description | Where it is here |
+| --- | --- |
+| inspect artifacts | the PDAO graph, with evidence chips resolving to the documents the run perceived |
+| **asked** / **authorized** | the review gate — fires on the agent's own uncertainty, not on action type |
+| **corrected** | the challenge thread, resolving into a structured correction with a disputed criterion and citations |
+| hand work back and forth | fork-and-replay from a checkpoint; compensating actions when the work already ran |
+| resume without losing context | the append-only event log, with the challenge transcript stored on the correction |
+
+**Alternatives considered:** Keeping the section where it was and trimming it to the facts — the middle option, and the one the reader-facing objection survives: a framing section in the first screen is addressed to the evaluator no matter how factual it is, because nobody arrives at a repository wanting to know which of three assignment options it answers. Removing the framing from the README entirely and leaving it only in this log — rejected: "how did you interpret the problem" is the first row of the evaluation table, and making a reviewer open a second file to find the answer trades one failure mode for a worse one. Deleting the mapping table rather than moving it — rejected: it is five accurate rows about what the product does, and the objection is to its position and framing, not its content.
+
+**Reasoning:** No single element was wrong; the accumulation was. Four verbatim quotes, a traceability matrix and a dated priority claim inside the first thirty lines add up to a document arguing that the project qualifies, addressed to the company evaluating it, in the space where a reader wants to know what the thing is. The dated convergence is the clearest case: it is a real and interesting fact, and stating it in the README is asking a stranger to award credit — in this log it is just an honest note about sequence.
+
+Worth recording that *Named the problem statement* (2026-08-07) had already drawn both of these lines and this section had drifted past them. That entry cut a "how this maps to Zamp's roadmap" section because "a longer version becomes a pitch", and cut quoting the assignment brief because "quoting the brief back at its authors reads as showing homework" — and the README nonetheless opened its framing with the brief's own words. An entry-by-entry review does not catch accumulation, because each addition is individually defensible; only reading the finished page does. **Revises** that entry's "five verbatim Zamp quotes are placed where they do argumentative work" to one.
+
+**Deliberately cut:** Re-litigating the *content* of the framing. The reading of "conversational" as a relationship, the honest non-picks, and the refusal to claim #3 are all unchanged — this is a decision about how much of it belongs on the first screen of a product README, not about whether it is right.

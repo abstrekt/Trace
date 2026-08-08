@@ -1,6 +1,7 @@
 import { assign, fromPromise, setup } from "xstate";
 import type {
   ChallengeMessage,
+  Recommendation,
   SuggestedCorrection,
 } from "~~/shared/utils/challenge";
 
@@ -38,7 +39,7 @@ export interface CorrectionContext {
    * `retain`, and a `revoke` accepted on one vendor was still in context when
    * the next vendor's form opened.
    */
-  recommendation: string;
+  recommendation: Recommendation;
   /** Which of the original decision's criteria the operator disputes. */
   disputedCriterion: string;
   /** Documents from the perceived record the operator is citing. */
@@ -56,8 +57,8 @@ export interface CorrectionContext {
 export type CorrectionEvent =
   /** Both carry the decision's *current* outcome — see the `recommendation`
    *  note on the context above. */
-  | { type: "EDIT"; eventId: string; recommendation: string }
-  | { type: "DISCUSS"; eventId: string; recommendation: string }
+  | { type: "EDIT"; eventId: string; recommendation: Recommendation }
+  | { type: "DISCUSS"; eventId: string; recommendation: Recommendation }
   | { type: "MESSAGE"; content: string }
   | { type: "ACCEPT_PROPOSAL" }
   | { type: "SKIP_TO_FORM" }
@@ -69,7 +70,7 @@ export type CorrectionEvent =
     }
   /** Its own event rather than a fourth argument on `CHANGE`, whose three call
    *  sites all merge partial field updates against context. */
-  | { type: "SET_RECOMMENDATION"; recommendation: string }
+  | { type: "SET_RECOMMENDATION"; recommendation: Recommendation }
   | { type: "SUBMIT" }
   | { type: "CANCEL" }
   | { type: "RETRY" }
@@ -170,7 +171,7 @@ export interface CorrectionServices {
     sessionId: string;
     eventId: string;
     reasoning: string;
-    recommendation: string;
+    recommendation: Recommendation;
     disputedCriterion: string;
     evidenceRefs: string[];
     challengeTranscript: ChallengeMessage[];

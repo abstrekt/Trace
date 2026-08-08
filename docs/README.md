@@ -1,5 +1,10 @@
 # Trace — Internal Docs
 
+Reference material behind the root [`README.md`](../README.md), which is the
+product-facing entry point. Read `01` for the framing, `03` for how the event log
+and replay actually work, and `07` for the one surface a live model touches; the
+rest are consulted as needed.
+
 ## Index
 
 | Doc | Purpose |
@@ -16,5 +21,5 @@ Agent workflow: [`AGENTS.md`](../AGENTS.md) — single source of truth for both 
 
 ## Repo root
 
-- `decisions.md` — engineering judgment log
-- `README.md` — brief, architecture, setup, demo URL
+- `decisions.md` — engineering judgment log, chronological, with a grouped index at the top
+- `README.md` — what Trace is, how it works, setup, demo flows, deployment

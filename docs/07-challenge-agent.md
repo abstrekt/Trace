@@ -2,7 +2,7 @@
 
 The one surface in Trace where a live model runs: an operator arguing with a `decide` event, at the review gate or after the fact. Everything else — the graph, the seed, the lineage planner, replay — stays fixture-deterministic. This doc is the current-state reference for how that one surface works; the judgment calls behind it (why a live model at all, why this model, why the rules read the way they do) live in `decisions.md` and are linked below rather than repeated.
 
-Related: [`03-architecture.md`](./03-architecture.md#frontend-composables) for the API contract table and the full correction state machine diagram; root [`README.md`](../README.md#demo-flows) for the seven hand-verified argument scripts; `decisions.md` for the narrative.
+Related: [`03-architecture.md`](./03-architecture.md#api-contract) for the API contract table and [its correction machine section](./03-architecture.md#correction-machine) for the full state diagram; root [`README.md`](../README.md#demo-flows) for the seven hand-verified argument scripts; `decisions.md` for the narrative.
 
 ## Request flow (one turn)
 
@@ -27,6 +27,8 @@ sequenceDiagram
     Route-->>Machine: { reply, suggestedCorrection, signature }
     Machine-->>UI: thread appended, suggestion (if any) shown
 ```
+
+Alongside the composer, the operator can tick the documents they are relying on. Those chips write the same `evidenceRefs` the manual correction form writes, over the same machine context, so a citation picked mid-argument is already there if the operator leaves the conversation for the form: `SKIP_TO_FORM` assigns nothing, and whatever `evidenceRefs` holds carries through. (`ACCEPT_PROPOSAL` is the exception, and deliberately so — taking the agent's proposal as a starting point replaces every field with what the agent proposed, citations included, and every one of them stays editable.) They are picked from the perceived record, never uploaded, for the same reason the form's are: a citation has to be something the run could actually have seen.
 
 The route is **stateless** — the client owns the whole thread and posts it back each turn (`shared/utils/challenge.ts`'s own docstring says why: nothing is written until the operator submits an actual correction, so a conversation that goes nowhere leaves no trace). Context for the model — vendor, documents, policy criteria, the decision's own reasoning and per-criterion verdicts — is read from the *event log* (`perceivedRecord`), never the fixture definition, so the agent argues from the evidence it actually had, not from what the vendor's file says today.
 

@@ -135,6 +135,16 @@ Sequences append from the vendor's live tail in this mode rather than reusing `t
 
 **The orphan rule** has four legitimate outcomes for a live downstream event: superseded by a step, compensated by a later act, an act the corrected decision still agrees with (the operator changed the reasoning, not the outcome — so nothing runs at all), or an `observe` recording an act excused by either. Anything else and the planner **refuses** rather than proceeding — silently dropping one would leave it active and orphaned.
 
+### Drawing the lineage
+
+`buildGraph()` and `supersededPlacements()` (`shared/utils/graph.ts`) turn the rules above into cards and edges. Three properties of that translation are worth stating, because each is a rule rather than a rendering detail:
+
+| Property | Rule |
+| --- | --- |
+| `generation` | A superseded step's position in its correction chain, **counted from the original decision** (`1`), not backwards from the live tail. Counting forwards is what makes "Gen 1" mean the same card on every render: a further correction extends the count for the next generation instead of renumbering every existing one. `0` means live. |
+| Reconnection | A superseded step that takes back its own column is rejoined to whatever occupies **the next column of its own cycle**, live or in-row. Pairing consecutive entries of the live path is correct for one correction and wrong for the second, where the pair straddling the vacated slot spans two passes of the loop. |
+| `hasIncoming` / `hasOutgoing` | Derived from the finished edge list, never guessed from a card's phase. A superseded card stacked above its lane has no horizontal edge at all — only the vertical `supersedes` one — so a phase-position guess draws connector terminals on a card that connects to nothing. |
+
 ### Where the rules live
 
 Lineage logic is a pure function, not handler code:

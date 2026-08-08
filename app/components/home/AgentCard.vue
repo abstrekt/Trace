@@ -80,10 +80,10 @@ const startedSpansFull = computed(
       </div>
     </div>
 
-    <!-- Who's running it, stated first — the panel's own opening line is
-         "who's running it, what policy it checks against, and how far along
-         it is," so identity leads rather than trailing after Policy as a
-         disconnected chip. -->
+    <!-- Who's running it, under its own eyebrow between the summary and the
+         metrics — the panel's opening line is "who's running it, what policy
+         it checks against, and how far along it is," and this is the first of
+         those three, rather than a chip trailing after Policy. -->
     <section class="space-y-1.5">
       <p class="text-xs font-semibold uppercase tracking-wide text-muted">
         Agent

@@ -1,20 +1,23 @@
 {
-  // Typechecks everything that isn't a Vue SFC.
+  // Typechecks everything that isn't a Vue SFC, in about a second.
   //
-  // `pnpm typecheck` (vue-tsc) is currently dead through no fault of this
-  // project: Nuxt writes `vueCompilerOptions.plugins:
+  // It exists because `pnpm typecheck` (vue-tsc) prints an unrelated failure on
+  // every run: Nuxt writes `vueCompilerOptions.plugins:
   // ["vue-router/volar/sfc-route-blocks"]` into .nuxt/tsconfig.json, and
   // vue-router 4.6 removed that file outright — not just from its exports map,
   // so no alias or shim resolves it. vue-tsc walks every config in the extends
-  // chain, so overriding the plugin list downstream doesn't help either. It
-  // crashes on config resolution before compiling a single file, which means
-  // `pnpm typecheck` was silently passing while checking nothing.
+  // chain, so overriding the plugin list downstream doesn't help either.
   //
-  // Fixing it properly means moving a dependency version, which isn't worth it
-  // here. This config covers the surface where the logic actually lives —
-  // lineage planning, the event schema, fixtures, server utils, tests — and
-  // runs in about a second. SFC templates stay unchecked; that gap is real and
-  // is why browser behaviour is still verified by hand.
+  // The plugin is a Volar SFC-block extension, not the compiler, so the run
+  // continues past it and does check SFCs — verified 2026-08-09, when it caught
+  // a real template error (`recommendation` typed `string` against a radio
+  // group narrowed to `retain | revoke`). What is lost with the plugin is
+  // typing for `<route>` custom blocks, which this project has none of. Moving
+  // the dependency to silence it isn't worth it here.
+  //
+  // So this config is the fast inner loop and the CI gate — lineage planning,
+  // the event schema, fixtures, server utils, tests — not a replacement for a
+  // check that no longer fails.
   "compilerOptions": {
     "strict": true,
     "noEmit": true,
