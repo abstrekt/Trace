@@ -9,7 +9,7 @@ This file is the single source of truth for both Cursor (reads it natively) and 
 1. `docs/06-open-decisions.md` — open choices
 2. `docs/05-build-plan.md` — Trace execution plan
 
-Consult when needed: `docs/01-overview.md`, `docs/02-requirements.md`, `docs/03-architecture.md`, `docs/04-decisions-guide.md`.
+Consult when needed: `docs/01-overview.md`, `docs/02-requirements.md`, `docs/03-architecture.md`, `docs/04-decisions-guide.md`, `docs/07-challenge-agent.md` (the live-model surface).
 
 ## Authority order
 

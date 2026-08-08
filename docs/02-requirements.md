@@ -57,6 +57,7 @@
 - FR16: The operator edits and submits the proposal themselves — nothing is applied on their behalf
 - FR17: Without a model API key the thread is disabled with an explanation; every other flow, including correction and replay, is unaffected
 - FR18: A failed turn (rate limit, timeout, truncation) preserves the conversation and is retryable
+- FR19: A submitted correction's `challengeTranscript` may only contain agent turns a live model call actually produced for that decision — an `"agent"` turn without a valid signature is dropped from the stored record, not trusted on the client's word (`server/utils/challengeSigning.ts`; see `docs/07-challenge-agent.md`)
 
 ### Generalisation
 - FR19: After a correction lands, the run is checked for other vendors exhibiting the defect the operator named, keyed on the criterion they disputed
@@ -84,6 +85,7 @@
 ### Security
 - No authentication for the MVP (explicit non-goal, see above) — single demo workspace
 - No API keys or secrets exposed client-side; all model/API calls happen server-side (Nitro routes)
+- A stored audit record can't say the agent said something it didn't: agent-authored challenge turns are signed server-side at generation and verified before a correction can carry them (FR19). Not a general secrets story — this app has none — a narrower guarantee that the record's own provenance can't be forged client-side
 
 ## Success criteria
 

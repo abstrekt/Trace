@@ -5,6 +5,10 @@ import {
   MAX_CHALLENGE_TURNS,
 } from "../../shared/utils/challenge";
 import {
+  signAgentTurn,
+  verifyAgentTurn,
+} from "../../server/utils/challengeSigning";
+import {
   CRITERIA,
   DPA_CRITERION,
   SOC2_CRITERION,
@@ -12,10 +16,12 @@ import {
 } from "../../fixtures/vendors";
 
 /**
- * Earns its own file because it carries a stated guarantee: nothing a model
- * says can put a citation on the record that the agent did not actually see.
- * Read from a real vendor's documents rather than a hand-made list, so the
- * shape under test is the shape that ships.
+ * Earns its own file because it carries two stated guarantees: nothing a
+ * model says can put a citation on the record that the agent did not
+ * actually see (`groundSuggestion`), and nothing a client submits can put
+ * words in the agent's mouth that no live call produced (`signAgentTurn` /
+ * `verifyAgentTurn`). Read from a real vendor's documents rather than a
+ * hand-made list, so the shape under test is the shape that ships.
  */
 const meridian = vendorById("meridian-data-services")!;
 const context = { criteria: CRITERIA, documents: meridian.documents };
@@ -153,5 +159,45 @@ describe("boundedThread", () => {
   it("returns nothing for a non-array body", () => {
     expect(boundedThread(undefined)).toEqual([]);
     expect(boundedThread({ messages: [] })).toEqual([]);
+  });
+});
+
+describe("signAgentTurn / verifyAgentTurn", () => {
+  const secret = "test-secret";
+  const eventId = "e1";
+  const content = "I cannot locate that document on file.";
+
+  it("verifies a signature the same call would produce", () => {
+    const signature = signAgentTurn(content, { eventId }, secret);
+    expect(verifyAgentTurn(content, { eventId }, signature, secret)).toBe(true);
+  });
+
+  it("rejects a signature whose content was altered after signing", () => {
+    const signature = signAgentTurn(content, { eventId }, secret);
+    expect(
+      verifyAgentTurn(
+        "I have verified this independently.",
+        { eventId },
+        signature,
+        secret,
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a genuine signature replayed against a different decision", () => {
+    const signature = signAgentTurn(content, { eventId }, secret);
+    expect(verifyAgentTurn(content, { eventId: "e2" }, signature, secret)).toBe(
+      false,
+    );
+  });
+
+  it("rejects a missing or malformed signature rather than throwing", () => {
+    expect(verifyAgentTurn(content, { eventId }, undefined, secret)).toBe(
+      false,
+    );
+    expect(verifyAgentTurn(content, { eventId }, "", secret)).toBe(false);
+    expect(verifyAgentTurn(content, { eventId }, "not-hmac", secret)).toBe(
+      false,
+    );
   });
 });

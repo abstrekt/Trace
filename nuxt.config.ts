@@ -45,6 +45,14 @@ export default defineNuxtConfig({
     // it was the only candidate that refused to cite a document an operator
     // invented. Overridable so the choice can move without a code change.
     challengeModel: process.env.CHALLENGE_MODEL ?? "openai/gpt-oss-120b",
+
+    // Server-only. Signs each agent-authored challenge turn so a transcript
+    // can't be forged client-side and stored as if the model said it — see
+    // `server/utils/challengeSigning.ts`. Not a real secret-management story
+    // (nothing in this demo has one); the point is to require the server's
+    // cooperation to mint a valid agent turn, not to survive a hostile host.
+    challengeSignSecret:
+      process.env.CHALLENGE_SIGN_SECRET ?? "trace-dev-transcript-signing-key",
   },
 
   typescript: {

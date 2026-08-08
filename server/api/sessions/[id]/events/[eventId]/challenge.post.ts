@@ -7,6 +7,7 @@ import { boundedThread } from "../../../../../../shared/utils/challenge";
 import { perceivedRecord } from "../../../../../../shared/utils/events";
 import { useDb } from "../../../../../db";
 import { agentEvents } from "../../../../../db/schema";
+import { signAgentTurn } from "../../../../../utils/challengeSigning";
 import {
   askAgent,
   type ChallengeFailure,
@@ -119,6 +120,15 @@ export default defineEventHandler(async (event) => {
   return {
     reply: result.reply,
     suggestedCorrection: result.suggestedCorrection,
+    // Proof this reply came from this call, for this event — checked before
+    // `correct.post.ts` will let an "agent" turn into a stored transcript.
+    // See `challengeSigning.ts` for why the challenge route itself, which
+    // stays stateless, is where a turn is worth trusting.
+    signature: signAgentTurn(
+      result.reply,
+      { eventId },
+      useRuntimeConfig().challengeSignSecret,
+    ),
   };
 });
 

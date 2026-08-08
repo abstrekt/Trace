@@ -3,6 +3,7 @@ import {
   RECOMMENDATIONS,
 } from "../../../../../../shared/utils/challenge";
 import { useDb } from "../../../../../db";
+import { verifyAgentTurn } from "../../../../../utils/challengeSigning";
 import {
   applyCorrection,
   type CorrectionFailure,
@@ -84,7 +85,26 @@ export default defineEventHandler(async (event) => {
 
   // Same validator the challenge route uses, so a transcript reaching the
   // record can't be a shape the conversation could never have produced.
-  const transcript = boundedThread(body?.challengeTranscript);
+  //
+  // Shape alone isn't provenance, though: nothing above confirms an "agent"
+  // turn is text a live model actually produced, rather than whatever the
+  // client chose to submit — a forged concession would pass every check so
+  // far and land on the record as if the compliance agent said it. Dropped
+  // here rather than rejecting the request outright, same as an unresolvable
+  // evidence citation in `groundSuggestion`: the operator's own reasoning and
+  // recommendation are what they're accountable for, and still save even if
+  // a turn in their pasted transcript can't be trusted.
+  const { challengeSignSecret } = useRuntimeConfig();
+  const transcript = boundedThread(body?.challengeTranscript).filter(
+    (message) =>
+      message.role !== "agent" ||
+      verifyAgentTurn(
+        message.content,
+        { eventId },
+        message.signature,
+        challengeSignSecret,
+      ),
+  );
 
   const result = await applyCorrection(useDb(), sessionId, eventId, {
     recommendation,

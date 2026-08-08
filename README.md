@@ -188,6 +188,7 @@ Copy [`.env.example`](.env.example) to `.env` — `pnpm setup` does this automat
 | `DATABASE_URL` | Postgres connection string. Defaults to `postgresql://trace:trace@localhost:5432/trace` for the local Docker service (`pnpm db:up`). In production, point at Neon. |
 | `GROQ_API_KEY` | **Optional.** Enables the challenge thread at the review gate ([console.groq.com/keys](https://console.groq.com/keys)). Without it that one surface disables itself with an explanation and everything else — correcting, forking, replaying — works normally. Server-side only; never exposed to the client bundle. |
 | `CHALLENGE_MODEL` | **Optional.** Which model answers a challenge. Defaults to `openai/gpt-oss-120b`. |
+| `CHALLENGE_SIGN_SECRET` | **Optional.** Signs each agent-authored challenge turn so a submitted transcript can't claim the model said something it didn't (see [`docs/07-challenge-agent.md`](docs/07-challenge-agent.md)). Falls back to a fixed dev value if unset — this app has no real secrets story, so the point is requiring the server's cooperation to mint a valid turn, not surviving a hostile host. |
 
 ## Stack
 

@@ -16,6 +16,7 @@ function start(services: {
   ask?: () => Promise<{
     reply: string;
     suggestedCorrection: SuggestedCorrection | null;
+    signature: string;
   }>;
   refresh?: () => Promise<unknown>;
 }) {
@@ -23,7 +24,11 @@ function start(services: {
     submit: services.submit ?? (async () => ({ ok: true })),
     ask:
       services.ask ??
-      (async () => ({ reply: "I stand by it.", suggestedCorrection: null })),
+      (async () => ({
+        reply: "I stand by it.",
+        suggestedCorrection: null,
+        signature: "sig-test",
+      })),
     refresh: services.refresh ?? (async () => ({})),
   });
   const actor = createActor(machine, { input: { sessionId: "s1" } });
@@ -266,6 +271,7 @@ describe("correction machine — happy path", () => {
           recommendation: "revoke",
           reasoning: "scope gap",
         },
+        signature: "sig-test",
       }),
     });
 
@@ -472,6 +478,7 @@ describe("correction machine — challenge thread", () => {
       ask: async () => ({
         reply: "You are right.",
         suggestedCorrection: proposal,
+        signature: "sig-test",
       }),
     });
     actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });
@@ -508,6 +515,7 @@ describe("correction machine — challenge thread", () => {
       ask: async () => ({
         reply: "You are right.",
         suggestedCorrection: proposal,
+        signature: "sig-test",
       }),
     });
     actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });
@@ -553,6 +561,7 @@ describe("correction machine — challenge thread", () => {
       ask: async () => ({
         reply: "You are right.",
         suggestedCorrection: proposal,
+        signature: "sig-test",
       }),
     });
     actor.send({ type: "DISCUSS", eventId: "e1", recommendation: "retain" });

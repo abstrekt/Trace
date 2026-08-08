@@ -182,6 +182,7 @@ export interface CorrectionServices {
   }) => Promise<{
     reply: string;
     suggestedCorrection: SuggestedCorrection | null;
+    signature: string;
   }>;
   refresh: () => Promise<unknown>;
 }
@@ -328,6 +329,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
                       role: "agent" as const,
                       content: event.output.reply,
                       createdAt: new Date().toISOString(),
+                      signature: event.output.signature,
                     },
                   ],
                   suggestion: ({ event }) => event.output.suggestedCorrection,

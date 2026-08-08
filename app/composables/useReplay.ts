@@ -125,6 +125,7 @@ export function useReplay(
         const result = await $fetch<{
           reply: string;
           suggestedCorrection: SuggestedCorrection | null;
+          signature: string;
         }>(`/api/sessions/${id}/events/${eventId}/challenge`, {
           method: "POST",
           body: { messages },

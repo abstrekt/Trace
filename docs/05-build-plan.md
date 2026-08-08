@@ -186,7 +186,7 @@ Tests land with the code they cover, not in a separate pass at the end:
 | `graph.test.ts`              | 4     | node layout, superseded stacking, edges (unit)                                    |
 | `correction-machine.test.ts` | 4     | every failure branch and recovery path, plus the challenge thread's states (unit) |
 | `audit.test.ts`              | —     | activity-log shape and superseded markers (unit)                                  |
-| `challenge.test.ts`          | —     | the grounding rule: a model can't cite what the run never perceived (unit)        |
+| `challenge.test.ts`          | —     | the grounding rule (a model can't cite what the run never perceived) and turn provenance (an unsigned/tampered agent turn can't reach a stored transcript) (unit) |
 | `generalize.test.ts`         | —     | a correction generalises only to the vendors it genuinely covers (unit)           |
 
 `session-machine.test.ts` was originally listed for Phase 6. XState now governs the correction flow rather than the session lifecycle, so it ships as `correction-machine.test.ts` alongside that code in Phase 4.

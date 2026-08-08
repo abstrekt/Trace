@@ -27,6 +27,11 @@ export interface ChallengeMessage {
   content: string;
   /** ISO instant — set when the turn lands; omitted on older stored transcripts. */
   createdAt?: string;
+  /** Agent turns only — proof a live model produced this text for this
+   *  event. Verified server-side (`server/utils/challengeSigning.ts`) before
+   *  an agent turn is allowed into a stored `challengeTranscript`. Never set
+   *  on an operator turn: an operator's own words need no such proof. */
+  signature?: string;
 }
 
 /** What the agent proposes the operator submit. Never applied automatically. */
@@ -124,6 +129,11 @@ export function isChallengeMessage(value: unknown): value is ChallengeMessage {
     typeof candidate.createdAt !== "string"
   )
     return false;
+  if (
+    candidate.signature !== undefined &&
+    typeof candidate.signature !== "string"
+  )
+    return false;
   return (
     (candidate.role === "operator" || candidate.role === "agent") &&
     typeof candidate.content === "string" &&
@@ -142,6 +152,11 @@ function normalizeMessage(m: ChallengeMessage): ChallengeMessage {
     !Number.isNaN(Date.parse(m.createdAt))
   ) {
     message.createdAt = m.createdAt;
+  }
+  // Shape-carried only — whether it actually verifies is a server-side
+  // question this module doesn't answer; see `challengeSigning.ts`.
+  if (m.signature && typeof m.signature === "string") {
+    message.signature = m.signature;
   }
   return message;
 }
