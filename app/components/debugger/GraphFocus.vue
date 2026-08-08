@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import { useVueFlow } from '@vue-flow/core'
-import type { GraphNode, PendingNode } from '~~/shared/utils/graph'
+import { useVueFlow } from "@vue-flow/core";
+import type { GraphNode, PendingNode } from "~~/shared/utils/graph";
 
 const props = withDefaults(
   defineProps<{
-    nodeId?: string | null
-    vendorFocusRequest?: { vendorId: string; seq: number } | null
-    nodes?: GraphNode[]
-    pendingNodes?: PendingNode[]
+    nodeId?: string | null;
+    vendorFocusRequest?: { vendorId: string; seq: number } | null;
+    nodes?: GraphNode[];
+    pendingNodes?: PendingNode[];
     /**
      * Left gutter the pinned vendor labels occupy, in screen px. `fitView`
      * centres a lane in the whole panel, which slides its Perceive card under
      * those labels — the overlap you see after any auto-focus. Nothing may pan
      * further left than this.
      */
-    minViewportX?: number
+    minViewportX?: number;
   }>(),
   {
     nodeId: null,
@@ -23,12 +23,12 @@ const props = withDefaults(
     pendingNodes: () => [],
     minViewportX: 0,
   },
-)
+);
 
-const { fitView, getViewport, setViewport, onNodesInitialized } = useVueFlow()
+const { fitView, getViewport, setViewport, onNodesInitialized } = useVueFlow();
 
-const lastFocusedId = ref<string | null>(null)
-const lastVendorFocusSeq = ref(0)
+const lastFocusedId = ref<string | null>(null);
+const lastVendorFocusSeq = ref(0);
 
 /**
  * VueFlow can only fit a node it has already measured, and `nextTick` is not
@@ -40,49 +40,56 @@ const lastVendorFocusSeq = ref(0)
  * records its request as spent until the pane is ready, so re-running on
  * `ready` replays whatever was asked for in the meantime.
  */
-const ready = ref(false)
+const ready = ref(false);
 onNodesInitialized(() => {
-  ready.value = true
-})
+  ready.value = true;
+});
 
 /** Keeps the canvas clear of the frozen label column after a fit. */
 async function clampViewport() {
-  const vp = getViewport()
-  if (vp.x >= props.minViewportX) return
-  await setViewport({ ...vp, x: props.minViewportX }, { duration: 150 })
+  const vp = getViewport();
+  if (vp.x >= props.minViewportX) return;
+  await setViewport({ ...vp, x: props.minViewportX }, { duration: 150 });
 }
 
 async function focusNode(id: string | null) {
-  if (!ready.value || !id || id === lastFocusedId.value) return
-  lastFocusedId.value = id
-  await nextTick()
-  await fitView({ nodes: [id], padding: 0.4, duration: 200 })
-  await clampViewport()
+  if (!ready.value || !id || id === lastFocusedId.value) return;
+  lastFocusedId.value = id;
+  await nextTick();
+  await fitView({ nodes: [id], padding: 0.4, duration: 200 });
+  await clampViewport();
 }
 
 async function focusVendor(request: { vendorId: string; seq: number } | null) {
-  if (!ready.value || !request || request.seq === lastVendorFocusSeq.value) return
-  lastVendorFocusSeq.value = request.seq
+  if (!ready.value || !request || request.seq === lastVendorFocusSeq.value)
+    return;
+  lastVendorFocusSeq.value = request.seq;
 
-  const { vendorId } = request
+  const { vendorId } = request;
   const nodeIds = [
-    ...props.nodes.filter((n) => n.data.event.vendorId === vendorId).map((n) => n.id),
-    ...props.pendingNodes.filter((n) => n.data.vendorId === vendorId).map((n) => n.id),
-  ]
-  if (nodeIds.length === 0) return
+    ...props.nodes
+      .filter((n) => n.data.event.vendorId === vendorId)
+      .map((n) => n.id),
+    ...props.pendingNodes
+      .filter((n) => n.data.vendorId === vendorId)
+      .map((n) => n.id),
+  ];
+  if (nodeIds.length === 0) return;
 
-  await nextTick()
-  await fitView({ nodes: nodeIds, padding: 0.3, duration: 200 })
-  await clampViewport()
+  await nextTick();
+  await fitView({ nodes: nodeIds, padding: 0.3, duration: 200 });
+  await clampViewport();
 }
 
-watch([ready, () => props.nodeId], () => focusNode(props.nodeId), { immediate: true })
+watch([ready, () => props.nodeId], () => focusNode(props.nodeId), {
+  immediate: true,
+});
 
 watch(
   [ready, () => props.vendorFocusRequest?.seq],
   () => focusVendor(props.vendorFocusRequest),
   { immediate: true },
-)
+);
 </script>
 
 <template />

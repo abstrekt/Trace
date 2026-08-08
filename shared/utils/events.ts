@@ -1,4 +1,4 @@
-import type { TraceEvent } from '../types/events'
+import type { TraceEvent } from "../types/events";
 
 /**
  * Reconstruction helpers. One implementation, used by both the API and the UI,
@@ -15,58 +15,42 @@ import type { TraceEvent } from '../types/events'
  * naturally reads as [perceive, corrected decide, act, observe] without any
  * branch stitching.
  */
-export function activePath(events: TraceEvent[], vendorId?: string): TraceEvent[] {
+export function activePath(
+  events: TraceEvent[],
+  vendorId?: string,
+): TraceEvent[] {
   return events
     .filter((e) => e.supersededBy === null)
     .filter((e) => (vendorId ? e.vendorId === vendorId : true))
-    .sort((a, b) => a.sequence - b.sequence)
+    .sort((a, b) => a.sequence - b.sequence);
 }
 
 /** Everything that ever happened, oldest first, superseded entries included. */
-export function auditTrail(events: TraceEvent[], vendorId?: string): TraceEvent[] {
+export function auditTrail(
+  events: TraceEvent[],
+  vendorId?: string,
+): TraceEvent[] {
   return events
     .filter((e) => (vendorId ? e.vendorId === vendorId : true))
     .sort((a, b) => {
-      const at = new Date(a.createdAt).getTime()
-      const bt = new Date(b.createdAt).getTime()
-      return at === bt ? a.sequence - b.sequence : at - bt
-    })
-}
-
-/** Events grouped by branch, for showing lineage side by side. */
-export function branchesFor(
-  events: TraceEvent[],
-  vendorId: string,
-): Map<string, TraceEvent[]> {
-  const branches = new Map<string, TraceEvent[]>()
-  for (const event of events) {
-    if (event.vendorId !== vendorId) continue
-    const existing = branches.get(event.branchId)
-    if (existing) existing.push(event)
-    else branches.set(event.branchId, [event])
-  }
-  for (const chain of branches.values()) {
-    chain.sort((a, b) => a.sequence - b.sequence)
-  }
-  return branches
-}
-
-export function isSuperseded(event: TraceEvent): boolean {
-  return event.supersededBy !== null
+      const at = new Date(a.createdAt).getTime();
+      const bt = new Date(b.createdAt).getTime();
+      return at === bt ? a.sequence - b.sequence : at - bt;
+    });
 }
 
 export interface EvidenceDocument {
-  type: string
-  status: string
-  [key: string]: unknown
+  type: string;
+  status: string;
+  [key: string]: unknown;
 }
 
 export interface PerceivedRecord {
-  vendorId?: string
-  name?: string
-  tier?: string
-  accessScope?: string[]
-  documents?: EvidenceDocument[]
+  vendorId?: string;
+  name?: string;
+  tier?: string;
+  accessScope?: string[];
+  documents?: EvidenceDocument[];
 }
 
 /**
@@ -82,9 +66,12 @@ export function perceivedRecord(
   events: TraceEvent[],
   vendorId: string,
 ): PerceivedRecord | null {
-  const perceive = activePath(events, vendorId).find((e) => e.phase === 'perceive')
-  const output = perceive?.output as { record?: PerceivedRecord } | null | undefined
-  return output?.record ?? null
+  const perceive = activePath(events, vendorId).find(
+    (e) => e.phase === "perceive",
+  );
+  const output = perceive?.output as
+    { record?: PerceivedRecord } | null | undefined;
+  return output?.record ?? null;
 }
 
 /**
@@ -97,8 +84,9 @@ export function perceivedRecord(
  * noticed.
  */
 export function actEffect(event: TraceEvent): string | null {
-  const action = (event.output as { action?: unknown } | null)?.action
-  if (action === 'access-revoked') return 'revoke'
-  if (action === 'access-retained' || action === 'access-restored') return 'retain'
-  return null
+  const action = (event.output as { action?: unknown } | null)?.action;
+  if (action === "access-revoked") return "revoke";
+  if (action === "access-retained" || action === "access-restored")
+    return "retain";
+  return null;
 }

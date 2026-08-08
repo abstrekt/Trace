@@ -1,184 +1,113 @@
 <script setup lang="ts">
-import type { AuditActivityFilter } from '~~/shared/utils/audit'
+import type { AuditActivityFilter } from "~~/shared/utils/audit";
 import {
   auditEntrySummary,
   filterAuditEntries,
   isHumanAction,
-} from '~~/shared/utils/audit'
-import { buildAuditExport } from '~~/shared/utils/auditExport'
-import type { TraceEvent } from '~~/shared/types/events'
-import { auditTrail } from '~~/shared/utils/events'
-import { actorLabel, toIsoTimestamp } from '~~/shared/utils/labels'
-import { vendorById } from '~~/fixtures/vendors'
+} from "~~/shared/utils/audit";
+import { buildAuditExport } from "~~/shared/utils/auditExport";
+import type { TraceEvent } from "~~/shared/types/events";
+import { auditTrail } from "~~/shared/utils/events";
+import { actorLabel, toIsoTimestamp } from "~~/shared/utils/labels";
+import { vendorById } from "~~/fixtures/vendors";
 
 const props = defineProps<{
-  events: TraceEvent[]
-  /** Vendor id from the graph selection — used when follow-selection is on. */
-  followVendorId?: string | null
-  /** Hide header, filter, and export — parent PanelShell owns the chrome. */
-  headless?: boolean
-  /** Initial activity filter — vendor page can default to human actions. */
-  defaultActivityFilter?: AuditActivityFilter
-  /** Show the follow-selection toggle (session debugger). */
-  showFollowToggle?: boolean
-  /** When defined, parent owns vendor filtering and the vendor select is hidden. */
-  vendorScope?: string | null
-}>()
+  events: TraceEvent[];
+  /** The vendor the page has selected. The page owns that choice — this list
+   *  has never had a vendor control of its own. */
+  vendorScope?: string | null;
+}>();
 
-const emit = defineEmits<{ openInGraph: [event: TraceEvent] }>()
+const emit = defineEmits<{ openInGraph: [event: TraceEvent] }>();
 
-const followSelection = defineModel<boolean>('followSelection', { default: false })
+const activityFilter = ref<AuditActivityFilter>("all");
 
-const listRef = ref<HTMLDivElement | null>(null)
-const selectedVendorId = ref<string | null>(null)
-const activityFilter = ref<AuditActivityFilter>(props.defaultActivityFilter ?? 'all')
+const { displayLocalTime } = useLocalTimeDisplay();
 
-const { displayLocalTime } = useLocalTimeDisplay()
+const entries = computed(() => auditTrail(props.events));
 
-const entries = computed(() => auditTrail(props.events))
-
-const effectiveVendorId = computed(() => {
-  if (props.vendorScope !== undefined) return props.vendorScope
-  if (selectedVendorId.value) return selectedVendorId.value
-  if (followSelection.value && props.followVendorId) return props.followVendorId
-  return null
-})
+const effectiveVendorId = computed(() => props.vendorScope ?? null);
 
 /** Vendor scope only — chip counts match what the list can show. */
 const scopedEntries = computed(() =>
   filterAuditEntries(entries.value, { vendorId: effectiveVendorId.value }),
-)
+);
 
 const filterCounts = computed(() => ({
   all: scopedEntries.value.length,
   human: scopedEntries.value.filter(isHumanAction).length,
   superseded: scopedEntries.value.filter((e) => e.supersededBy).length,
-}))
+}));
 
 const visibleEntries = computed(() =>
   filterAuditEntries(entries.value, {
     activityFilter: activityFilter.value,
     vendorId: effectiveVendorId.value,
   }),
-)
-
-const vendorIds = computed(() => [...new Set(props.events.map((e) => e.vendorId))])
+);
 
 const activityFilters: { id: AuditActivityFilter; label: string }[] = [
-  { id: 'all', label: 'All activity' },
-  { id: 'human', label: 'Human actions' },
-  { id: 'superseded', label: 'Superseded' },
-]
+  { id: "all", label: "All activity" },
+  { id: "human", label: "Human actions" },
+  { id: "superseded", label: "Superseded" },
+];
 
-watch(followSelection, (on) => {
-  if (on) selectedVendorId.value = null
-})
-
-function actorIcon(actor: TraceEvent['actor']) {
-  return actor === 'human' ? 'i-lucide-user' : 'i-lucide-bot'
+function actorIcon(actor: TraceEvent["actor"]) {
+  return actor === "human" ? "i-lucide-user" : "i-lucide-bot";
 }
 
 function vendorName(id: string) {
-  return vendorById(id)?.name ?? id
-}
-
-function vendorSelectValue(): string {
-  if (selectedVendorId.value) return selectedVendorId.value
-  if (followSelection.value && props.followVendorId) return props.followVendorId
-  return '__all__'
-}
-
-function onVendorSelect(value: string) {
-  if (value === '__all__') {
-    selectedVendorId.value = null
-    followSelection.value = false
-    return
-  }
-  selectedVendorId.value = value
-  followSelection.value = false
+  return vendorById(id)?.name ?? id;
 }
 
 function exportAuditTrail() {
-  const sessionId = props.events[0]?.sessionId
-  if (!sessionId) return
+  const sessionId = props.events[0]?.sessionId;
+  if (!sessionId) return;
 
-  const { filename, json } = buildAuditExport(visibleEntries.value, sessionId)
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(url)
+  const { filename, json } = buildAuditExport(visibleEntries.value, sessionId);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
-
-defineExpose({
-  exportAuditTrail,
-  entries,
-  filterCounts,
-  vendorIds,
-  vendorName,
-  visibleEntries,
-})
 </script>
 
 <template>
   <div class="flex h-full min-h-0 flex-col p-4 text-sm">
-    <template v-if="!headless">
-      <div class="mb-2 flex items-center justify-between gap-2">
-        <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">Activity</h2>
-        <UButton
-          icon="i-lucide-download"
-          variant="ghost"
-          size="xs"
-          aria-label="Export audit trail as JSON"
-          data-testid="export-audit-trail"
-          @click="exportAuditTrail"
-        />
-      </div>
-    </template>
+    <div class="mb-2 flex items-center justify-between gap-2">
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">
+        Activity
+      </h2>
+      <UButton
+        icon="i-lucide-download"
+        variant="ghost"
+        size="xs"
+        aria-label="Export audit trail as JSON"
+        data-testid="export-audit-trail"
+        @click="exportAuditTrail"
+      />
+    </div>
 
-    <div class="mb-3 shrink-0 space-y-2" data-testid="audit-activity-filter">
+    <div class="mb-3 shrink-0" data-testid="audit-activity-filter">
       <UiSegmentedControl
+        label="Filter activity"
         :model-value="activityFilter"
-        :items="activityFilters.map((f) => ({
-          label: f.label,
-          value: f.id,
-          count: filterCounts[f.id] || undefined,
-        }))"
+        :items="
+          activityFilters.map((f) => ({
+            label: f.label,
+            value: f.id,
+            count: filterCounts[f.id] || undefined,
+          }))
+        "
         test-id-prefix="audit-filter"
         @update:model-value="activityFilter = $event as AuditActivityFilter"
       />
-
-      <div v-if="showFollowToggle && vendorIds.length > 1" class="flex items-center gap-2">
-        <UCheckbox
-          v-model="followSelection"
-          label="Follow selection"
-          data-testid="audit-follow-selection"
-        />
-      </div>
-
-      <div
-        v-if="vendorScope === undefined && vendorIds.length > 1"
-        class="flex flex-wrap items-center gap-2"
-      >
-        <label class="sr-only" for="audit-vendor-filter">Filter by vendor</label>
-        <USelect
-          id="audit-vendor-filter"
-          data-testid="audit-vendor-filter"
-          :model-value="vendorSelectValue()"
-          :items="[
-            { label: 'All vendors', value: '__all__' },
-            ...vendorIds.map((id) => ({ label: vendorName(id), value: id })),
-          ]"
-          size="xs"
-          class="min-w-0 flex-1"
-          @update:model-value="onVendorSelect"
-        />
-      </div>
     </div>
 
-    <div ref="listRef" class="min-h-0 flex-1 overflow-y-auto">
+    <div class="min-h-0 flex-1 overflow-y-auto">
       <p
         v-if="visibleEntries.length === 0"
         class="rounded-[--ui-radius] border border-dashed border-default px-3 py-4 text-center text-xs text-muted"
@@ -206,7 +135,10 @@ defineExpose({
                 >
                   {{ displayLocalTime(entry.createdAt) }}
                 </time>
-                <span class="truncate text-xs text-muted" :title="entry.vendorId">
+                <span
+                  class="truncate text-xs text-muted"
+                  :title="entry.vendorId"
+                >
                   {{ vendorName(entry.vendorId) }}
                 </span>
               </div>
@@ -221,9 +153,13 @@ defineExpose({
                   class="shrink-0"
                   :label="actorLabel(entry.actor)"
                   :icon="actorIcon(entry.actor)"
-                  :tone="entry.actor === 'human' ? 'text-primary' : 'text-muted'"
+                  :tone="
+                    entry.actor === 'human' ? 'text-primary' : 'text-muted'
+                  "
                 />
-                <span class="text-xs uppercase text-muted">{{ entry.phase }}</span>
+                <span class="text-xs uppercase text-muted">{{
+                  entry.phase
+                }}</span>
               </div>
 
               <p v-if="entry.supersededBy" class="mt-1.5 text-xs text-warning">
@@ -239,7 +175,11 @@ defineExpose({
               data-testid="audit-open-in-graph"
               @click="emit('openInGraph', entry)"
             >
-              <UIcon name="i-lucide-external-link" class="size-3.5 shrink-0" aria-hidden="true" />
+              <UIcon
+                name="i-lucide-external-link"
+                class="size-3.5 shrink-0"
+                aria-hidden="true"
+              />
               <span
                 class="max-w-0 overflow-hidden whitespace-nowrap transition-[max-width] duration-200 ease-out group-hover/open:max-w-22"
                 aria-hidden="true"

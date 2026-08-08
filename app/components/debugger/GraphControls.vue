@@ -1,57 +1,57 @@
 <script setup lang="ts">
-import { useVueFlow } from '@vue-flow/core'
-import type { GraphNode, PendingNode } from '~~/shared/utils/graph'
-import { layoutDrifted } from '~~/shared/utils/graphNav'
+import { useVueFlow } from "@vue-flow/core";
+import type { GraphNode, PendingNode } from "~~/shared/utils/graph";
+import { layoutDrifted } from "~~/shared/utils/graphNav";
 
 const props = withDefaults(
   defineProps<{
-    nodes: GraphNode[]
-    pendingNodes?: PendingNode[]
-    selectedId: string | null
+    nodes: GraphNode[];
+    pendingNodes?: PendingNode[];
+    selectedId: string | null;
     /** Live nodes on vendors parked at the review gate — for "focus attention". */
-    attentionNodeIds?: string[]
-    variant?: 'full' | 'zoom-only'
-    fullscreen?: boolean
+    attentionNodeIds?: string[];
+    fullscreen?: boolean;
   }>(),
   {
     pendingNodes: () => [],
     attentionNodeIds: () => [],
-    variant: 'full',
     fullscreen: false,
   },
-)
+);
 
-const emit = defineEmits<{ 'toggle-fullscreen': [] }>()
+const emit = defineEmits<{ "toggle-fullscreen": [] }>();
 
-const { nodes, zoomIn, zoomOut, fitView, setNodes } = useVueFlow()
+const { nodes, zoomIn, zoomOut, fitView, setNodes } = useVueFlow();
 
 const layoutById = computed(() => {
-  const map = new Map<string, { x: number; y: number }>()
-  for (const n of props.nodes) map.set(n.id, n.position)
-  for (const n of props.pendingNodes) map.set(n.id, n.position)
-  return map
-})
+  const map = new Map<string, { x: number; y: number }>();
+  for (const n of props.nodes) map.set(n.id, n.position);
+  for (const n of props.pendingNodes) map.set(n.id, n.position);
+  return map;
+});
 
-const layoutDirty = computed(() => layoutDrifted(nodes.value, layoutById.value))
+const layoutDirty = computed(() =>
+  layoutDrifted(nodes.value, layoutById.value),
+);
 
 async function focusAttention() {
-  if (props.attentionNodeIds.length === 0) return
-  await fitView({ nodes: props.attentionNodeIds, padding: 0.3, duration: 200 })
+  if (props.attentionNodeIds.length === 0) return;
+  await fitView({ nodes: props.attentionNodeIds, padding: 0.3, duration: 200 });
 }
 
 async function focusSelected() {
-  if (!props.selectedId) return
-  await fitView({ nodes: [props.selectedId], padding: 0.4, duration: 200 })
+  if (!props.selectedId) return;
+  await fitView({ nodes: [props.selectedId], padding: 0.4, duration: 200 });
 }
 
 function resetGraph() {
-  const positions = layoutById.value
+  const positions = layoutById.value;
   setNodes((nodes) =>
     nodes.map((node) => {
-      const pos = positions.get(node.id)
-      return pos ? { ...node, position: { ...pos } } : node
+      const pos = positions.get(node.id);
+      return pos ? { ...node, position: { ...pos } } : node;
     }),
-  )
+  );
 }
 </script>
 
@@ -93,34 +93,35 @@ function resetGraph() {
           @click="emit('toggle-fullscreen')"
         />
       </UTooltip>
-      <template v-if="variant === 'full'">
-        <div class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
-        <UTooltip text="Focus blocked vendors">
-          <UButton
-            icon="i-lucide-triangle-alert"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            :disabled="attentionNodeIds.length === 0"
-            aria-label="Focus blocked vendors"
-            @click="focusAttention"
-          />
-        </UTooltip>
-        <UTooltip text="Focus selected step">
-          <UButton
-            icon="i-lucide-crosshair"
-            variant="ghost"
-            color="neutral"
-            size="xs"
-            :disabled="!selectedId"
-            aria-label="Focus selected step"
-            @click="focusSelected"
-          />
-        </UTooltip>
-      </template>
+      <div class="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+      <UTooltip text="Focus blocked vendors">
+        <UButton
+          icon="i-lucide-triangle-alert"
+          variant="ghost"
+          color="neutral"
+          size="xs"
+          :disabled="attentionNodeIds.length === 0"
+          aria-label="Focus blocked vendors"
+          @click="focusAttention"
+        />
+      </UTooltip>
+      <UTooltip text="Focus selected step">
+        <UButton
+          icon="i-lucide-crosshair"
+          variant="ghost"
+          color="neutral"
+          size="xs"
+          :disabled="!selectedId"
+          aria-label="Focus selected step"
+          @click="focusSelected"
+        />
+      </UTooltip>
     </div>
 
-    <div v-if="layoutDirty" class="pointer-events-auto absolute bottom-3 right-3">
+    <div
+      v-if="layoutDirty"
+      class="pointer-events-auto absolute bottom-3 right-3"
+    >
       <UButton
         size="sm"
         variant="outline"

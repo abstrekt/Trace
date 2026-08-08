@@ -38,5 +38,10 @@
       "~/*": ["./app/*"]
     }
   },
-  "include": ["shared/**/*.ts", "fixtures/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"]
+  "include": [
+    "shared/**/*.ts",
+    "fixtures/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.ts"
+  ]
 }

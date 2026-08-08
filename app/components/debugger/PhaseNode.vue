@@ -1,57 +1,63 @@
 <script setup lang="ts">
-import { Handle, Position, useVueFlow } from '@vue-flow/core'
-import type { GraphNode } from '~~/shared/utils/graph'
+import { Handle, Position, useVueFlow } from "@vue-flow/core";
+import type { GraphNode } from "~~/shared/utils/graph";
 
 const props = defineProps<{
-  data: GraphNode['data']
-  selected?: boolean
-}>()
+  data: GraphNode["data"];
+  selected?: boolean;
+}>();
 
-const event = computed(() => props.data.event)
+const event = computed(() => props.data.event);
 
-const { nodeTone, nodeChrome, confidenceTone } = useStatusTone()
+const { nodeTone, nodeChrome, confidenceTone } = useStatusTone();
 
 /** Status is legible without clicking — FR2. */
-const chrome = computed(() => nodeChrome(event.value.status, props.data.superseded))
-const tone = computed(() => nodeTone(event.value.status, props.data.superseded))
+const chrome = computed(() =>
+  nodeChrome(event.value.status, props.data.superseded),
+);
+const tone = computed(() =>
+  nodeTone(event.value.status, props.data.superseded),
+);
 
 const recommendation = computed(
   () => (event.value.output as { recommendation?: string })?.recommendation,
-)
+);
 
 const reasoning = computed(
   () => (event.value.output as { reasoning?: string })?.reasoning,
-)
+);
 
 const confidenceValue = computed(() => {
-  const value = (event.value.output as { confidence?: number })?.confidence
-  return typeof value === 'number' ? value : null
-})
+  const value = (event.value.output as { confidence?: number })?.confidence;
+  return typeof value === "number" ? value : null;
+});
 
 const showConfidence = computed(
   () =>
-    !props.data.superseded
-    && event.value.phase === 'decide'
-    && event.value.status === 'blocked'
-    && confidenceValue.value !== null,
-)
+    !props.data.superseded &&
+    event.value.phase === "decide" &&
+    event.value.status === "blocked" &&
+    confidenceValue.value !== null,
+);
 
 /** Mirrors `cardHeightFor` in `shared/utils/graph.ts` — the layout module
  *  reserves a taller box for exactly this case. */
 const isGatedDecide = computed(
-  () => !props.data.superseded
-    && event.value.phase === 'decide'
-    && event.value.status === 'blocked',
-)
+  () =>
+    !props.data.superseded &&
+    event.value.phase === "decide" &&
+    event.value.status === "blocked",
+);
 
 /** Blocked decide steps: a one-line reasoning teaser on the card itself. */
 const reasoningPreview = computed(() => {
-  if (props.data.superseded) return null
-  if (event.value.phase !== 'decide' || event.value.status !== 'blocked') return null
-  const text = reasoning.value
-  if (!text) return null
-  return text.length > 40 ? `${text.slice(0, 40)}…` : text
-})
+  if (props.data.superseded) return null;
+  if (event.value.phase !== "decide" || event.value.status !== "blocked")
+    return null;
+  const text = reasoning.value;
+  if (!text) return null;
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+});
 
 /**
  * The one line a card leads with.
@@ -63,13 +69,15 @@ const reasoningPreview = computed(() => {
  * column it sits in.
  */
 const summary = computed(() => {
-  const value = (event.value.output as { summary?: string })?.summary
-  return typeof value === 'string' ? value : null
-})
+  const value = (event.value.output as { summary?: string })?.summary;
+  return typeof value === "string" ? value : null;
+});
 
 const cardLabel = computed(() =>
-  recommendation.value ? recommendationLabel(recommendation.value) : summary.value,
-)
+  recommendation.value
+    ? recommendationLabel(recommendation.value)
+    : summary.value,
+);
 
 /**
  * A decision is the card's subject; a summary is its footnote.
@@ -85,16 +93,18 @@ const cardLabel = computed(() =>
  */
 const cardLabelClass = computed(() =>
   recommendation.value
-    ? 'text-sm font-medium truncate'
-    : 'text-xs text-muted line-clamp-2',
-)
+    ? "text-sm font-medium truncate"
+    : "text-xs text-muted line-clamp-2",
+);
 
 /** Whether the inline popover would have anything in it — a card with no
  *  reasoning and no recommendation offered a chevron that opened "No reasoning
  *  recorded for this step yet." */
-const hasDetail = computed(() => Boolean(reasoning.value || recommendation.value))
+const hasDetail = computed(() =>
+  Boolean(reasoning.value || recommendation.value),
+);
 
-const { scaleIn } = useMotionPresets()
+const { scaleIn } = useMotionPresets();
 
 /**
  * The ends of the loop, which carry one terminal each rather than two.
@@ -105,10 +115,10 @@ const { scaleIn } = useMotionPresets()
  * history** off — still *has* that connection, and dropping its socket would
  * claim otherwise. Only Perceive and Observe genuinely have nothing to join.
  */
-const isChainEntry = computed(() => event.value.phase === PHASE_SEQUENCE[0])
+const isChainEntry = computed(() => event.value.phase === PHASE_SEQUENCE[0]);
 const isChainExit = computed(
   () => event.value.phase === PHASE_SEQUENCE[PHASE_SEQUENCE.length - 1],
-)
+);
 
 /**
  * Phase hue on the rail — withheld wherever status has something to say.
@@ -120,47 +130,53 @@ const isChainExit = computed(
  * a replaced step is no longer a live instance of its category.
  */
 const railPhaseClass = computed(() => {
-  if (props.data.superseded) return ''
-  if (event.value.status === 'blocked' || event.value.status === 'running') return ''
-  return PHASE_TONE[event.value.phase]
-})
+  if (props.data.superseded) return "";
+  if (event.value.status === "blocked" || event.value.status === "running")
+    return "";
+  return PHASE_TONE[event.value.phase];
+});
 
 /** Blocked nodes carry an amber fill via NODE_CHROME — selection must not wipe it. */
 const hasStatusFill = computed(
-  () => event.value.status === 'blocked' && !props.data.superseded,
-)
+  () => event.value.status === "blocked" && !props.data.superseded,
+);
 
 const selectedClasses = computed(() => {
-  if (!props.selected) return ''
+  if (!props.selected) return "";
   // Blocked cards already carry amber border + fill — cobalt selection ring reads as a
   // second, conflicting signal. Warning ring matches NODE_CHROME instead.
   const ringColor = hasStatusFill.value
-    ? 'ring-[var(--ui-warning)]'
-    : 'ring-[var(--graph-node-selected-ring)]'
+    ? "ring-[var(--ui-warning)]"
+    : "ring-[var(--graph-node-selected-ring)]";
   // Ring only. This used to append `shadow-[0_0_0_1px_…]` for a second outline,
   // which — `box-shadow` being one property — replaced the node's resting
   // shadow, so selecting a card was also the one thing that flattened it onto
   // the canvas.
-  const ring = `ring-2 ring-inset ${ringColor}`
-  if (hasStatusFill.value) return ring
-  return `${ring} bg-elevated`
-})
+  const ring = `ring-2 ring-inset ${ringColor}`;
+  if (hasStatusFill.value) return ring;
+  return `${ring} bg-elevated`;
+});
 
 /** Blocked is the moment this node needs a human — draw the eye once, not forever. */
-const pulseBlocked = computed(() => chrome.value.pulse === true)
+const pulseBlocked = computed(() => chrome.value.pulse === true);
 
-const selectAnimating = ref(false)
+const selectAnimating = ref(false);
+/** Cleared on unmount and re-entry: a lane re-renders while the pulse is
+ *  running whenever a correction lands, and the old timer would otherwise fire
+ *  into a card that no longer exists. */
+let selectTimer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
   () => props.selected,
   (isSelected) => {
-    if (!isSelected) return
-    selectAnimating.value = true
-    window.setTimeout(() => {
-      selectAnimating.value = false
-    }, 200)
+    if (!isSelected) return;
+    clearTimeout(selectTimer);
+    selectAnimating.value = true;
+    selectTimer = setTimeout(() => {
+      selectAnimating.value = false;
+    }, 200);
   },
-)
+);
 
 /**
  * Inline expand/collapse, local to this card — separate from `selected`,
@@ -169,48 +185,56 @@ watch(
  * the reasoning doesn't also hijack the side panel's selection; the two
  * affordances stay independent on purpose.
  */
-const expanded = ref(false)
-const cardRef = ref<HTMLElement | null>(null)
+const expanded = ref(false);
+const cardRef = ref<HTMLElement | null>(null);
 const popoverStyle = ref<{ top: string; left: string; width: string }>({
-  top: '0px',
-  left: '0px',
-  width: '14rem',
-})
+  top: "0px",
+  left: "0px",
+  width: "14rem",
+});
 
-const { viewport } = useVueFlow()
+const { viewport } = useVueFlow();
 
 function updatePopoverPosition() {
-  if (!cardRef.value || !expanded.value) return
-  const rect = cardRef.value.getBoundingClientRect()
+  if (!cardRef.value || !expanded.value) return;
+  const rect = cardRef.value.getBoundingClientRect();
   popoverStyle.value = {
     top: `${rect.bottom + 6}px`,
     left: `${rect.left}px`,
-    width: '14rem',
-  }
+    width: "14rem",
+  };
 }
 
 function toggleExpanded() {
-  expanded.value = !expanded.value
-  if (expanded.value) nextTick(updatePopoverPosition)
+  expanded.value = !expanded.value;
+  if (expanded.value) nextTick(updatePopoverPosition);
 }
 
-watch(viewport, () => {
-  if (expanded.value) updatePopoverPosition()
-}, { deep: true })
+watch(
+  viewport,
+  () => {
+    if (expanded.value) updatePopoverPosition();
+  },
+  { deep: true },
+);
 
-watch(() => props.selected, (isSelected) => {
-  if (isSelected) expanded.value = false
-})
+watch(
+  () => props.selected,
+  (isSelected) => {
+    if (isSelected) expanded.value = false;
+  },
+);
 
 onMounted(() => {
-  window.addEventListener('resize', updatePopoverPosition)
-  window.addEventListener('scroll', updatePopoverPosition, true)
-})
+  window.addEventListener("resize", updatePopoverPosition);
+  window.addEventListener("scroll", updatePopoverPosition, true);
+});
 
 onUnmounted(() => {
-  window.removeEventListener('resize', updatePopoverPosition)
-  window.removeEventListener('scroll', updatePopoverPosition, true)
-})
+  clearTimeout(selectTimer);
+  window.removeEventListener("resize", updatePopoverPosition);
+  window.removeEventListener("scroll", updatePopoverPosition, true);
+});
 </script>
 
 <template>
@@ -335,7 +359,9 @@ onUnmounted(() => {
             type="button"
             class="rounded p-0.5 -m-0.5 text-muted hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             :aria-expanded="expanded"
-            :aria-label="expanded ? 'Collapse step details' : 'Expand step details'"
+            :aria-label="
+              expanded ? 'Collapse step details' : 'Expand step details'
+            "
             @click.stop="toggleExpanded"
           >
             <UIcon

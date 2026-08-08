@@ -5,9 +5,9 @@ import {
   getSmoothStepPath,
   useVueFlow,
   type EdgeProps,
-} from '@vue-flow/core'
+} from "@vue-flow/core";
 
-const props = defineProps<EdgeProps>()
+const props = defineProps<EdgeProps>();
 
 /**
  * Rendered as a chip, not bare text: the label now sits in the gap between a
@@ -15,11 +15,13 @@ const props = defineProps<EdgeProps>()
  * grid, where unbacked 10px type is unreadable.
  */
 
-const { viewport } = useVueFlow()
+const { viewport } = useVueFlow();
 
 /** Matches the corner radius `ExecutionGraph` gives every other edge. */
-const edgePath = computed(() => getSmoothStepPath({ ...props, borderRadius: 12 }))
-const showLabel = computed(() => viewport.value.zoom >= 0.6)
+const edgePath = computed(() =>
+  getSmoothStepPath({ ...props, borderRadius: 12 }),
+);
+const showLabel = computed(() => viewport.value.zoom >= 0.6);
 
 /**
  * Pinned to the gap directly below the generation, not to the path's midpoint.
@@ -34,11 +36,11 @@ const showLabel = computed(() => viewport.value.zoom >= 0.6)
  */
 const labelY = computed(
   () => props.sourceY + (GENERATION_OFFSET - CARD_HEIGHT) / 2,
-)
+);
 </script>
 
 <script lang="ts">
-export default { inheritAttrs: false }
+export default { inheritAttrs: false };
 </script>
 
 <template>
@@ -50,7 +52,7 @@ export default { inheritAttrs: false }
         position: 'absolute',
         transform: `translate(-50%, -50%) translate(${sourceX}px, ${labelY}px)`,
       }"
-      class="rounded-[--ui-radius] bg-muted px-1 text-[10px] leading-tight text-muted"
+      class="rounded-[--ui-radius] bg-muted px-1 text-xs leading-tight text-muted"
     >
       Corrected
     </div>

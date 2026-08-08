@@ -1391,3 +1391,59 @@ The two-line summary is the one that was quietly costing the most. Perceive, Act
 The distinction the code now records is the useful part. `done` genuinely is two things: muted as running text, so a lane of completed steps doesn't shout, and the chip's green as a *mark*, so the tick and the chip are one signal. `badgeText` names that rather than picking one and losing the other.
 
 **Deliberately cut:** A `badgeText` for the other four tones. Only `done` diverges; adding the rest would have quietly moved the blocked badge off `--ui-warning` onto the chip's burnt orange, which nobody asked for and which is the gate's own colour. The corner badge's own 12px glyph stays as it was — the ask was the node's icon, and the badge is a status mark rather than the node's identity.
+
+---
+
+## An ARIA role is a promise; make the one you can keep — 2026-08-08
+
+**Decision:** Where the app claimed an interaction pattern it hadn't finished implementing, the claim was lowered to the one the markup actually honours rather than the implementation raised to meet it. `UiSegmentedControl` is a `radiogroup` of `radio`s, not a `tablist` of `tab`s. The worklist marks its selected row `aria-current="true"`, not `aria-selected`. `PanelResizeHandle` — which already took focus — gained arrow-key resizing, `Home` to reset, and real `aria-valuenow/min/max` read from the same `LAYOUT_LIMITS` that `clamp()` enforces. The canvas's screen-reader list now names vendors the way every visual surface does.
+
+**Alternatives considered:** For the segmented control, adding `role="tabpanel"` and `aria-controls` to the centre column — rejected because the panel is not a tab panel: it has one header whose title changes, not a set of labelled panels, and the audit-trail instance of the same component is a filter, so one component would have owed two patterns. For the table, adopting `role="grid"` with cell-level arrow navigation, which is the only context where `aria-selected` on a row is defined — rejected as a large amount of machinery to make one attribute legal, on a table whose rows are a list of links to a detail panel. For the separator, removing `tabindex` so it stops taking focus at all — rejected: the panel split is a real preference on a three-panel debugger, and a mouse-only control is the thing being fixed, not the fix.
+
+**Reasoning:** Each of these read as *more* accessible than the app was. `role="tab"` tells a screen reader there is a panel to move to; there were no `tabpanel`s on the page, so it stranded the reader. `aria-selected` on a plain `<tr>` is dropped by the accessibility layer entirely — verified in the tree, where the visibly-highlighted row reported no selected state. A focusable `role="separator"` with no key handler and no value announces itself as a widget and then does nothing: tabbing to it and pressing an arrow left the panel at 300px. And the sr-only graph list read `ledgerline-analytics` while the canvas beside it read *Ledgerline Analytics* — the non-visual path was strictly the worse one, from a component that had `vendorName()` thirty lines away.
+
+The common shape is that the weaker, complete claim beats the stronger, partial one. A radio group says "pick one of these" exactly, with `aria-checked` for state and the arrow-key behaviour the component already had; `aria-current` says "this is the one being shown" and is valid on any element. Neither needs a second half nobody wrote.
+
+**Deliberately cut:** Making the graph's phase card itself keyboard-operable. It carries a nested expand toggle, so `role="button"` on the card would put a button inside a button — trading a small gap for an actual violation. The sr-only button list and the arrow-key traversal remain the keyboard path into the canvas, which is the ordinary pattern for a pannable surface.
+
+---
+
+## A correction that landed cannot be retried — 2026-08-08
+
+**Decision:** The correction machine gained a `stale` state. A failure in `refreshing` — the reload that runs *after* the transaction commits — lands there instead of in `failed`, and `stale` offers only `DISMISS`.
+
+**Alternatives considered:** Keeping `failed` and removing its `RETRY` — rejected: a genuinely failed submit is retryable and should stay so; the two failures differ in whether anything was written, which is the whole distinction. Retrying the refresh rather than the submit, by pointing `RETRY` back at `refreshing` — plausible, and cut for scope: the operator can reload the page, and a bounded retry loop over a read is machinery for a case that ends the same way. Auto-reloading the window — rejected: the correction is on the record either way, and taking the page out from under someone to prove it is a worse trade than telling them.
+
+**Reasoning:** `failed` routed `RETRY` back into the form, so the one failure where the write had already succeeded invited the operator to submit it again — which the server answers `409`, surfacing *"Someone corrected this first."* The someone was them, thirty seconds earlier. That is a message that makes an operator distrust the record, on a product whose entire claim is that the record can be trusted, and it was reachable from a dropped network connection.
+
+Naming it as its own state is the same move `conflict` already makes for the same reason: each failure state exists because its recovery differs, and "nothing to recover, only the view is behind" is a fourth recovery, not a variant of a third. The existing test caught the change immediately, which is the argument for having modelled these as states rather than as a boolean in the first place.
+
+**Deliberately cut:** A distinct visual treatment for `stale`. It is an alert with a dismiss, like the others; the copy carries the difference — *"Correction saved, but the view could not be reloaded"* — and inventing a fifth tone for a state most sessions never reach is cost without a reader.
+
+---
+
+## Auto-deploy that has never once deployed — 2026-08-08
+
+**Decision:** The deploy workflow fails fast, with instructions, when `VERCEL_TOKEN` is absent; runs `pnpm test` and `pnpm typecheck:logic` before deploying; and the Vercel build now gates on `drizzle-kit push` while tolerating a failed `db:seed`.
+
+**Alternatives considered:** Leaving the token check to the Vercel CLI, which already errors — rejected: it errors as `You defined "--token", but it's missing a value`, which reads as a bug in the workflow file rather than a missing repository secret, and that is precisely how two red runs went uninvestigated. Gating the deploy on nothing, as before, to keep it fast — rejected once it was clear the build *wipes the production database*: two seconds of tests against a destructive deploy is not a trade worth thinking about. Tolerating a failed `db:push` alongside the seed — rejected: a schema that didn't apply means the app runs against the old one and fails at request time, which is worse than not shipping.
+
+**Reasoning:** Production was several commits behind `main` and the audit only found it because a rendered timestamp on the live site did not match the format the code produces. Every run of the workflow had failed, in 35 seconds, on an empty secret — the repository had no secrets configured at all. An automation that fails silently in a way nobody reads is worse than no automation, because the README documents it as the deploy path and everyone stops checking.
+
+The seed change is the smaller half but has the same shape. `/api/demo-session` seeds an empty database on first request, and its comment says that path exists for a build-time seed that failed — but a failed build-time seed failed the whole build, so the fallback it described could never run. Letting the seed fail soft is what makes that sentence true.
+
+**Deliberately cut:** Changing the build's reset-on-every-deploy behaviour. It destroys any correction a reviewer made, which is a real cost, but landing on a known blocked state is the point of the demo and the alternative is a workspace whose contents depend on who visited last. Said plainly in the README instead, along with the fact that this is not a database anyone should keep anything in.
+
+---
+
+## The rules the repo wrote for itself — 2026-08-08
+
+**Decision:** Two conventions the codebase states and then breaks were enforced rather than deleted. The panel eyebrow above the centre column now renders the **session status** `deriveSessionStatus()` produces, instead of a second copy of the header's review-gate count. And `13.5px` — the Paper control size, previously an arbitrary `text-[13.5px]` in six files — became a named `--text-control` rung in the theme, alongside a `text-[10px]`/`text-[11px]` sweep up to `text-xs`.
+
+**Alternatives considered:** For the eyebrow, deleting it and leaving the slot to a static "Run" label — which is what the first pass did, until it turned out that removing the gate count removed the only place session status reached the screen, contradicting both `docs/03-architecture.md` and the product bar in `AGENTS.md` that requires agent state to be visible. For the count, keeping it but computing it off the *filtered* rows — rejected: it would then be a third number moving against the header's, and two counts that disagree is worse than one that goes stale. For `13.5px`, promoting every instance to `text-xs` as the ladder's own note instructs — rejected: 12px is a visible redesign of every menu row, filter chip and segmented tab to satisfy a rule whose actual complaint is *unnamed* sizes, not this size.
+
+**Reasoning:** `AGENTS.md` says a panel states each fact once, and the gate count appeared as a filter button in the header and again as a filter button in the eyebrow sixty pixels below it. The eyebrow copy also read the unfiltered run, so narrowing the table to nothing still announced four vendors waiting — the duplication had gone stale as well as being duplicate. Session status is the fact that belongs there: coarser than the count, stated nowhere else, and the thing the architecture doc describes as derived-never-stored.
+
+The type ladder's note bans `text-[10px]` and `text-[11px]` by name, which is why five instances of exactly those had accumulated in files the note doesn't sit in. Banning the *category* and giving the one legitimate exception a name is the version of that rule that can hold: `text-control` is now discoverable from the theme, and the ladder says where a new size has to be declared before it can be used.
+
+**Deliberately cut:** A repo-wide formatter pass. Ten files use double quotes and semicolons against the rest of the codebase's single quotes and none, with no Prettier or ESLint config to arbitrate — a real finding, and left alone here because normalising it touches nearly every file and would collide with concurrent work rather than because it doesn't matter.

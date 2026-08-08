@@ -1,18 +1,21 @@
-import { useMachine } from '@xstate/vue'
-import { $fetch } from 'ofetch'
-import { apiMessage, createCorrectionMachine } from '~/machines/correction'
-import type { ChallengeMessage, SuggestedCorrection } from '~~/shared/utils/challenge'
+import { useMachine } from "@xstate/vue";
+import { $fetch } from "ofetch";
+import { apiMessage, createCorrectionMachine } from "~/machines/correction";
+import type {
+  ChallengeMessage,
+  SuggestedCorrection,
+} from "~~/shared/utils/challenge";
 
 /**
  * A near-instant correction reads as suspicious rather than as an agent
  * actually re-evaluating something. This floors the perceived latency
  * without ever exceeding it — see `withMinDelay` below.
  */
-const MIN_SUBMIT_DELAY_MS = 800
+const MIN_SUBMIT_DELAY_MS = 800;
 
 /** Resolves after `ms`; never rejects. */
 function delay(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+  return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
 /**
@@ -25,12 +28,12 @@ function delay(ms: number) {
  * the floor.
  */
 function withMinDelay<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.all([promise, delay(ms)]).then(([result]) => result)
+  return Promise.all([promise, delay(ms)]).then(([result]) => result);
 }
 
 /** What `correct.post.ts` returns, narrowed to what the wording depends on. */
 interface CorrectionResponse {
-  created?: { phase: string; compensates: string | null }[]
+  created?: { phase: string; compensates: string | null }[];
 }
 
 /**
@@ -42,14 +45,14 @@ interface CorrectionResponse {
  * the reasoning doesn't run anything at all.
  */
 function describeCorrection(result: CorrectionResponse | null): string {
-  const created = result?.created ?? []
+  const created = result?.created ?? [];
   if (created.some((step) => step.compensates)) {
-    return 'A compensating action was appended. What already ran stays on the record.'
+    return "A compensating action was appended. What already ran stays on the record.";
   }
   if (created.length <= 1) {
-    return 'The reasoning is updated. The action already taken still stands, so nothing was re-run.'
+    return "The reasoning is updated. The action already taken still stands, so nothing was re-run.";
   }
-  return 'The run continued from your checkpoint.'
+  return "The run continued from your checkpoint.";
 }
 
 /**
@@ -64,11 +67,14 @@ function describeCorrection(result: CorrectionResponse | null): string {
  * failure is announced once, from one place, instead of each caller inventing
  * its own wording.
  */
-export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) {
-  const api = useApiToast()
+export function useReplay(
+  sessionId: string,
+  onApplied: () => Promise<unknown>,
+) {
+  const api = useApiToast();
 
   /** The last correction's outcome in one sentence, for the live region. */
-  const lastOutcome = ref('')
+  const lastOutcome = ref("");
 
   const machine = createCorrectionMachine({
     // Plain `ofetch` rather than Nuxt's auto-imported `$fetch`: the typed-route
@@ -86,26 +92,29 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     }) => {
       try {
         const result = await withMinDelay(
-          $fetch<CorrectionResponse>(`/api/sessions/${id}/events/${eventId}/correct`, {
-            method: 'POST',
-            body: {
-              reasoning,
-              recommendation,
-              disputedCriterion: disputedCriterion || undefined,
-              evidenceRefs: evidenceRefs.length ? evidenceRefs : undefined,
-              challengeTranscript: challengeTranscript.length
-                ? challengeTranscript
-                : undefined,
+          $fetch<CorrectionResponse>(
+            `/api/sessions/${id}/events/${eventId}/correct`,
+            {
+              method: "POST",
+              body: {
+                reasoning,
+                recommendation,
+                disputedCriterion: disputedCriterion || undefined,
+                evidenceRefs: evidenceRefs.length ? evidenceRefs : undefined,
+                challengeTranscript: challengeTranscript.length
+                  ? challengeTranscript
+                  : undefined,
+              },
             },
-          }),
+          ),
           MIN_SUBMIT_DELAY_MS,
-        )
-        lastOutcome.value = describeCorrection(result)
-        api.success('Correction applied', lastOutcome.value)
-        return result
+        );
+        lastOutcome.value = describeCorrection(result);
+        api.success("Correction applied", lastOutcome.value);
+        return result;
       } catch (error) {
-        api.failure(correctionFailureCopy(error))
-        throw error
+        api.failure(correctionFailureCopy(error));
+        throw error;
       }
     },
     // No minimum delay here, unlike `submit`. A correction is the agent
@@ -114,26 +123,26 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     ask: async ({ sessionId: id, eventId, messages }) => {
       try {
         const result = await $fetch<{
-          reply: string
-          suggestedCorrection: SuggestedCorrection | null
+          reply: string;
+          suggestedCorrection: SuggestedCorrection | null;
         }>(`/api/sessions/${id}/events/${eventId}/challenge`, {
-          method: 'POST',
+          method: "POST",
           body: { messages },
-        })
+        });
         // Only the concession is toasted. The reply itself is already on
         // screen and announced by the thread's live region — repeating it
         // would state the same turn twice — but a proposal appears below a
         // scrolled log, and it is the thing the operator is waiting for.
         if (result.suggestedCorrection) {
           api.success(
-            'The agent proposed a correction',
-            'Every field stays yours to edit before you submit it.',
-          )
+            "The agent proposed a correction",
+            "Every field stays yours to edit before you submit it.",
+          );
         }
-        return result
+        return result;
       } catch (error) {
-        api.failure(challengeFailureCopy(error))
-        throw error
+        api.failure(challengeFailureCopy(error));
+        throw error;
       }
     },
     // The correction is already committed by the time this runs; a failure
@@ -141,44 +150,49 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     // warning for that reason.
     refresh: async () => {
       try {
-        return await onApplied()
+        return await onApplied();
       } catch (error) {
         api.warning(
-          'Correction saved, but the view is stale',
-          apiMessage(error) || 'Reload the page to see it.',
-        )
-        throw error
+          "Correction saved, but the view is stale",
+          apiMessage(error) || "Reload the page to see it.",
+        );
+        throw error;
       }
     },
-  })
+  });
 
-  const { snapshot, send } = useMachine(machine, { input: { sessionId } })
+  const { snapshot, send } = useMachine(machine, { input: { sessionId } });
 
   /** Top-level state name. `discussing` is nested, so the raw value is an
    *  object there — flattened so every existing string comparison still holds. */
   const state = computed(() => {
-    const value = snapshot.value.value
-    return typeof value === 'string' ? value : Object.keys(value)[0]!
-  })
-  const context = computed(() => snapshot.value.context)
+    const value = snapshot.value.value;
+    return typeof value === "string" ? value : Object.keys(value)[0]!;
+  });
+  const context = computed(() => snapshot.value.context);
 
-  const isEditing = computed(() => state.value === 'editing')
-  const isDiscussing = computed(() => state.value === 'discussing')
-  const isAsking = computed(() => snapshot.value.matches({ discussing: 'asking' }))
+  const isEditing = computed(() => state.value === "editing");
+  const isDiscussing = computed(() => state.value === "discussing");
+  const isAsking = computed(() =>
+    snapshot.value.matches({ discussing: "asking" }),
+  );
   const isSubmitting = computed(() =>
-    ['submitting', 'applied', 'refreshing'].includes(state.value),
-  )
+    ["submitting", "applied", "refreshing"].includes(state.value),
+  );
   const failure = computed(() =>
-    ['rejected', 'conflict', 'notFound', 'failed'].includes(state.value)
+    ["rejected", "conflict", "notFound", "failed", "stale"].includes(
+      state.value,
+    )
       ? { kind: state.value, message: context.value.message }
       : null,
-  )
-  /** Conflicts can't be resolved by resubmitting the same event. */
-  const canRetry = computed(() => ['rejected', 'failed'].includes(state.value))
+  );
+  /** Neither a conflict nor a stale view can be resolved by resubmitting: one
+   *  was already superseded, the other already landed. */
+  const canRetry = computed(() => ["rejected", "failed"].includes(state.value));
 
-  const thread = computed<ChallengeMessage[]>(() => context.value.thread)
-  const suggestion = computed(() => context.value.suggestion)
-  const threadError = computed(() => context.value.threadError)
+  const thread = computed<ChallengeMessage[]>(() => context.value.thread);
+  const suggestion = computed(() => context.value.suggestion);
+  const threadError = computed(() => context.value.threadError);
 
   return {
     state,
@@ -196,24 +210,27 @@ export function useReplay(sessionId: string, onApplied: () => Promise<unknown>) 
     // Both take the decision's current outcome, so the form opens on what
     // already stands rather than on a default the operator never chose.
     edit: (eventId: string, recommendation: string) =>
-      send({ type: 'EDIT', eventId, recommendation }),
+      send({ type: "EDIT", eventId, recommendation }),
     discuss: (eventId: string, recommendation: string) =>
-      send({ type: 'DISCUSS', eventId, recommendation }),
+      send({ type: "DISCUSS", eventId, recommendation }),
     setRecommendation: (recommendation: string) =>
-      send({ type: 'SET_RECOMMENDATION', recommendation }),
-    message: (content: string) => send({ type: 'MESSAGE', content }),
-    acceptProposal: () => send({ type: 'ACCEPT_PROPOSAL' }),
-    skipToForm: () => send({ type: 'SKIP_TO_FORM' }),
+      send({ type: "SET_RECOMMENDATION", recommendation }),
+    message: (content: string) => send({ type: "MESSAGE", content }),
+    acceptProposal: () => send({ type: "ACCEPT_PROPOSAL" }),
+    skipToForm: () => send({ type: "SKIP_TO_FORM" }),
     // Positional and partial: each call site passes the fields it owns, and
     // the machine merges the rest from context — the criterion select, the
     // textarea and the citation chips all fire CHANGE without clobbering
     // each other.
-    change: (reasoning: string, disputedCriterion?: string, evidenceRefs?: string[]) =>
-      send({ type: 'CHANGE', reasoning, disputedCriterion, evidenceRefs }),
-    submit: () => send({ type: 'SUBMIT' }),
-    cancel: () => send({ type: 'CANCEL' }),
-    reset: () => send({ type: 'RESET' }),
-    retry: () => send({ type: 'RETRY' }),
-    dismiss: () => send({ type: 'DISMISS' }),
-  }
+    change: (
+      reasoning: string,
+      disputedCriterion?: string,
+      evidenceRefs?: string[],
+    ) => send({ type: "CHANGE", reasoning, disputedCriterion, evidenceRefs }),
+    submit: () => send({ type: "SUBMIT" }),
+    cancel: () => send({ type: "CANCEL" }),
+    reset: () => send({ type: "RESET" }),
+    retry: () => send({ type: "RETRY" }),
+    dismiss: () => send({ type: "DISMISS" }),
+  };
 }

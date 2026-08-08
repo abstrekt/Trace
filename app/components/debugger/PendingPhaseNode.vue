@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Handle, Position } from '@vue-flow/core'
-import type { PendingNode } from '~~/shared/utils/graph'
+import { Handle, Position } from "@vue-flow/core";
+import type { PendingNode } from "~~/shared/utils/graph";
 
 /**
  * A phase the chain hasn't reached. Deliberately inert — no expand toggle, no
@@ -8,10 +8,10 @@ import type { PendingNode } from '~~/shared/utils/graph'
  * so "the agent stopped here" is visible as a stopping point rather than as
  * two empty columns that could equally be a rendering failure.
  */
-const props = defineProps<{ data: PendingNode['data'] }>()
+const props = defineProps<{ data: PendingNode["data"] }>();
 
-const { toneFor } = useStatusTone()
-const tone = toneFor('pending')
+const { toneFor } = useStatusTone();
+const tone = toneFor("pending");
 
 /**
  * "Awaiting review" only where it's true: the first un-run phase after a
@@ -19,8 +19,10 @@ const tone = toneFor('pending')
  * are waiting on that phase, not on the human.
  */
 const label = computed(() =>
-  props.data.gated && props.data.phase === 'act' ? 'awaiting review' : 'not yet run',
-)
+  props.data.gated && props.data.phase === "act"
+    ? "awaiting review"
+    : "not yet run",
+);
 
 /**
  * Same rule as `PhaseNode`: the last step of the loop has nothing to hand on
@@ -30,7 +32,7 @@ const label = computed(() =>
  */
 const isChainExit = computed(
   () => props.data.phase === PHASE_SEQUENCE[PHASE_SEQUENCE.length - 1],
-)
+);
 </script>
 
 <template>
@@ -59,7 +61,11 @@ const isChainExit = computed(
     >
       <!-- Matches `PhaseNode` — a placeholder is the same object in a state it
            hasn't reached, so its mark is the same size. -->
-      <UIcon :name="PHASE_ICON[data.phase]" class="size-5 shrink-0" aria-hidden="true" />
+      <UIcon
+        :name="PHASE_ICON[data.phase]"
+        class="size-5 shrink-0"
+        aria-hidden="true"
+      />
     </div>
 
     <span

@@ -7,9 +7,9 @@
  * the table and this interface diverge, the build breaks.
  */
 
-export type EventPhase = 'perceive' | 'decide' | 'act' | 'observe'
-export type EventStatus = 'pending' | 'running' | 'done' | 'blocked'
-export type EventActor = 'agent' | 'human'
+export type EventPhase = "perceive" | "decide" | "act" | "observe";
+export type EventStatus = "pending" | "running" | "done" | "blocked";
+export type EventActor = "agent" | "human";
 
 /**
  * Derived, never stored. No `awaiting_review`: our event statuses can't
@@ -17,22 +17,22 @@ export type EventActor = 'agent' | 'human'
  * `blocked`, and the confidence gate decides which. Carrying a value nothing
  * can produce would misdescribe the model.
  */
-export type SessionStatus = 'planning' | 'running' | 'blocked' | 'done'
+export type SessionStatus = "planning" | "running" | "blocked" | "done";
 
 export interface TraceEvent {
-  id: string
-  sessionId: string
-  vendorId: string
-  phase: EventPhase
+  id: string;
+  sessionId: string;
+  vendorId: string;
+  phase: EventPhase;
   /** Order within the vendor's chain. Not unique — a correction reuses it. */
-  sequence: number
-  status: EventStatus
-  input: unknown
-  output: unknown
-  actor: EventActor
-  branchId: string
+  sequence: number;
+  status: EventStatus;
+  input: unknown;
+  output: unknown;
+  actor: EventActor;
+  branchId: string;
   /** For a corrected event, the original it replaces. */
-  forkedFrom: string | null
+  forkedFrom: string | null;
   /**
    * For a compensating action, the act whose effect it reverses.
    *
@@ -41,25 +41,25 @@ export interface TraceEvent {
    * true, and this reverses its effect in the world". The compensated act
    * stays live, because it happened.
    */
-  compensates: string | null
+  compensates: string | null;
   /** Set on the original once a correction supersedes it. */
-  supersededBy: string | null
-  createdAt: Date | string
+  supersededBy: string | null;
+  createdAt: Date | string;
 }
 
 /** An event the planner wants created. No `id` — the database assigns it. */
 export interface PlannedEvent {
-  sessionId: string
-  vendorId: string
-  phase: EventPhase
-  sequence: number
-  status: EventStatus
-  input: unknown
-  output: unknown
-  actor: EventActor
-  branchId: string
-  forkedFrom: string | null
-  compensates: string | null
+  sessionId: string;
+  vendorId: string;
+  phase: EventPhase;
+  sequence: number;
+  status: EventStatus;
+  input: unknown;
+  output: unknown;
+  actor: EventActor;
+  branchId: string;
+  forkedFrom: string | null;
+  compensates: string | null;
 }
 
 /**
@@ -70,13 +70,13 @@ export interface PlannedEvent {
  * cannot mutate history, for any input, not just the ones tests cover.
  */
 export interface PlanStep {
-  event: PlannedEvent
+  event: PlannedEvent;
   /** Id of the event this replaces, or null if it's genuinely new. */
-  supersedes: string | null
+  supersedes: string | null;
 }
 
 export interface CorrectionPlan {
-  steps: PlanStep[]
+  steps: PlanStep[];
 }
 
 /**
@@ -86,20 +86,20 @@ export interface CorrectionPlan {
  * requirement, it isn't subject to it, and collapsing that into `false` would
  * read as an exception where none exists.
  */
-export type CriterionStatus = 'met' | 'unmet' | 'not-applicable'
+export type CriterionStatus = "met" | "unmet" | "not-applicable";
 
 export interface CriterionResult {
   /** Verbatim from the policy's `criteria`, so the two can't drift. */
-  criterion: string
-  status: CriterionStatus
+  criterion: string;
+  status: CriterionStatus;
   /** The evidence behind the verdict — same grounding as `reasoning`. */
-  note: string
+  note: string;
 }
 
 /** Content for the phases that follow a corrected decision. */
 export interface ContinuationTemplate {
-  phase: EventPhase
-  status: EventStatus
-  input: unknown
-  output: unknown
+  phase: EventPhase;
+  status: EventStatus;
+  input: unknown;
+  output: unknown;
 }

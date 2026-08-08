@@ -3,6 +3,7 @@ import type { TraceEvent } from "~~/shared/types/events";
 import type { VendorFilters } from "~/composables/useAuditRows";
 import { activePath, perceivedRecord } from "~~/shared/utils/events";
 import { apiMessage } from "~/machines/correction";
+import { LAYOUT_LIMITS } from "~/composables/useDebuggerLayout";
 
 /**
  * Trace, whole.
@@ -157,12 +158,8 @@ const {
 
 const replay = useReplay(sessionId.value, refresh);
 
-const blockedVendorCount = computed(
-  () => vendors.value.filter((v) => v.status === "blocked").length,
-);
-
-/** The graph's gate count and the Status facet are the same fact, so the
- *  count applies the filter rather than owning a second one. */
+/** The gate count and the Status facet are the same fact, so the count applies
+ *  the filter rather than owning a second one. */
 function filterToAttention() {
   filters.value = { query: "", statuses: ["blocked"], tiers: [], scopes: [] };
 }
@@ -171,7 +168,6 @@ function filterToAttention() {
  * Layout
  * ---------------------------------------------------------------------- */
 
-const centerRef = ref<HTMLElement | null>(null);
 const vendorSplitRef = ref<HTMLElement | null>(null);
 const graphFullscreen = ref(false);
 
@@ -337,6 +333,7 @@ const CORRECTION_UI_STATES = new Set([
   "conflict",
   "notFound",
   "failed",
+  "stale",
 ]);
 
 watch(
@@ -394,11 +391,17 @@ const centerTitle = computed(() =>
   view.value === "graph" ? "Execution graph" : "Worklist",
 );
 
+const { sessionTone } = useStatusTone();
+const sessionStatus = computed(() => sessionTone(status.value));
+
+/** Both views count the same narrowed set, and say so the same way — the graph
+ *  used to report a bare lane count that read as a total. */
 const centerMeta = computed(() => {
-  if (view.value === "graph") return `${vendorIds.value.length} vendors`;
-  return filteredRows.value.length === rows.value.length
+  const shown =
+    view.value === "graph" ? vendorIds.value.length : filteredRows.value.length;
+  return shown === rows.value.length
     ? `${rows.value.length} vendors`
-    : `${filteredRows.value.length} of ${rows.value.length} vendors`;
+    : `${shown} of ${rows.value.length} vendors`;
 });
 
 const branchAnnouncement = ref("");
@@ -604,10 +607,10 @@ watch(
       >
         <DebuggerPanelShell
           v-model:open="taskOpen"
-          eyebrow="Agent details"
+          eyebrow="Audit details"
           title="Vendor Access Audit"
           collapse-edge="left"
-          rail-label="Agent details"
+          rail-label="Audit details"
         >
           <HomeAgentCard
             :vendor-count="rows.length"
@@ -622,13 +625,15 @@ watch(
         v-if="taskOpen && !graphFullscreen"
         direction="horizontal"
         label="Resize agent panel"
+        :value="taskWidth"
+        :min="LAYOUT_LIMITS.taskWidth.min"
+        :max="LAYOUT_LIMITS.taskWidth.max"
         @resize="resizeTask"
         @reset="resetTaskWidth"
       />
 
       <!-- Centre column: one run, three representations -->
       <main
-        ref="centerRef"
         class="flex-1 min-w-0 min-h-0 flex flex-col gap-0 mb-3 lg:mb-0"
         :class="{
           'lg:ml-2': !graphFullscreen && !taskOpen,
@@ -645,29 +650,35 @@ watch(
             :scroll-body="false"
             class="h-full"
           >
+            <!--
+              The run's own state — the one thing `deriveSessionStatus`
+              produces and nowhere else on screen says.
+
+              This slot used to hold a second gate-count filter button, 60px
+              below the header's, saying the same sentence; and because it read
+              the *unfiltered* run, narrowing the table to nothing still
+              claimed four vendors were waiting. The header owns the count and
+              the action on it. What belongs here is the coarser fact: whether
+              the agent is planning, running, blocked or done.
+            -->
             <template #eyebrow>
-              <button
-                v-if="status === 'blocked' && blockedVendorCount > 0"
-                type="button"
-                class="text-xs font-semibold uppercase tracking-wide text-muted hover:text-default focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                data-testid="graph-attention-eyebrow"
-                @click="filterToAttention"
-              >
-                {{ blockedVendorCount }} vendor{{
-                  blockedVendorCount === 1 ? "" : "s"
-                }}
-                at review gate
-              </button>
               <p
-                v-else
-                class="text-xs font-semibold uppercase tracking-wide text-muted"
+                class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"
+                :class="sessionStatus.text"
+                data-testid="session-status"
               >
-                Run
+                <UIcon
+                  :name="sessionStatus.icon"
+                  class="size-3 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>Run {{ sessionStatus.label }}</span>
               </p>
             </template>
 
             <template #toolbar>
               <UiSegmentedControl
+                label="Representation"
                 :model-value="view"
                 :items="[...VIEW_ITEMS]"
                 test-id-prefix="view"
@@ -716,6 +727,7 @@ watch(
                   :focus-vendor-request="graphFocusVendorRequest"
                   :fit-view="false"
                   @select="selectStep"
+                  @reset="resetFilters"
                 />
               </div>
             </div>
@@ -727,6 +739,9 @@ watch(
         v-if="detailOpen"
         direction="horizontal"
         label="Resize detail panel"
+        :value="auditWidth"
+        :min="LAYOUT_LIMITS.auditWidth.min"
+        :max="LAYOUT_LIMITS.auditWidth.max"
         @resize="resizeAudit"
         @reset="resetAuditWidth"
       />
@@ -748,8 +763,15 @@ watch(
         >
           <template v-if="view === 'table'">
             <div ref="vendorSplitRef" class="flex h-full min-h-0 flex-col">
+              <!--
+                `scroll-shadow-y`: this pane is a fixed height with the vendor
+                card scrolling inside it, so a long rationale is cut off at the
+                bottom edge mid-sentence with nothing saying there is more. The
+                shadow appears only while content is actually past the edge —
+                see main.css.
+              -->
               <div
-                class="shrink-0 min-h-0 overflow-y-auto"
+                class="shrink-0 min-h-0 overflow-y-auto scroll-shadow-y"
                 :style="{ height: `${vendorPaneHeight}px` }"
               >
                 <HomeVendorDetailCard
@@ -767,27 +789,27 @@ watch(
                   direction="vertical"
                   inline
                   label="Resize vendor decision section"
+                  :value="vendorPaneHeight"
+                  :min="LAYOUT_LIMITS.vendorPaneHeight.min"
+                  :max="LAYOUT_LIMITS.vendorPaneHeight.max"
                   @resize="onResizeVendorPane"
                   @reset="resetVendorPaneHeight"
                 />
                 <div class="min-h-0 flex-1 overflow-hidden">
-                  <!-- Client-only: USelect chrome hydrates with a different child
-                       count than SSR. -->
-                  <ClientOnly>
-                    <DebuggerAuditTrail
-                      :events="events"
-                      :vendor-scope="selectedVendorId"
-                      @open-in-graph="openActivityInGraph"
-                    />
-                    <template #fallback>
-                      <div
-                        class="flex h-full min-h-32 items-center justify-center p-4 text-xs text-muted"
-                        role="status"
-                      >
-                        Loading activity…
-                      </div>
-                    </template>
-                  </ClientOnly>
+                  <!--
+                    Server-rendered. This was `<ClientOnly>` because the vendor
+                    `USelect` inside it hydrated with a different child count
+                    than SSR produced — that select is gone (the page owns the
+                    vendor scope), and nothing left here is client-only:
+                    `useLocalTimeDisplay` renders the UTC clock until mount by
+                    design. The activity log is now in the initial HTML instead
+                    of behind a "Loading activity…" flash.
+                  -->
+                  <DebuggerAuditTrail
+                    :events="events"
+                    :vendor-scope="selectedVendorId"
+                    @open-in-graph="openActivityInGraph"
+                  />
                 </div>
               </div>
             </div>

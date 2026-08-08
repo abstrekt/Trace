@@ -1,13 +1,16 @@
-import { eq } from 'drizzle-orm'
-import type { CriterionResult, TraceEvent } from '../../../../../../shared/types/events'
-import { boundedThread } from '../../../../../../shared/utils/challenge'
-import { perceivedRecord } from '../../../../../../shared/utils/events'
-import { useDb } from '../../../../../db'
-import { agentEvents } from '../../../../../db/schema'
+import { eq } from "drizzle-orm";
+import type {
+  CriterionResult,
+  TraceEvent,
+} from "../../../../../../shared/types/events";
+import { boundedThread } from "../../../../../../shared/utils/challenge";
+import { perceivedRecord } from "../../../../../../shared/utils/events";
+import { useDb } from "../../../../../db";
+import { agentEvents } from "../../../../../db/schema";
 import {
   askAgent,
   type ChallengeFailure,
-} from '../../../../../utils/challengeModel'
+} from "../../../../../utils/challengeModel";
 
 /**
  * One turn of an operator arguing with a decision.
@@ -24,65 +27,74 @@ import {
  * says today.
  */
 export default defineEventHandler(async (event) => {
-  const sessionId = getRouterParam(event, 'id')
-  const eventId = getRouterParam(event, 'eventId')
+  const sessionId = getRouterParam(event, "id");
+  const eventId = getRouterParam(event, "eventId");
 
   if (!sessionId || !eventId) {
-    throw createError({ statusCode: 400, statusMessage: 'Missing session or event id' })
-  }
-
-  const body = await readBody<{ messages?: unknown }>(event)
-  const thread = boundedThread(body?.messages)
-
-  if (thread.length === 0 || thread[thread.length - 1]!.role !== 'operator') {
     throw createError({
       statusCode: 400,
-      statusMessage: 'A challenge must end with an operator message',
-    })
+      statusMessage: "Missing session or event id",
+    });
+  }
+
+  const body = await readBody<{ messages?: unknown }>(event);
+  const thread = boundedThread(body?.messages);
+
+  if (thread.length === 0 || thread[thread.length - 1]!.role !== "operator") {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "A challenge must end with an operator message",
+    });
   }
 
   const events = (await useDb()
     .select()
     .from(agentEvents)
-    .where(eq(agentEvents.sessionId, sessionId))) as TraceEvent[]
+    .where(eq(agentEvents.sessionId, sessionId))) as TraceEvent[];
 
-  const target = events.find((e) => e.id === eventId)
+  const target = events.find((e) => e.id === eventId);
   if (!target) {
-    throw createError({ statusCode: 404, statusMessage: 'Event not found in this session' })
+    throw createError({
+      statusCode: 404,
+      statusMessage: "Event not found in this session",
+    });
   }
-  if (target.phase !== 'decide') {
+  if (target.phase !== "decide") {
     throw createError({
       statusCode: 400,
       statusMessage: `Only decide events can be challenged (got "${target.phase}")`,
-    })
+    });
   }
   if (target.supersededBy !== null) {
     throw createError({
       statusCode: 409,
-      statusMessage: 'This event has already been superseded by a correction',
-    })
+      statusMessage: "This event has already been superseded by a correction",
+    });
   }
   // A correction is the operator's, not the agent's. Arguing with it would put
   // the model in the position of defending words it never wrote — the prompt
   // opens "you are the compliance agent that produced the decision below", and
   // a corrected decide carries no confidence and no per-criterion verdicts for
   // it to reason from either. Correcting it again is the supported move.
-  if (target.actor === 'human') {
+  if (target.actor === "human") {
     throw createError({
       statusCode: 400,
       statusMessage:
-        'This decision is an operator correction, not the agent’s — there is nothing for it to defend. Correct it again instead.',
-    })
+        "This decision is an operator correction, not the agent’s — there is nothing for it to defend. Correct it again instead.",
+    });
   }
 
-  const record = perceivedRecord(events, target.vendorId)
-  const input = (target.input ?? {}) as { policy?: string; criteria?: string[] }
+  const record = perceivedRecord(events, target.vendorId);
+  const input = (target.input ?? {}) as {
+    policy?: string;
+    criteria?: string[];
+  };
   const output = (target.output ?? {}) as {
-    recommendation?: string
-    confidence?: number
-    reasoning?: string
-    criteriaResults?: CriterionResult[]
-  }
+    recommendation?: string;
+    confidence?: number;
+    reasoning?: string;
+    criteriaResults?: CriterionResult[];
+  };
 
   const result = await askAgent(
     {
@@ -90,52 +102,56 @@ export default defineEventHandler(async (event) => {
       tier: record?.tier,
       accessScope: record?.accessScope,
       documents: record?.documents ?? [],
-      policy: input.policy ?? 'unspecified policy',
+      policy: input.policy ?? "unspecified policy",
       criteria: input.criteria ?? [],
-      recommendation: output.recommendation ?? 'unknown',
+      recommendation: output.recommendation ?? "unknown",
       confidence: output.confidence,
-      reasoning: output.reasoning ?? '',
+      reasoning: output.reasoning ?? "",
       criteriaResults: output.criteriaResults ?? [],
     },
     thread,
-  )
+  );
 
   if (!result.ok) {
-    throw failureToError(result.failure)
+    throw failureToError(result.failure);
   }
 
-  return { reply: result.reply, suggestedCorrection: result.suggestedCorrection }
-})
+  return {
+    reply: result.reply,
+    suggestedCorrection: result.suggestedCorrection,
+  };
+});
 
 function failureToError(failure: ChallengeFailure) {
   switch (failure.reason) {
-    case 'not-configured':
+    case "not-configured":
       return createError({
         statusCode: 503,
         statusMessage:
-          'The challenge thread needs a model API key. Set GROQ_API_KEY to enable it — correcting the decision directly still works.',
-      })
-    case 'rate-limited':
+          "The challenge thread needs a model API key. Set GROQ_API_KEY to enable it — correcting the decision directly still works.",
+      });
+    case "rate-limited":
       return createError({
         statusCode: 429,
         statusMessage: failure.retryAfter
           ? `Rate limited by the model provider. Try again in ${failure.retryAfter}s.`
-          : 'Rate limited by the model provider. Try again shortly.',
-      })
-    case 'timeout':
+          : "Rate limited by the model provider. Try again shortly.",
+      });
+    case "timeout":
       return createError({
         statusCode: 504,
-        statusMessage: 'The agent took too long to answer. Try again.',
-      })
-    case 'truncated':
+        statusMessage: "The agent took too long to answer. Try again.",
+      });
+    case "truncated":
       return createError({
         statusCode: 502,
-        statusMessage: 'The agent’s answer was cut off before it finished. Try again.',
-      })
-    case 'upstream':
+        statusMessage:
+          "The agent’s answer was cut off before it finished. Try again.",
+      });
+    case "upstream":
       return createError({
         statusCode: 502,
-        statusMessage: 'The agent could not be reached. Try again.',
-      })
+        statusMessage: "The agent could not be reached. Try again.",
+      });
   }
 }

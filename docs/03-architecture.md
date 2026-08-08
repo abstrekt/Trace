@@ -142,7 +142,7 @@ Lineage logic is a pure function, not handler code:
 | Module | Responsibility |
 | --- | --- |
 | `shared/utils/replay.ts` | `planCorrection()` → `{ event, supersedes }[]`. All lineage rules. Pure. |
-| `shared/utils/events.ts` | `activePath()`, `auditTrail()`, `branchesFor()`. Used by API *and* UI. |
+| `shared/utils/events.ts` | `activePath()`, `auditTrail()`, `perceivedRecord()`. Used by API *and* UI. |
 | `server/utils/corrections.ts` | `applyCorrection()` — executes a plan in one transaction. |
 | `server/api/.../correct.post.ts` | Validates input, maps failures to status codes. Nothing else. |
 
@@ -157,7 +157,7 @@ Nitro server routes, `server/api/`:
 | Route | Method | Purpose |
 | --- | --- | --- |
 | `/api/health` | `GET` | Liveness/DB-connectivity check. Returns `{ status, database }` — `degraded`/`unreachable` on failure rather than throwing. |
-| `/api/demo-session` | `GET` | The demo entry point: newest session, seeding one if the database is empty. Returns `{ id, seeded }`. Kept out of `/api/sessions/*` so a static segment can't collide with `:id`. |
+| `/api/demo-session` | `GET` | The demo entry point: newest session, seeding one if the database is empty. Returns `{ id, seeded, challengeEnabled }` — the last rides along rather than costing a second request to learn whether the challenge surface can run. Kept out of `/api/sessions/*` so a static segment can't collide with `:id`. |
 | `/api/sessions` | `POST` | Create a fresh seeded session |
 | `/api/sessions/:id` | `GET` | Session + full event list, superseded included. Status is derived client-side from the events. |
 | `/api/sessions/:id/events` | `GET` | Event list only, optionally filtered by `vendor_id` *(not yet built — `GET /:id` covers current needs)* |
@@ -239,6 +239,7 @@ stateDiagram-v2
     submitting --> applied: success
     applied --> refreshing
     refreshing --> idle
+    refreshing --> stale: reload failed
     submitting --> rejected: 400
     submitting --> conflict: 409
     submitting --> notFound: 404
@@ -247,9 +248,12 @@ stateDiagram-v2
     failed --> editing: RETRY
     conflict --> idle: DISMISS
     notFound --> idle: DISMISS
+    stale --> idle: DISMISS
 ```
 
 Each failure is its own state because each needs different recovery. `conflict` offers no retry — resubmitting an already-superseded event can never succeed, so the only way out is back to idle for a fresh look.
+
+`stale` is the same shape for the opposite reason: by the time `refreshing` runs, the correction is **committed**, and only the view is behind. It carries no `RETRY`, because retrying would resubmit a correction that landed and come back `409` — telling the operator someone corrected this first, when the someone was them.
 
 `discussing` is the challenge thread, and it is **scratch work**: nothing reaches the event log until the operator submits through `editing`, so an argument that goes nowhere leaves no trace on the record. A failed turn returns to `ready` rather than to a failure state — the thread is intact and the operator can rephrase. `ACCEPT_PROPOSAL` carries the agent's proposal into the form as a *starting point* with every field still editable, and `SKIP_TO_FORM` is always available, because the conversation is an aid and never a required step. The operator signs the correction, not the agent.
 

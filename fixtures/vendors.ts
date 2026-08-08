@@ -92,17 +92,6 @@ export const TAX_CRITERION = "Current tax documentation required";
 export const CRITERIA = [SOC2_CRITERION, DPA_CRITERION, TAX_CRITERION];
 
 /**
- * The criteria whose own wording scopes them to processor-tier access. Every
- * other tier gets `not-applicable`, not `unmet` — and not `met` either, even
- * when the document happens to be on file.
- *
- * Stated as data rather than left implicit in each chain's notes, so the rule
- * is enforceable instead of a convention three separate chains have to
- * remember.
- */
-export const PROCESSOR_ONLY_CRITERIA = [SOC2_CRITERION, DPA_CRITERION];
-
-/**
  * The confidence below which a decision stops for a human.
  *
  * Nothing evaluates this — see the file header. The chains are hand-authored
@@ -420,7 +409,7 @@ export const cobaltFreight: Omit<VendorFixture, "chain"> = {
  * Classified by the wrong field. A returns-processing integration added
  * `customer-pii` to Ferrous's scope this quarter; the `tier` field stayed
  * `vendor`, because nothing re-tiers a vendor when its access grows. The agent
- * applies `PROCESSOR_ONLY_CRITERIA` by tier, so it rules SOC 2 and DPA
+ * selects the processor-only criteria by tier, so it rules SOC 2 and DPA
  * `not-applicable` — correct by the stated rule, wrong about the risk. Both
  * documents are on file and current, so the operator's override confirms the
  * retain and fixes the reasoning rather than reversing the outcome.

@@ -99,21 +99,15 @@ export function recommendationSentence(
   return `${action} to ${listPhrase(scopes.map(scopeLabel))}`;
 }
 
-/** The bands, in one place — `confidenceLabel` and the audit table's column
- *  both read from here, so the thresholds can't drift apart. */
+/**
+ * The bands, in one place, so the thresholds can't drift apart.
+ *
+ * A bare 0.61 asks the reader to know where the threshold sits; the band is
+ * what they act on, and `useStatusTone().confidenceTone` renders it beside the
+ * percent that stays for the record.
+ */
 export function confidenceBand(value: number): "High" | "Moderate" | "Low" {
   return value >= 0.9 ? "High" : value >= 0.75 ? "Moderate" : "Low";
-}
-
-/**
- * A bare 0.61 asks the reader to know where the threshold sits. The band is
- * what they act on; the number stays for the record.
- *
- * For a column already headed "Confidence", use `confidenceBand` and the
- * percent directly — the noun is redundant there and costs real width.
- */
-export function confidenceLabel(value: number): string {
-  return `${confidenceBand(value)} confidence · ${Math.round(value * 100)}%`;
 }
 
 const DOCUMENT_STATUS_LABELS: Record<string, string> = {

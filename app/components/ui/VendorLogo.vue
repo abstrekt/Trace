@@ -12,7 +12,7 @@
 const props = withDefaults(
   defineProps<{ vendorId: string; name: string; size?: number }>(),
   { size: 28 },
-)
+);
 
 /**
  * Foreground/background pairs, each verified past 4.5:1 in *both* modes —
@@ -20,29 +20,30 @@ const props = withDefaults(
  * Written as literal class strings so Tailwind's scanner can see them.
  */
 const PALETTE = [
-  'bg-blue-800 text-white dark:bg-blue-200 dark:text-blue-900',
-  'bg-emerald-800 text-white dark:bg-emerald-200 dark:text-emerald-900',
-  'bg-amber-800 text-white dark:bg-amber-200 dark:text-amber-900',
-  'bg-rose-800 text-white dark:bg-rose-200 dark:text-rose-900',
-  'bg-violet-800 text-white dark:bg-violet-200 dark:text-violet-900',
-  'bg-cyan-800 text-white dark:bg-cyan-200 dark:text-cyan-900',
-] as const
+  "bg-blue-800 text-white dark:bg-blue-200 dark:text-blue-900",
+  "bg-emerald-800 text-white dark:bg-emerald-200 dark:text-emerald-900",
+  "bg-amber-800 text-white dark:bg-amber-200 dark:text-amber-900",
+  "bg-rose-800 text-white dark:bg-rose-200 dark:text-rose-900",
+  "bg-violet-800 text-white dark:bg-violet-200 dark:text-violet-900",
+  "bg-cyan-800 text-white dark:bg-cyan-200 dark:text-cyan-900",
+] as const;
 
 /** djb2 — cheap, stable, and identical on every platform. */
 function hash(value: string): number {
-  let h = 5381
-  for (let i = 0; i < value.length; i++) h = (h * 33) ^ value.charCodeAt(i)
-  return Math.abs(h)
+  let h = 5381;
+  for (let i = 0; i < value.length; i++) h = (h * 33) ^ value.charCodeAt(i);
+  return Math.abs(h);
 }
 
 const initials = computed(() => {
-  const words = props.name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return '?'
-  const letters = words.length === 1 ? words[0]!.slice(0, 2) : words[0]![0]! + words[1]![0]!
-  return letters.toUpperCase()
-})
+  const words = props.name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const letters =
+    words.length === 1 ? words[0]!.slice(0, 2) : words[0]![0]! + words[1]![0]!;
+  return letters.toUpperCase();
+});
 
-const tone = computed(() => PALETTE[hash(props.vendorId) % PALETTE.length]!)
+const tone = computed(() => PALETTE[hash(props.vendorId) % PALETTE.length]!);
 </script>
 
 <template>

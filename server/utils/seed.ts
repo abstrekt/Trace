@@ -1,10 +1,10 @@
-import { buildSessionEvents } from '../../fixtures/orchestrator'
-import { agentEvents, sessions } from '../db/schema'
-import type { Session } from '../db/schema'
+import { buildSessionEvents } from "../../fixtures/orchestrator";
+import { agentEvents, sessions } from "../db/schema";
+import type { Session } from "../db/schema";
 
 type Db = {
-  transaction: <T>(fn: (tx: any) => Promise<T>) => Promise<T>
-}
+  transaction: <T>(fn: (tx: any) => Promise<T>) => Promise<T>;
+};
 
 /**
  * Seeds the demo's single audit run inside a caller-supplied transaction.
@@ -13,9 +13,9 @@ type Db = {
  * transaction it already opens, rather than nesting one.
  */
 export async function seedCurrentRun(tx: any): Promise<Session> {
-  const [session] = await tx.insert(sessions).values({}).returning()
+  const [session] = await tx.insert(sessions).values({}).returning();
   if (!session) {
-    throw new Error('Session insert returned no row')
+    throw new Error("Session insert returned no row");
   }
 
   // Staggered a second apart. All events in a run would otherwise share one
@@ -27,10 +27,10 @@ export async function seedCurrentRun(tx: any): Promise<Session> {
   const events = buildSessionEvents(session.id).map((event, i) => ({
     ...event,
     createdAt: new Date(session.createdAt.getTime() + i * 1000),
-  }))
-  await tx.insert(agentEvents).values(events)
+  }));
+  await tx.insert(agentEvents).values(events);
 
-  return session as Session
+  return session as Session;
 }
 
 /**
@@ -41,5 +41,5 @@ export async function seedCurrentRun(tx: any): Promise<Session> {
  * script, and tests can all share one implementation.
  */
 export async function seedSession(db: Db): Promise<Session> {
-  return await db.transaction(async (tx) => seedCurrentRun(tx))
+  return await db.transaction(async (tx) => seedCurrentRun(tx));
 }

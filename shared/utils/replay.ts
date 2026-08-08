@@ -3,9 +3,9 @@ import type {
   CorrectionPlan,
   PlanStep,
   TraceEvent,
-} from '../types/events'
-import type { ChallengeMessage } from './challenge'
-import { actEffect, activePath } from './events'
+} from "../types/events";
+import type { ChallengeMessage } from "./challenge";
+import { actEffect, activePath } from "./events";
 
 /**
  * Pure planning for a correction. Decides *what should happen*; the route
@@ -19,20 +19,20 @@ import { actEffect, activePath } from './events'
  */
 
 export type CorrectionRefusal =
-  | { reason: 'not-found' }
-  | { reason: 'not-decide'; phase: string }
-  | { reason: 'already-superseded'; supersededBy: string }
-  | { reason: 'not-a-criterion'; criterion: string }
+  | { reason: "not-found" }
+  | { reason: "not-decide"; phase: string }
+  | { reason: "already-superseded"; supersededBy: string }
+  | { reason: "not-a-criterion"; criterion: string };
 
 export type PlanResult =
   | { ok: true; plan: CorrectionPlan }
-  | { ok: false; refusal: CorrectionRefusal }
+  | { ok: false; refusal: CorrectionRefusal };
 
 export interface CorrectionInput {
-  recommendation: string
-  reasoning: string
+  recommendation: string;
+  reasoning: string;
   /** Which of the original decision's `input.criteria` the operator disputes. */
-  disputedCriterion?: string
+  disputedCriterion?: string;
   /**
    * Documents from the perceived record the operator is relying on, keyed the
    * same way the agent's `output.evidenceRefs` are.
@@ -43,7 +43,7 @@ export interface CorrectionInput {
    * detail panel's citation chips resolve both against `perceivedRecord`,
    * so an operator's citation is as clickable as the agent's.
    */
-  evidenceRefs?: string[]
+  evidenceRefs?: string[];
   /**
    * The challenge conversation that produced this correction, if there was one.
    *
@@ -53,14 +53,14 @@ export interface CorrectionInput {
    * answers "how did the operator arrive at this?" — which a reviewer of a
    * compliance record will ask, and which reasoning prose alone can't show.
    */
-  challengeTranscript?: ChallengeMessage[]
+  challengeTranscript?: ChallengeMessage[];
 }
 
 export interface PlanOptions {
   /** Branch the corrected chain is written to. Caller supplies it. */
-  branchId: string
+  branchId: string;
   /** Phases that follow the corrected decision, in order. */
-  continuation: ContinuationTemplate[]
+  continuation: ContinuationTemplate[];
 }
 
 /**
@@ -73,16 +73,16 @@ export interface PlanOptions {
  * `compensate` — the act already executed. The world changed. The decision is
  * superseded because it no longer stands; the act is not, because it happened.
  */
-export type CorrectionMode = 'replay' | 'compensate'
+export type CorrectionMode = "replay" | "compensate";
 
 export interface CorrectionContext {
-  mode: CorrectionMode
+  mode: CorrectionMode;
   /** Live events after the target, in sequence order. */
-  downstream: TraceEvent[]
+  downstream: TraceEvent[];
   /** The live act a compensation reverses. Null in `replay` mode. */
-  priorAct: TraceEvent | null
+  priorAct: TraceEvent | null;
   /** Highest live sequence for this vendor — where a compensation appends. */
-  maxLiveSequence: number
+  maxLiveSequence: number;
 }
 
 /**
@@ -97,20 +97,24 @@ export function correctionContext(
 ): CorrectionContext {
   // Scoped to the target's vendor — a correction never touches another
   // vendor's chain (FR8).
-  const vendorActive = activePath(events, target.vendorId)
-  const downstream = vendorActive.filter((e) => e.sequence > target.sequence)
+  const vendorActive = activePath(events, target.vendorId);
+  const downstream = vendorActive.filter((e) => e.sequence > target.sequence);
 
   // The *latest* live act, not the first. Correcting an already-compensated
   // vendor must reverse the restoration, not re-reverse the original
   // revocation — a compensation acts on the world's current state.
-  const priorAct = [...downstream].reverse().find((e) => e.phase === 'act') ?? null
+  const priorAct =
+    [...downstream].reverse().find((e) => e.phase === "act") ?? null;
 
   return {
-    mode: priorAct ? 'compensate' : 'replay',
+    mode: priorAct ? "compensate" : "replay",
     downstream,
     priorAct,
-    maxLiveSequence: vendorActive.reduce((max, e) => Math.max(max, e.sequence), 0),
-  }
+    maxLiveSequence: vendorActive.reduce(
+      (max, e) => Math.max(max, e.sequence),
+      0,
+    ),
+  };
 }
 
 /** The corrected decision itself — identical in both modes but for sequence. */
@@ -124,9 +128,9 @@ function correctedDecide(
     event: {
       sessionId: target.sessionId,
       vendorId: target.vendorId,
-      phase: 'decide',
+      phase: "decide",
       sequence,
-      status: 'done',
+      status: "done",
       input: target.input,
       output: {
         recommendation: correction.recommendation,
@@ -135,19 +139,21 @@ function correctedDecide(
         // Omitted rather than stored empty when the operator cited nothing —
         // "cited no documents" and "this field didn't exist" should not read
         // differently on an audit record.
-        evidenceRefs: correction.evidenceRefs?.length ? correction.evidenceRefs : undefined,
+        evidenceRefs: correction.evidenceRefs?.length
+          ? correction.evidenceRefs
+          : undefined,
         challengeTranscript: correction.challengeTranscript?.length
           ? correction.challengeTranscript
           : undefined,
         correctedFrom: target.id,
       },
-      actor: 'human',
+      actor: "human",
       branchId,
       forkedFrom: target.id,
       compensates: null,
     },
     supersedes: target.id,
-  }
+  };
 }
 
 /**
@@ -163,10 +169,12 @@ function planReplay(
   { branchId, continuation }: PlanOptions,
   { downstream }: CorrectionContext,
 ): PlanStep[] {
-  const steps = [correctedDecide(target, correction, branchId, target.sequence)]
+  const steps = [
+    correctedDecide(target, correction, branchId, target.sequence),
+  ];
 
   continuation.forEach((template, index) => {
-    const replaced = downstream.find((e) => e.phase === template.phase) ?? null
+    const replaced = downstream.find((e) => e.phase === template.phase) ?? null;
 
     steps.push({
       event: {
@@ -177,16 +185,16 @@ function planReplay(
         status: template.status,
         input: template.input,
         output: template.output,
-        actor: 'agent',
+        actor: "agent",
         branchId,
         forkedFrom: replaced?.id ?? null,
         compensates: null,
       },
       supersedes: replaced?.id ?? null,
-    })
-  })
+    });
+  });
 
-  return steps
+  return steps;
 }
 
 /**
@@ -217,18 +225,19 @@ function planCompensation(
   { branchId, continuation }: PlanOptions,
   { priorAct, maxLiveSequence }: CorrectionContext,
 ): PlanStep[] {
-  const base = continuation.length === 0 ? target.sequence : maxLiveSequence + 1
-  const steps = [correctedDecide(target, correction, branchId, base)]
+  const base =
+    continuation.length === 0 ? target.sequence : maxLiveSequence + 1;
+  const steps = [correctedDecide(target, correction, branchId, base)];
 
   // Only the first act compensates. A continuation's observe records what the
   // reversal cost; it doesn't reverse anything itself.
-  let compensationAssigned = false
+  let compensationAssigned = false;
 
   continuation.forEach((template, index) => {
     const compensates =
-      !compensationAssigned && template.phase === 'act' && priorAct
+      !compensationAssigned && template.phase === "act" && priorAct
         ? ((compensationAssigned = true), priorAct.id)
-        : null
+        : null;
 
     steps.push({
       event: {
@@ -239,7 +248,7 @@ function planCompensation(
         status: template.status,
         input: template.input,
         output: template.output,
-        actor: 'agent',
+        actor: "agent",
         branchId,
         // Null, never `priorAct.id`. `forkedFrom` is what `buildGraph` walks to
         // draw superseded generations; pointing it at a still-*live* event
@@ -250,16 +259,16 @@ function planCompensation(
         compensates,
       },
       supersedes: null,
-    })
-  })
+    });
+  });
 
-  return steps
+  return steps;
 }
 
 /** Whether an executed act already carried out what the correction concludes. */
 function actAgrees(event: TraceEvent, recommendation: string): boolean {
-  const effect = actEffect(event)
-  return effect !== null && effect === recommendation
+  const effect = actEffect(event);
+  return effect !== null && effect === recommendation;
 }
 
 /**
@@ -283,39 +292,40 @@ function assertNothingOrphaned(
 ): void {
   const superseded = new Set(
     steps.map((s) => s.supersedes).filter((id): id is string => id !== null),
-  )
+  );
   const compensated = new Set(
     steps
       .map((s) => s.event.compensates)
       .filter((id): id is string => id !== null),
-  )
+  );
 
-  const orphaned: TraceEvent[] = []
-  let lastActStands = false
+  const orphaned: TraceEvent[] = [];
+  let lastActStands = false;
 
   for (const event of downstream) {
-    if (superseded.has(event.id)) continue
+    if (superseded.has(event.id)) continue;
 
-    if (event.phase === 'act') {
+    if (event.phase === "act") {
       // Outcome 3: the corrected decision reaches the same conclusion the act
       // already carried out. Nothing was reversed because nothing needed to
       // be — the operator changed the reasoning, not the action — so the act
       // still validly descends from the decision that now stands.
-      lastActStands = compensated.has(event.id) || actAgrees(event, correctedRecommendation)
-      if (lastActStands) continue
-    } else if (event.phase === 'observe' && lastActStands) {
-      continue
+      lastActStands =
+        compensated.has(event.id) || actAgrees(event, correctedRecommendation);
+      if (lastActStands) continue;
+    } else if (event.phase === "observe" && lastActStands) {
+      continue;
     }
 
-    orphaned.push(event)
+    orphaned.push(event);
   }
 
   if (orphaned.length > 0) {
     throw new Error(
       `Correction would orphan ${orphaned.length} downstream event(s): ` +
-        `${orphaned.map((e) => e.phase).join(', ')}. ` +
-        'Every live downstream phase must be superseded or compensated.',
-    )
+        `${orphaned.map((e) => e.phase).join(", ")}. ` +
+        "Every live downstream phase must be superseded or compensated.",
+    );
   }
 }
 
@@ -325,19 +335,25 @@ export function planCorrection(
   correction: CorrectionInput,
   options: PlanOptions,
 ): PlanResult {
-  const target = events.find((e) => e.id === targetEventId)
+  const target = events.find((e) => e.id === targetEventId);
 
   if (!target) {
-    return { ok: false, refusal: { reason: 'not-found' } }
+    return { ok: false, refusal: { reason: "not-found" } };
   }
-  if (target.phase !== 'decide') {
-    return { ok: false, refusal: { reason: 'not-decide', phase: target.phase } }
+  if (target.phase !== "decide") {
+    return {
+      ok: false,
+      refusal: { reason: "not-decide", phase: target.phase },
+    };
   }
   if (target.supersededBy !== null) {
     return {
       ok: false,
-      refusal: { reason: 'already-superseded', supersededBy: target.supersededBy },
-    }
+      refusal: {
+        reason: "already-superseded",
+        supersededBy: target.supersededBy,
+      },
+    };
   }
 
   // The criterion is rendered verbatim beside the decision as "corrects: …",
@@ -346,7 +362,7 @@ export function planCorrection(
   // to the policy's exact wording; a correction arriving straight from the API
   // was the one path that could put a criterion on the record which the policy
   // being applied never stated.
-  const criteria = (target.input as { criteria?: unknown } | null)?.criteria
+  const criteria = (target.input as { criteria?: unknown } | null)?.criteria;
   if (
     correction.disputedCriterion &&
     Array.isArray(criteria) &&
@@ -354,18 +370,21 @@ export function planCorrection(
   ) {
     return {
       ok: false,
-      refusal: { reason: 'not-a-criterion', criterion: correction.disputedCriterion },
-    }
+      refusal: {
+        reason: "not-a-criterion",
+        criterion: correction.disputedCriterion,
+      },
+    };
   }
 
-  const context = correctionContext(events, target)
+  const context = correctionContext(events, target);
 
   const steps =
-    context.mode === 'compensate'
+    context.mode === "compensate"
       ? planCompensation(target, correction, options, context)
-      : planReplay(target, correction, options, context)
+      : planReplay(target, correction, options, context);
 
-  assertNothingOrphaned(steps, context, correction.recommendation)
+  assertNothingOrphaned(steps, context, correction.recommendation);
 
-  return { ok: true, plan: { steps } }
+  return { ok: true, plan: { steps } };
 }

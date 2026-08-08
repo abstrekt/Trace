@@ -14,21 +14,21 @@
  */
 const props = defineProps<{
   /** Correction machine, from useReplay. */
-  replay: ReturnType<typeof useReplay>
+  replay: ReturnType<typeof useReplay>;
   /** Documents the run perceived — chips resolve against these. */
-  documents?: { type: string; [key: string]: unknown }[]
-}>()
+  documents?: { type: string; [key: string]: unknown }[];
+}>();
 
-const draft = ref('')
-const composer = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
-const log = ref<HTMLElement | null>(null)
+const draft = ref("");
+const composer = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null);
+const log = ref<HTMLElement | null>(null);
 
-const thread = computed(() => props.replay.thread.value)
-const suggestion = computed(() => props.replay.suggestion.value)
-const asking = computed(() => props.replay.isAsking.value)
-const error = computed(() => props.replay.threadError.value)
+const thread = computed(() => props.replay.thread.value);
+const suggestion = computed(() => props.replay.suggestion.value);
+const asking = computed(() => props.replay.isAsking.value);
+const error = computed(() => props.replay.threadError.value);
 
-const canSend = computed(() => draft.value.trim().length > 0 && !asking.value)
+const canSend = computed(() => draft.value.trim().length > 0 && !asking.value);
 
 /**
  * The thread is capped server-side at `MAX_CHALLENGE_TURNS` messages, kept
@@ -37,12 +37,12 @@ const canSend = computed(() => draft.value.trim().length > 0 && !asking.value)
  * happening silently; an operator who thinks the agent still has their first
  * point is arguing with something that has forgotten it.
  */
-const atTurnLimit = computed(() => thread.value.length >= MAX_CHALLENGE_TURNS)
+const atTurnLimit = computed(() => thread.value.length >= MAX_CHALLENGE_TURNS);
 
 function send() {
-  if (!canSend.value) return
-  props.replay.message(draft.value.trim())
-  draft.value = ''
+  if (!canSend.value) return;
+  props.replay.message(draft.value.trim());
+  draft.value = "";
 }
 
 /**
@@ -51,9 +51,9 @@ function send() {
  * a half-typed message.
  */
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
-  event.preventDefault()
-  send()
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  send();
 }
 
 /**
@@ -65,26 +65,26 @@ function onKeydown(event: KeyboardEvent) {
  * is the moment a reply landed, and it fires once per turn.
  */
 watch(asking, async (isAsking, wasAsking) => {
-  if (isAsking || !wasAsking) return
-  await nextTick()
-  log.value?.scrollTo({ top: log.value.scrollHeight })
-  composer.value?.textareaRef?.focus()
-})
+  if (isAsking || !wasAsking) return;
+  await nextTick();
+  log.value?.scrollTo({ top: log.value.scrollHeight });
+  composer.value?.textareaRef?.focus();
+});
 
 watch(
   () => thread.value.length,
   async () => {
-    await nextTick()
-    log.value?.scrollTo({ top: log.value.scrollHeight })
+    await nextTick();
+    log.value?.scrollTo({ top: log.value.scrollHeight });
   },
-)
+);
 
 onMounted(async () => {
-  await nextTick()
-  composer.value?.textareaRef?.focus()
-})
+  await nextTick();
+  composer.value?.textareaRef?.focus();
+});
 
-const { slideUp } = useMotionPresets()
+const { slideUp } = useMotionPresets();
 </script>
 
 <template>
@@ -103,27 +103,31 @@ const { slideUp } = useMotionPresets()
     >
       <div v-for="(entry, index) in thread" :key="index" class="space-y-1">
         <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-          {{ entry.role === 'operator' ? 'You' : AGENT_NAME }}
+          {{ entry.role === "operator" ? "You" : AGENT_NAME }}
         </p>
         <p class="max-w-[70ch] whitespace-pre-wrap">{{ entry.content }}</p>
       </div>
 
       <p v-if="asking" class="flex items-center gap-1.5 text-xs text-muted">
-        <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" aria-hidden="true" />
+        <UIcon
+          name="i-lucide-loader-circle"
+          class="size-3.5 animate-spin"
+          aria-hidden="true"
+        />
         {{ AGENT_NAME }} is reviewing its reasoning…
       </p>
     </div>
 
     <p v-if="atTurnLimit" class="max-w-[70ch] text-xs text-muted">
-      This thread is at its {{ MAX_CHALLENGE_TURNS }}-message limit. From here the agent
-      stops seeing the earliest turns, and only the most recent
-      {{ MAX_CHALLENGE_TURNS }} are kept with the correction. Submit what you have, or
-      make your point again in one message.
+      This thread is at its {{ MAX_CHALLENGE_TURNS }}-message limit. From here
+      the agent stops seeing the earliest turns, and only the most recent
+      {{ MAX_CHALLENGE_TURNS }} are kept with the correction. Submit what you
+      have, or make your point again in one message.
     </p>
 
     <p v-else class="max-w-[70ch] text-muted">
-      Ask the agent why it decided this. It answers from the evidence it actually
-      had — and will say so if it cannot see what you are describing.
+      Ask the agent why it decided this. It answers from the evidence it
+      actually had — and will say so if it cannot see what you are describing.
     </p>
 
     <!--
@@ -140,9 +144,7 @@ const { slideUp } = useMotionPresets()
       variant="subtle"
       icon="i-lucide-triangle-alert"
       :title="error"
-      :description="
-        'Your conversation is kept. You can try again, or write the correction yourself.'
-      "
+      :description="'Your conversation is kept. You can try again, or write the correction yourself.'"
     />
 
     <!--
@@ -171,13 +173,20 @@ const { slideUp } = useMotionPresets()
       <p v-if="suggestion.disputedCriterion" class="text-xs text-muted">
         corrects: {{ suggestion.disputedCriterion }}
       </p>
-      <div v-if="suggestion.evidenceRefs?.length" class="flex flex-wrap gap-1.5 pt-0.5">
+      <div
+        v-if="suggestion.evidenceRefs?.length"
+        class="flex flex-wrap gap-1.5 pt-0.5"
+      >
         <span
           v-for="ref in suggestion.evidenceRefs"
           :key="ref"
           class="inline-flex items-center gap-1 rounded-[--ui-radius] border border-default px-1.5 py-0.5 text-xs text-muted"
         >
-          <UIcon name="i-lucide-paperclip" class="size-3 shrink-0" aria-hidden="true" />
+          <UIcon
+            name="i-lucide-paperclip"
+            class="size-3 shrink-0"
+            aria-hidden="true"
+          />
           {{ documentLabel(ref) }}
         </span>
       </div>

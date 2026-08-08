@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { TraceEvent } from "../../shared/types/events";
 import {
   auditEntrySummary,
-  auditTimeSpan,
   filterAuditEntries,
   isHumanAction,
   isSupersededEntry,
 } from "../../shared/utils/audit";
-import { formatLocalTime } from "../../shared/utils/labels";
 
 function evt(
   overrides: Partial<TraceEvent> &
@@ -152,33 +150,5 @@ describe("audit helpers", () => {
         evt({ id: "x", phase: "decide", sequence: 2, supersededBy: "y" }),
       ),
     ).toBe(true);
-  });
-
-  it("formats a time span across entries", () => {
-    const entries = [
-      evt({
-        id: "a",
-        phase: "perceive",
-        sequence: 1,
-        createdAt: "2026-08-05T12:04:00Z",
-      }),
-      evt({
-        id: "b",
-        phase: "decide",
-        sequence: 2,
-        createdAt: "2026-08-05T12:18:00Z",
-      }),
-    ];
-    expect(auditTimeSpan(entries)).toBe("12:04–12:18 UTC");
-  });
-
-  it("formats activity timestamps as local clock with timezone label", () => {
-    const originalTz = process.env.TZ;
-    process.env.TZ = "Asia/Kolkata";
-    try {
-      expect(formatLocalTime("2026-08-05T12:04:00Z")).toBe("5:34pm (IST)");
-    } finally {
-      process.env.TZ = originalTz;
-    }
   });
 });

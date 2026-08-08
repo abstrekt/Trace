@@ -1,49 +1,51 @@
 <script setup lang="ts">
-import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@vue-flow/core'
+import { BaseEdge, getSmoothStepPath, type EdgeProps } from "@vue-flow/core";
 
-defineOptions({ inheritAttrs: false })
+defineOptions({ inheritAttrs: false });
 
-const props = defineProps<EdgeProps>()
+const props = defineProps<EdgeProps>();
 
 /** Matches the `pathOptions.borderRadius` the unselected edges are built with
  *  in `ExecutionGraph` — selecting a lane must not re-route it. */
-const EDGE_CORNER_RADIUS = 12
+const EDGE_CORNER_RADIUS = 12;
 
 /** One sweep of the whole chain, Perceive → Observe. */
-const LANE_TRAIL_DURATION = 2.5
+const LANE_TRAIL_DURATION = 2.5;
 
 /** Fixed comet length in screen pixels — independent of edge geometry. */
-const TRAIL_COMET_PX = 24
+const TRAIL_COMET_PX = 24;
 
 /** Fallback until `getTotalLength()` measures the bezier. */
-const DEFAULT_GEO_LENGTH = 40
+const DEFAULT_GEO_LENGTH = 40;
 
 const edgePath = computed(() =>
   getSmoothStepPath({ ...props, borderRadius: EDGE_CORNER_RADIUS }),
-)
+);
 
-const variant = computed(() => (props.data?.variant as 'flow' | 'pending') ?? 'flow')
+const variant = computed(
+  () => (props.data?.variant as "flow" | "pending") ?? "flow",
+);
 
 /** Where this edge's slice of the sweep starts, as a fraction of the sweep. */
-const trailStart = computed(() => (props.data?.trailStart as number) ?? 0)
+const trailStart = computed(() => (props.data?.trailStart as number) ?? 0);
 
 /** How much of the sweep it takes — its share of the chain's total length. */
 const trailSpan = computed(() =>
   Math.min(1, Math.max(0.01, (props.data?.trailSpan as number) ?? 1)),
-)
+);
 
-const measurePath = ref<SVGPathElement | null>(null)
-const geoLength = ref(DEFAULT_GEO_LENGTH)
+const measurePath = ref<SVGPathElement | null>(null);
+const geoLength = ref(DEFAULT_GEO_LENGTH);
 
 watch(
   () => edgePath.value[0],
   async () => {
-    await nextTick()
-    const len = measurePath.value?.getTotalLength()
-    if (len && len > 0) geoLength.value = len
+    await nextTick();
+    const len = measurePath.value?.getTotalLength();
+    if (len && len > 0) geoLength.value = len;
   },
   { immediate: true },
-)
+);
 
 /**
  * Dash as a fraction of `pathLength=1` so the comet is always `TRAIL_COMET_PX`
@@ -53,7 +55,7 @@ watch(
  */
 const dashFraction = computed(() =>
   Math.min(0.95, TRAIL_COMET_PX / geoLength.value),
-)
+);
 
 /**
  * The comet is drawn from this many strokes, head to tail.
@@ -63,24 +65,22 @@ const dashFraction = computed(() =>
  * which at these edge lengths is a couple of pixels: the eye reads a ramp
  * rather than a stack.
  */
-const TRAIL_LAYERS = 8
+const TRAIL_LAYERS = 8;
 
 /** Fraction of a dash each layer sits behind the one ahead of it. Below 1 the
  *  strokes overlap, and overlapping is what stops the ramp banding. */
-const TRAIL_OVERLAP = 0.5
+const TRAIL_OVERLAP = 0.5;
 
 /**
  * Falloff curve. `1` would be a straight ramp; above it the head keeps its
  * weight and the tail thins out faster, which is what a trail actually does.
  */
-const TRAIL_FALLOFF = 1.4
+const TRAIL_FALLOFF = 1.4;
 
 /** The colour the trail falls off *from*. */
 const trailColour = computed(() =>
-  variant.value === 'pending'
-    ? 'var(--ui-text-dimmed)'
-    : 'var(--ui-primary)',
-)
+  variant.value === "pending" ? "var(--ui-text-dimmed)" : "var(--ui-primary)",
+);
 
 /**
  * One stroke of the comet. `index` is 0 at the head.
@@ -111,19 +111,19 @@ const trailColour = computed(() =>
  * full sweep. Negative delays put the chain mid-animation from the first frame.
  */
 function layerStyle(index: number) {
-  const t = index / (TRAIL_LAYERS - 1)
-  const dash = dashFraction.value
-  const span = trailSpan.value
+  const t = index / (TRAIL_LAYERS - 1);
+  const dash = dashFraction.value;
+  const span = trailSpan.value;
   /** Seconds this edge is lit — and, since the comet crosses it exactly once,
    *  the time it takes to travel one path length. */
-  const crossing = LANE_TRAIL_DURATION * span
+  const crossing = LANE_TRAIL_DURATION * span;
 
   // Behind the head by a fraction of a dash. `dash * crossing` is the time to
   // travel the comet's own 24px, so with a constant speed this lag is the same
   // number of pixels on every edge, however long it is.
-  const lag = index * dash * TRAIL_OVERLAP * crossing
-  const strength = (1 - t) ** TRAIL_FALLOFF
-  const pattern = 1 / span
+  const lag = index * dash * TRAIL_OVERLAP * crossing;
+  const strength = (1 - t) ** TRAIL_FALLOFF;
+  const pattern = 1 / span;
 
   return {
     stroke: `color-mix(in srgb, ${trailColour.value} ${(strength * 100).toFixed(1)}%, transparent)`,
@@ -131,24 +131,23 @@ function layerStyle(index: number) {
     strokeDasharray: `${dash} ${Math.max(dash, pattern - dash)}`,
     animationDuration: `${LANE_TRAIL_DURATION}s`,
     animationDelay: `${-(1 - trailStart.value) * LANE_TRAIL_DURATION + lag}s`,
-    '--lane-trail-span': `${-pattern}`,
-  }
+    "--lane-trail-span": `${-pattern}`,
+  };
 }
 
 const baseStyle = computed(() => {
-  if (variant.value === 'pending') {
+  if (variant.value === "pending") {
     return {
-      stroke: 'var(--graph-edge)',
-      strokeDasharray: '2 4',
+      stroke: "var(--graph-edge)",
+      strokeDasharray: "2 4",
       strokeWidth: 1.5,
-    }
+    };
   }
   // The line the comet travels along, matched to every unselected edge around
   // it. The comet itself stays `--ui-primary` — the cobalt this blue is drawn
   // from — so it still reads as brighter than the path it's crossing.
-  return { stroke: 'var(--graph-edge)', strokeWidth: 1.5 }
-})
-
+  return { stroke: "var(--graph-edge)", strokeWidth: 1.5 };
+});
 </script>
 
 <template>

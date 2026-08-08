@@ -1,12 +1,12 @@
-import type { EventPhase } from '~~/shared/types/events'
+import type { EventPhase } from "~~/shared/types/events";
 
 /** One fixed icon per PDAO phase — legible independent of status color. */
 export const PHASE_ICON: Record<EventPhase, string> = {
-  perceive: 'i-lucide-eye',
-  decide: 'i-lucide-git-fork',
-  act: 'i-lucide-zap',
-  observe: 'i-lucide-search',
-}
+  perceive: "i-lucide-eye",
+  decide: "i-lucide-git-fork",
+  act: "i-lucide-zap",
+  observe: "i-lucide-search",
+};
 
 /**
  * One fixed hue per PDAO phase — a *category* signal, never a state one.
@@ -28,8 +28,8 @@ export const PHASE_ICON: Record<EventPhase, string> = {
  * card rather than layering the two.
  */
 export const PHASE_TONE: Record<EventPhase, string> = {
-  perceive: 'graph-phase-perceive',
-  decide: 'graph-phase-decide',
-  act: 'graph-phase-act',
-  observe: 'graph-phase-observe',
-}
+  perceive: "graph-phase-perceive",
+  decide: "graph-phase-decide",
+  act: "graph-phase-act",
+  observe: "graph-phase-observe",
+};

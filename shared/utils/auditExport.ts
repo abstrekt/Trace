@@ -1,4 +1,4 @@
-import type { TraceEvent } from '../types/events'
+import type { TraceEvent } from "../types/events";
 
 /**
  * Builds a downloadable JSON snapshot of an audit trail. Pure so it's
@@ -12,5 +12,5 @@ export function buildAuditExport(
   return {
     filename: `trace-audit-${sessionId.slice(0, 8)}.json`,
     json: JSON.stringify(entries, null, 2),
-  }
+  };
 }

@@ -1,11 +1,11 @@
-import type { CriterionResult } from '../../shared/types/events'
+import type { CriterionResult } from "../../shared/types/events";
 import {
   boundedThread,
   groundSuggestion,
   type ChallengeMessage,
   type SuggestedCorrection,
-} from '../../shared/utils/challenge'
-import type { EvidenceDocument } from '../../shared/utils/events'
+} from "../../shared/utils/challenge";
+import type { EvidenceDocument } from "../../shared/utils/events";
 
 /**
  * The one module that knows a model provider exists.
@@ -22,64 +22,75 @@ import type { EvidenceDocument } from '../../shared/utils/events'
  * one live call at the surface where an operator argues with a decision.
  */
 
-const ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions'
+const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 
 /** Long enough for a considered answer, short enough that a wedged request
  *  surfaces as an error rather than a spinner the operator sits in front of.
  *  Measured range on the gated vendors was 0.8–2.2s. */
-const TIMEOUT_MS = 20_000
+const TIMEOUT_MS = 20_000;
 
 export interface ChallengeContext {
-  vendorName: string
-  tier?: string
-  accessScope?: string[]
-  documents: EvidenceDocument[]
-  policy: string
-  criteria: string[]
-  recommendation: string
-  confidence?: number
-  reasoning: string
-  criteriaResults: CriterionResult[]
+  vendorName: string;
+  tier?: string;
+  accessScope?: string[];
+  documents: EvidenceDocument[];
+  policy: string;
+  criteria: string[];
+  recommendation: string;
+  confidence?: number;
+  reasoning: string;
+  criteriaResults: CriterionResult[];
 }
 
 export type ChallengeFailure =
-  | { reason: 'not-configured' }
-  | { reason: 'rate-limited'; retryAfter?: number }
-  | { reason: 'timeout' }
+  | { reason: "not-configured" }
+  | { reason: "rate-limited"; retryAfter?: number }
+  | { reason: "timeout" }
   /** The model ran out of output budget mid-answer. Distinct from `upstream`
    *  because it is our fault, not the provider's, and the operator should be
    *  told to retry rather than that the agent is unreachable. */
-  | { reason: 'truncated' }
-  | { reason: 'upstream'; status: number; detail: string }
+  | { reason: "truncated" }
+  | { reason: "upstream"; status: number; detail: string };
 
 export type ChallengeResult =
   | { ok: true; reply: string; suggestedCorrection: SuggestedCorrection | null }
-  | { ok: false; failure: ChallengeFailure }
+  | { ok: false; failure: ChallengeFailure };
 
 interface ModelConfig {
-  apiKey: string
-  model: string
+  apiKey: string;
+  model: string;
 }
 
 function modelConfig(): ModelConfig | null {
-  const config = useRuntimeConfig()
-  const apiKey = config.groqApiKey
-  if (!apiKey) return null
-  return { apiKey, model: config.challengeModel }
+  const config = useRuntimeConfig();
+  const apiKey = config.groqApiKey;
+  if (!apiKey) return null;
+  return { apiKey, model: config.challengeModel };
 }
 
 /** Whether the surface can run at all. Drives the honest-disable path — the
  *  form-based correction never depends on this. */
 export function isChallengeConfigured(): boolean {
-  return modelConfig() !== null
+  return modelConfig() !== null;
 }
 
 function describeDocument(doc: EvidenceDocument): string {
-  const dates = ['expiresOn', 'expiredOn', 'signedOn', 'filedOn', 'completedOn']
-    .filter((field) => typeof doc[field] === 'string')
-    .map((field) => `${field} ${doc[field]}`)
-  const note = typeof doc.note === 'string' ? ` — ${doc.note}` : ''
-  return `- ${doc.type}: ${doc.status}${dates.length ? `, ${dates.join(', ')}` : ''}${note}`
+  const dates = ["expiresOn", "expiredOn", "signedOn", "filedOn", "completedOn"]
+    .filter((field) => typeof doc[field] === "string")
+    .map((field) => `${field} ${doc[field]}`);
+  const note = typeof doc.note === "string" ? ` — ${doc.note}` : "";
+  return `- ${doc.type}: ${doc.status}${dates.length ? `, ${dates.join(", ")}` : ""}${note}`;
+}
+
+/** ` (tier: processor, access scope: a, b)` — or nothing at all. */
+function describeFacets(ctx: ChallengeContext): string {
+  const facets = [
+    ctx.tier ? `tier: ${ctx.tier}` : "",
+    ctx.accessScope?.length
+      ? `access scope: ${ctx.accessScope.join(", ")}`
+      : "",
+  ].filter(Boolean);
+  return facets.length ? ` (${facets.join(", ")})` : "";
 }
 
 /**
@@ -108,51 +119,55 @@ function systemPrompt(ctx: ChallengeContext): string {
     `{"reply": "<your response>", "suggestedCorrection": null OR {"recommendation": "retain" | "revoke", "reasoning": "<one sentence an auditor would accept>", "disputedCriterion": "<exact text from POLICY CRITERIA>", "evidenceRefs": ["<document type from DOCUMENTS ON FILE>"]}}`,
     `Set suggestedCorrection to null unless you are actually conceding.`,
     ``,
-    `VENDOR: ${ctx.vendorName}${ctx.tier ? ` (tier: ${ctx.tier}` : ''}${ctx.accessScope?.length ? `, access scope: ${ctx.accessScope.join(', ')})` : ctx.tier ? ')' : ''}`,
+    // Built as a list rather than nested ternaries: the parenthesis used to be
+    // opened by the tier branch and closed by the access-scope branch, so a
+    // vendor with a scope and no tier emitted `Acme, access scope: a, b)`.
+    // Whichever facts exist go inside one pair of brackets, or there are none.
+    `VENDOR: ${ctx.vendorName}${describeFacets(ctx)}`,
     ``,
     `DOCUMENTS ON FILE:`,
     ctx.documents.length
-      ? ctx.documents.map(describeDocument).join('\n')
-      : '- (none returned for this run)',
+      ? ctx.documents.map(describeDocument).join("\n")
+      : "- (none returned for this run)",
     ``,
     `POLICY (${ctx.policy}) CRITERIA:`,
-    ctx.criteria.map((c) => `- ${c}`).join('\n'),
+    ctx.criteria.map((c) => `- ${c}`).join("\n"),
     ``,
-    `YOUR DECISION: ${ctx.recommendation}${ctx.confidence !== undefined ? ` (confidence ${ctx.confidence})` : ''}`,
+    `YOUR DECISION: ${ctx.recommendation}${ctx.confidence !== undefined ? ` (confidence ${ctx.confidence})` : ""}`,
     `YOUR REASONING: ${ctx.reasoning}`,
     `YOUR PER-CRITERION VERDICTS:`,
     ctx.criteriaResults
       .map((r) => `- ${r.criterion} => ${r.status}: ${r.note}`)
-      .join('\n'),
-  ].join('\n')
+      .join("\n"),
+  ].join("\n");
 }
 
 export async function askAgent(
   ctx: ChallengeContext,
   thread: ChallengeMessage[],
 ): Promise<ChallengeResult> {
-  const config = modelConfig()
-  if (!config) return { ok: false, failure: { reason: 'not-configured' } }
+  const config = modelConfig();
+  if (!config) return { ok: false, failure: { reason: "not-configured" } };
 
   const messages = [
-    { role: 'system' as const, content: systemPrompt(ctx) },
+    { role: "system" as const, content: systemPrompt(ctx) },
     ...boundedThread(thread).map((m) => ({
-      role: m.role === 'operator' ? ('user' as const) : ('assistant' as const),
+      role: m.role === "operator" ? ("user" as const) : ("assistant" as const),
       content: m.content,
     })),
-  ]
+  ];
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
-  let response: Response
+  let response: Response;
   try {
     response = await fetch(ENDPOINT, {
-      method: 'POST',
+      method: "POST",
       signal: controller.signal,
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
         model: config.model,
@@ -166,75 +181,85 @@ export async function askAgent(
         // surfaced as a bogus "could not be reached". The visible reply is
         // still two to four sentences; the headroom is for the thinking.
         max_tokens: 2500,
-        response_format: { type: 'json_object' },
+        response_format: { type: "json_object" },
         messages,
       }),
-    })
+    });
   } catch (error) {
-    clearTimeout(timer)
-    const aborted = error instanceof Error && error.name === 'AbortError'
+    clearTimeout(timer);
+    const aborted = error instanceof Error && error.name === "AbortError";
     return {
       ok: false,
       failure: aborted
-        ? { reason: 'timeout' }
-        : { reason: 'upstream', status: 0, detail: 'Could not reach the model' },
-    }
+        ? { reason: "timeout" }
+        : {
+            reason: "upstream",
+            status: 0,
+            detail: "Could not reach the model",
+          },
+    };
   }
-  clearTimeout(timer)
+  clearTimeout(timer);
 
   if (response.status === 429) {
-    const header = response.headers.get('retry-after')
-    const retryAfter = header ? Number(header) : undefined
+    const header = response.headers.get("retry-after");
+    const retryAfter = header ? Number(header) : undefined;
     return {
       ok: false,
       failure: {
-        reason: 'rate-limited',
+        reason: "rate-limited",
         retryAfter: Number.isFinite(retryAfter) ? retryAfter : undefined,
       },
-    }
+    };
   }
 
   if (!response.ok) {
     return {
       ok: false,
       failure: {
-        reason: 'upstream',
+        reason: "upstream",
         status: response.status,
         detail: (await response.text()).slice(0, 200),
       },
-    }
+    };
   }
 
   const payload = (await response.json()) as {
-    choices?: Array<{ finish_reason?: string; message?: { content?: string } }>
-  }
-  const choice = payload.choices?.[0]
-  const raw = choice?.message?.content ?? ''
+    choices?: Array<{ finish_reason?: string; message?: { content?: string } }>;
+  };
+  const choice = payload.choices?.[0];
+  const raw = choice?.message?.content ?? "";
 
   // Checked before parsing: a truncated answer can still be valid-looking
   // prefix JSON, and half a concession is worse than none on a record the
   // operator is about to sign their name to.
-  if (choice?.finish_reason === 'length') {
-    return { ok: false, failure: { reason: 'truncated' } }
+  if (choice?.finish_reason === "length") {
+    return { ok: false, failure: { reason: "truncated" } };
   }
 
-  let parsed: unknown
+  let parsed: unknown;
   try {
-    parsed = JSON.parse(raw)
+    parsed = JSON.parse(raw);
   } catch {
     // The model answered but not in the shape asked for. Its prose is still
     // worth showing — losing the whole turn over a malformed wrapper would be
     // a worse outcome than losing the structured suggestion.
-    const text = raw.trim()
+    const text = raw.trim();
     return text
       ? { ok: true, reply: text, suggestedCorrection: null }
-      : { ok: false, failure: { reason: 'upstream', status: 200, detail: 'Empty reply' } }
+      : {
+          ok: false,
+          failure: { reason: "upstream", status: 200, detail: "Empty reply" },
+        };
   }
 
-  const envelope = (parsed ?? {}) as Record<string, unknown>
-  const reply = typeof envelope.reply === 'string' ? envelope.reply.trim() : ''
+  const envelope = (parsed ?? {}) as Record<string, unknown>;
+  const reply = typeof envelope.reply === "string" ? envelope.reply.trim() : "";
   if (!reply) {
-    return { ok: false, failure: { reason: 'upstream', status: 200, detail: 'Empty reply' } }
+    return {
+      ok: false,
+      failure: { reason: "upstream", status: 200, detail: "Empty reply" },
+    };
   }
 
   return {
@@ -244,5 +269,5 @@ export async function askAgent(
       criteria: ctx.criteria,
       documents: ctx.documents,
     }),
-  }
+  };
 }

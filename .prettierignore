@@ -1,0 +1,27 @@
+# Build output and dependencies
+node_modules
+.nuxt
+.nitro
+.cache
+.output
+.vercel
+dist
+pnpm-lock.yaml
+
+# Scratch checkouts and local-only files. `.claude/worktrees` in particular is
+# several GB of full working copies — Prettier does not read .gitignore, so
+# without this line `pnpm format` walks every one of them.
+.claude/worktrees
+.data
+personal-docs
+
+# Markdown is left alone on purpose.
+#
+# `decisions.md` and `README.md` are the two documents a reviewer actually
+# reads, and Prettier's markdown printer realigns every pipe table and
+# renumbers list markers — a large diff across prose, to settle a question
+# ("how wide is this table cell") that nobody was disagreeing about. The
+# inconsistency this config exists to fix was in TypeScript and Vue: two quote
+# styles and two opinions on semicolons in the same codebase, with nothing to
+# arbitrate.
+*.md

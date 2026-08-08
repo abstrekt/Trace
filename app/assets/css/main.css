@@ -29,6 +29,13 @@
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
 
+  /* The Paper control rung — menu rows, filter chips, segmented tabs. It sits
+     between `text-xs` and `text-sm` and belongs to controls, not prose.
+     Generates `text-control`, so it stops appearing as a bare `text-[13.5px]`
+     in six files: an arbitrary size is a rung nobody else knows about, which
+     is exactly what the ladder in `useAuditRows.ts` exists to prevent. */
+  --text-control: 0.84375rem; /* 13.5px */
+
   /* Second radius tier for panels/cards/graph nodes — generates
      `rounded-panel`. Controls (buttons, inputs, badges) keep using
      --ui-radius below, which Nuxt UI reads directly. */
@@ -148,7 +155,15 @@ html {
   --paper-menu-item-hover-bg: #f5f6f8;
   --paper-menu-divider: #f0f0ec;
   --paper-menu-icon: #6b6b66;
-  --paper-menu-destructive: #c8472e;
+
+  /* Tooltip — deliberately one surface in both colour modes, the way a
+     browser's own tooltip is. Declared as tokens rather than repeated as
+     literals in `app.config.ts` and `VendorTable.vue`, which is how the ring
+     and the arrow came to be dark hexes on a light-mode page with nothing
+     naming them. */
+  --tooltip-bg: #1a1a18;
+  --tooltip-border: #3a3a36;
+  --tooltip-text: #f5f5f4;
 
   /* Checkbox — squircle box, cobalt fill when checked (reference Paper control). */
   --paper-checkbox-radius: 36%;
@@ -271,7 +286,6 @@ html {
   --paper-menu-item-hover-bg: var(--ui-bg-accented);
   --paper-menu-divider: var(--ui-border-muted);
   --paper-menu-icon: var(--ui-text-muted);
-  --paper-menu-destructive: #d4846e;
 
   --graph-lane-selected-bg: #26262a;
   --graph-vendor-label-selected-bg: #242422;
@@ -390,11 +404,44 @@ input[type="radio"]:not(:disabled) {
   background-color: var(--ui-bg-canvas);
 }
 
+/*
+ * Scrolling shadows for a fixed-height pane.
+ *
+ * The two `local` gradients scroll with the content and sit *over* the two
+ * `scroll` shadows, so a shadow is only visible while there is content past
+ * that edge — no JS, no scroll listener, and nothing to keep in sync. Used on
+ * the vendor pane, which is a fixed height and otherwise cuts a rationale off
+ * mid-sentence with nothing to say more is there.
+ *
+ * This is the one place a shadow beats a hairline: a border would draw whether
+ * or not there was anything below it, which is the ambiguity being fixed.
+ */
+.scroll-shadow-y {
+  background:
+    linear-gradient(var(--ui-bg) 30%, transparent) top / 100% 14px no-repeat
+      local,
+    linear-gradient(transparent, var(--ui-bg) 70%) bottom / 100% 14px no-repeat
+      local,
+    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 10%), transparent) top /
+      100% 5px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 10%), transparent)
+      bottom / 100% 5px no-repeat scroll;
+  background-color: var(--ui-bg);
+}
+
+.dark .scroll-shadow-y {
+  background-image:
+    linear-gradient(var(--ui-bg) 30%, transparent),
+    linear-gradient(transparent, var(--ui-bg) 70%),
+    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 40%), transparent),
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 40%), transparent);
+}
+
 /* Dark tooltip surface — always blackish/white, independent of page theme. */
 .tooltip-surface {
-  background-color: #1a1a18;
-  border-color: #3a3a36;
-  color: #f5f5f4;
+  background-color: var(--tooltip-bg);
+  border-color: var(--tooltip-border);
+  color: var(--tooltip-text);
   font-size: 0.6875rem;
   line-height: 1.25rem;
 }
@@ -455,7 +502,7 @@ input[type="radio"]:not(:disabled) {
 }
 
 .paper-menu-panel .paper-filter-menu [data-slot="label"] {
-  font-size: 13.5px;
+  font-size: var(--text-control);
   font-weight: 400;
 }
 
@@ -466,19 +513,6 @@ input[type="radio"]:not(:disabled) {
   [data-slot="item"][data-state="open"]:not([data-disabled])::before {
   background-color: var(--paper-menu-item-hover-bg);
   border-radius: var(--paper-menu-item-radius);
-}
-
-/* Destructive menu rows — Paper terracotta, distinct from AA error token. */
-.paper-menu-panel [data-slot="item"].text-error,
-.paper-menu-panel [data-slot="item"][class*="text-error"] {
-  color: var(--paper-menu-destructive);
-}
-
-.paper-menu-panel [data-slot="item"].text-error [data-slot="itemLeadingIcon"],
-.paper-menu-panel
-  [data-slot="item"][class*="text-error"]
-  [data-slot="itemLeadingIcon"] {
-  color: var(--paper-menu-destructive);
 }
 
 /* Text-only metric tones (confidence / decision) — Paper SLA column style. */
@@ -571,21 +605,10 @@ input[type="radio"]:not(:disabled) {
   border-color: var(--graph-vendor-label-selected-border);
 }
 
-/* StatusShape's "running" arc. transform-box/transform-origin are set
-   explicitly because SVG's default rotation origin is the element's own
-   bounding box, not the 16×16 viewBox center the arc is drawn against. */
-@keyframes status-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-status-spin {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: status-spin 1.1s linear infinite;
-}
-
+/* The canvas is read-only — nothing here is wired up by hand — so Vue Flow's
+   default handle dots are affordances for a gesture that doesn't exist, and
+   `PhaseNode` now carries four of them. Hidden rather than removed: the edges
+   are routed from these positions, so they still have to lay out. */
 /* Selected-vendor lane band sits behind the canvas (z-0); keep the flow surface
    transparent so the band reads through the dot grid between cards. */
 .vue-flow {
@@ -745,31 +768,4 @@ input[type="radio"]:not(:disabled) {
   animation-name: lane-trail-dash;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
-}
-
-/* Simple crossfade for state swaps (loading → content, form ↔ button). */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 160ms ease-out;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* Audit trail entries, staggered in on refresh. */
-.audit-item-enter-active {
-  transition:
-    opacity 200ms ease-out,
-    transform 200ms ease-out;
-}
-
-.audit-item-enter-from {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.audit-item-move {
-  transition: transform 200ms ease-out;
 }

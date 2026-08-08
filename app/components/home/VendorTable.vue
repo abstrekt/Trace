@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VendorRow } from '~/composables/useAuditRows'
+import type { VendorRow } from "~/composables/useAuditRows";
 
 /**
  * Every vendor in the current run, one row each.
@@ -10,48 +10,52 @@ import type { VendorRow } from '~/composables/useAuditRows'
  * looking at and which one they want to debug.
  */
 const props = defineProps<{
-  rows: VendorRow[]
-  selectedVendorId: string | null
-}>()
+  rows: VendorRow[];
+  selectedVendorId: string | null;
+}>();
 
-defineEmits<{ select: [vendorId: string]; debug: [vendorId: string]; reset: [] }>()
+defineEmits<{
+  select: [vendorId: string];
+  debug: [vendorId: string];
+  reset: [];
+}>();
 
-const { rowTone, decisionTone, confidenceTone } = useStatusTone()
+const { rowTone, decisionTone, confidenceTone } = useStatusTone();
 
 /**
  * Column sorting is presentational only — deliberately not part of
  * `useAuditRows` (see that composable's header comment). State lives here
  * and never leaves the component.
  */
-type SortKey = 'name' | 'recommendation' | 'confidence' | 'status'
-type SortDir = 'asc' | 'desc'
+type SortKey = "name" | "recommendation" | "confidence" | "status";
+type SortDir = "asc" | "desc";
 
-const sortKey = ref<SortKey | null>(null)
-const sortDir = ref<SortDir>('asc')
+const sortKey = ref<SortKey | null>(null);
+const sortDir = ref<SortDir>("asc");
 
 const SORT_COLUMNS: { key: SortKey; label: string }[] = [
-  { key: 'name', label: 'Vendor' },
-  { key: 'recommendation', label: 'Decision' },
+  { key: "name", label: "Vendor" },
+  { key: "recommendation", label: "Decision" },
   // Replaces a Time column that rendered one identical date on every row —
   // a run's decisions all land the same day. Confidence is what the gate
   // keys on, so it's the column that explains the Status beside it.
-  { key: 'confidence', label: 'Confidence' },
-  { key: 'status', label: 'Status' },
-]
+  { key: "confidence", label: "Confidence" },
+  { key: "status", label: "Status" },
+];
 
 function toggleSort(key: SortKey) {
   if (sortKey.value === key) {
-    sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc'
+    sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
   } else {
-    sortKey.value = key
-    sortDir.value = 'asc'
+    sortKey.value = key;
+    sortDir.value = "asc";
   }
 }
 
 function sortValue(row: VendorRow, key: SortKey): string | number {
   // Numeric, not lexical — as a string, "0.9" sorts above "0.58".
-  if (key === 'confidence') return row.confidence ?? -1
-  return (row[key] ?? '').toString().toLowerCase()
+  if (key === "confidence") return row.confidence ?? -1;
+  return (row[key] ?? "").toString().toLowerCase();
 }
 
 /**
@@ -60,19 +64,21 @@ function sortValue(row: VendorRow, key: SortKey): string | number {
  * resting state, which is the one a reviewer actually lands on.
  */
 const sortedRows = computed(() => {
-  const key = sortKey.value
+  const key = sortKey.value;
   if (!key) {
-    return [...props.rows].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status])
+    return [...props.rows].sort(
+      (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status],
+    );
   }
-  const dir = sortDir.value === 'asc' ? 1 : -1
+  const dir = sortDir.value === "asc" ? 1 : -1;
   return [...props.rows].sort((a, b) => {
-    const aVal = sortValue(a, key)
-    const bVal = sortValue(b, key)
-    if (aVal < bVal) return -1 * dir
-    if (aVal > bVal) return 1 * dir
-    return 0
-  })
-})
+    const aVal = sortValue(a, key);
+    const bVal = sortValue(b, key);
+    if (aVal < bVal) return -1 * dir;
+    if (aVal > bVal) return 1 * dir;
+    return 0;
+  });
+});
 
 /**
  * Roving focus down the rows. A row is the control that drives the detail
@@ -80,14 +86,15 @@ const sortedRows = computed(() => {
  * clicking was the only path in before this.
  */
 function onRowKeydown(event: KeyboardEvent, index: number) {
-  const rows = event.currentTarget instanceof HTMLElement
-    ? Array.from(event.currentTarget.parentElement?.children ?? [])
-    : []
+  const rows =
+    event.currentTarget instanceof HTMLElement
+      ? Array.from(event.currentTarget.parentElement?.children ?? [])
+      : [];
 
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault()
-    const next = rows[index + (event.key === 'ArrowDown' ? 1 : -1)]
-    if (next instanceof HTMLElement) next.focus()
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const next = rows[index + (event.key === "ArrowDown" ? 1 : -1)];
+    if (next instanceof HTMLElement) next.focus();
   }
 }
 
@@ -96,10 +103,10 @@ function onRowKeydown(event: KeyboardEvent, index: number) {
  */
 
 /** ~2 lines at min column width — skip tooltip when the clamp won't hide text. */
-const SUMMARY_TOOLTIP_MIN = 96
+const SUMMARY_TOOLTIP_MIN = 96;
 
 function summaryNeedsTooltip(text: string) {
-  return text.length > SUMMARY_TOOLTIP_MIN
+  return text.length > SUMMARY_TOOLTIP_MIN;
 }
 
 /**
@@ -109,8 +116,8 @@ function summaryNeedsTooltip(text: string) {
  */
 const summaryTooltipUi = {
   content:
-    'tooltip-surface !text-xs flex flex-col items-start gap-0 h-auto max-h-none rounded-sm ring ring-[#3a3a36] p-2 leading-relaxed shadow-sm max-w-[50ch] select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none',
-}
+    "tooltip-surface !text-xs flex flex-col items-start gap-0 h-auto max-h-none rounded-sm ring ring-[var(--tooltip-border)] p-2 leading-relaxed shadow-sm max-w-[50ch] select-none pointer-events-auto data-[state=delayed-open]:!animate-none data-[state=closed]:!animate-none",
+};
 </script>
 
 <template>
@@ -136,14 +143,26 @@ const summaryTooltipUi = {
             <span>{{ column.label }}</span>
             <UIcon
               v-if="sortKey === column.key"
-              :name="sortDir === 'asc' ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+              :name="
+                sortDir === 'asc'
+                  ? 'i-lucide-chevron-up'
+                  : 'i-lucide-chevron-down'
+              "
               class="size-3.5"
             />
-            <UIcon v-else name="i-lucide-chevrons-up-down" class="size-3.5 opacity-40" />
+            <UIcon
+              v-else
+              name="i-lucide-chevrons-up-down"
+              class="size-3.5 opacity-40"
+            />
           </button>
         </th>
         <th class="px-4 py-2.5 font-medium">Summary</th>
-        <th class="px-4 py-2.5 font-medium sr-only">Actions</th>
+        <!-- The label is hidden, not the cell: `sr-only` on the `<th>` itself
+             takes it out of flow and collapses the column it heads. -->
+        <th class="px-4 py-2.5 font-medium">
+          <span class="sr-only">Actions</span>
+        </th>
       </tr>
     </thead>
     <tbody>
@@ -166,13 +185,24 @@ const summaryTooltipUi = {
         </td>
       </tr>
 
+      <!--
+        `aria-current`, not `aria-selected`. ARIA only maps `aria-selected` on
+        a row inside a `grid`/`treegrid`; on a plain `<table>` row it is
+        dropped, so the selected row read as unselected to a screen reader
+        while being visibly highlighted. `aria-current="true"` is valid
+        anywhere and means exactly this — the row the panels are showing.
+      -->
       <tr
         v-for="(row, index) in sortedRows"
         :key="row.vendorId"
         tabindex="0"
-        :aria-selected="selectedVendorId === row.vendorId"
+        :aria-current="selectedVendorId === row.vendorId ? 'true' : undefined"
         class="group border-b border-default last:border-b-0 cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-        :class="selectedVendorId === row.vendorId ? 'bg-elevated' : 'hover:bg-elevated/50'"
+        :class="
+          selectedVendorId === row.vendorId
+            ? 'bg-elevated'
+            : 'hover:bg-elevated/50'
+        "
         :data-testid="`audit-row-${row.vendorId}`"
         @click="$emit('select', row.vendorId)"
         @keydown.enter.prevent="$emit('select', row.vendorId)"
@@ -185,10 +215,18 @@ const summaryTooltipUi = {
              color alone. -->
         <td
           class="px-4 py-3.5 border-l-2"
-          :class="row.status === 'blocked' ? 'border-l-amber-500' : 'border-l-transparent'"
+          :class="
+            row.status === 'blocked'
+              ? 'border-l-amber-500'
+              : 'border-l-transparent'
+          "
         >
           <span class="flex items-center gap-2 whitespace-nowrap">
-            <UiVendorLogo :vendor-id="row.vendorId" :name="row.name" :size="26" />
+            <UiVendorLogo
+              :vendor-id="row.vendorId"
+              :name="row.name"
+              :size="26"
+            />
             <span class="font-semibold">{{ row.name }}</span>
           </span>
         </td>
@@ -236,8 +274,11 @@ const summaryTooltipUi = {
           </UTooltip>
         </td>
         <td class="px-4 py-3.5 text-right">
+          <!-- `pointer-coarse:` keeps it visible on touch. Revealing on hover
+               is fine with a mouse; on a device that has no hover it made the
+               row's only action unreachable. -->
           <div
-            class="inline-flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto"
+            class="inline-flex opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto"
           >
             <UTooltip text="Debug this run">
               <UButton

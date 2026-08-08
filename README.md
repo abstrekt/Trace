@@ -79,7 +79,7 @@ Step 6 is the part worth your time. Everything before it is a review gate; that 
 
 ## Local setup
 
-**Prerequisites:** Node 20+, pnpm, Docker
+**Prerequisites:** Node 20.19+ (`engines` in `package.json`; production builds on 22), pnpm, Docker
 
 ```bash
 pnpm setup   # install deps + start Postgres + seed demo data
@@ -97,6 +97,7 @@ To run the [challenge flows](#demo-flows) locally you also need a `GROQ_API_KEY`
 | `pnpm db:fresh` | Wipe Postgres volume and reseed from scratch |
 | `pnpm db:studio` | Open Drizzle Studio |
 | `pnpm test` | Vitest unit tests |
+| `pnpm format` | Prettier over the repo — `.prettierrc.json` is the whole style guide. `format:check` gates the deploy |
 
 ## Demo flows
 
@@ -164,11 +165,13 @@ Pace the demo: the free Groq tier rate-limits at roughly one exchange every 15�
 
 ## Deploy
 
-**Production auto-deploys on every push to `main`** via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). The Vercel build runs `drizzle-kit push`, then wipes and reseeds Neon to the canonical blocked demo state (same as `pnpm db:seed` — configured in [`vercel.json`](vercel.json)).
+**Production auto-deploys on every push to `main`** via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), which runs the tests and the logic typecheck first — the build wipes the production database, so a deploy is not a cheap thing to get wrong. The Vercel build then runs `drizzle-kit push`, then wipes and reseeds Neon to the canonical blocked demo state (same as `pnpm db:seed` — configured in [`vercel.json`](vercel.json)).
+
+Two consequences worth stating plainly. **Every push to `main` resets the demo**, including any corrections a reviewer made — that is deliberate for a demo whose value is landing on a known state, but it is not a database anyone should keep anything in. And a failed **seed** no longer fails the deploy: the schema push still gates it, but `/api/demo-session` seeds an empty database on first request, so the fallback that exists for exactly this case can now actually run.
 
 | Prerequisite | Detail |
 |--------------|--------|
-| `VERCEL_TOKEN` on GitHub | One-time: create at [vercel.com/account/tokens](https://vercel.com/account/tokens), then `gh secret set VERCEL_TOKEN` on `abstrekt/Zamp` |
+| `VERCEL_TOKEN` on GitHub | **Required, and the workflow fails fast with this instruction if it's missing.** Create at [vercel.com/account/tokens](https://vercel.com/account/tokens), then `gh secret set VERCEL_TOKEN --repo abstrekt/Zamp` |
 | `DATABASE_URL` on Vercel | Neon **pooled** connection string; scoped to **Production** and **Build** (seed runs during the build) |
 | `GROQ_API_KEY` on Vercel | Optional; runtime only — enables the challenge thread |
 

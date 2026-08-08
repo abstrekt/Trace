@@ -17,6 +17,49 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Fails loudly and says what to do. Without this the run reached the CLI
+      # with an empty token and died on `You defined "--token", but it's
+      # missing a value` — which reads like a workflow bug rather than a
+      # missing secret, and is how production came to sit several commits
+      # behind `main` with two red runs nobody could interpret.
+      - name: Check VERCEL_TOKEN is set
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::VERCEL_TOKEN is not set on this repository, so nothing can deploy."
+            echo "Create a token at https://vercel.com/account/tokens, then run:"
+            echo "  gh secret set VERCEL_TOKEN --repo ${{ github.repository }}"
+            exit 1
+          fi
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      # Pinned rather than read from `engines`, which is a floor (>=20.19) and
+      # would drift to whatever is newest. 22 is what Vercel builds with.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The production build wipes and reseeds Neon (see vercel.json), so a
+      # deploy is not a cheap thing to get wrong. The suite runs in ~2s.
+      - name: Test
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm typecheck:logic
+
+      # Cheap, and it is the only thing standing between the repo and drifting
+      # back into two quote styles. `pnpm format` fixes anything this catches.
+      - name: Format check
+        run: pnpm format:check
+
       - name: Deploy to Vercel
         run: npx vercel@58 deploy --prod --yes --token "$VERCEL_TOKEN"
         env:

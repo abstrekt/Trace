@@ -1,41 +1,41 @@
 <script setup lang="ts">
-import type { CriterionResult, TraceEvent } from '~~/shared/types/events'
-import type { ChallengeMessage } from '~~/shared/utils/challenge'
-import { activePath, type PerceivedRecord } from '~~/shared/utils/events'
-import { generalizeCorrection } from '~~/shared/utils/generalize'
-import { columnFor, cycleIndex, PHASE_SEQUENCE } from '~~/shared/utils/graph'
-import type { NodeTone } from '~/composables/useStatusTone'
+import type { CriterionResult, TraceEvent } from "~~/shared/types/events";
+import type { ChallengeMessage } from "~~/shared/utils/challenge";
+import { activePath, type PerceivedRecord } from "~~/shared/utils/events";
+import { generalizeCorrection } from "~~/shared/utils/generalize";
+import { columnFor, cycleIndex, PHASE_SEQUENCE } from "~~/shared/utils/graph";
+import type { NodeTone } from "~/composables/useStatusTone";
 
-const { displayLocalTime } = useLocalTimeDisplay()
+const { displayLocalTime } = useLocalTimeDisplay();
 
 const props = defineProps<{
-  event: TraceEvent | null
+  event: TraceEvent | null;
   /** Correction machine, from useReplay. */
-  replay: ReturnType<typeof useReplay>
+  replay: ReturnType<typeof useReplay>;
   /** The vendor record as this run's perceive step captured it. */
-  record?: PerceivedRecord | null
+  record?: PerceivedRecord | null;
   /** Full event list — used to jump from superseded steps to their replacement. */
-  events?: TraceEvent[]
+  events?: TraceEvent[];
   /** Whether a model is configured for the challenge thread. When false the
    *  operator goes straight to the form and is told why, rather than being
    *  offered a conversation that cannot happen. */
-  challengeEnabled?: boolean
-}>()
+  challengeEnabled?: boolean;
+}>();
 
 const emit = defineEmits<{
-  select: [event: TraceEvent]
-  selectVendor: [vendorId: string]
-}>()
+  select: [event: TraceEvent];
+  selectVendor: [vendorId: string];
+}>();
 
-const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null)
+const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null);
 
 /**
  * Any decide not already replaced by a later correction can be corrected —
  * including one an operator wrote, since a correction can itself be wrong.
  */
 const correctable = computed(
-  () => props.event?.phase === 'decide' && !props.event.supersededBy,
-)
+  () => props.event?.phase === "decide" && !props.event.supersededBy,
+);
 
 /**
  * ...but only the agent's own decisions can be *argued with*. Asking it to
@@ -44,47 +44,58 @@ const correctable = computed(
  * per-criterion verdicts. The route refuses this too.
  */
 const challengeable = computed(
-  () => correctable.value && props.event?.actor === 'agent',
-)
+  () => correctable.value && props.event?.actor === "agent",
+);
 
 const needsReview = computed(
-  () => correctable.value && props.event?.status === 'blocked',
-)
+  () => correctable.value && props.event?.status === "blocked",
+);
 
 /** Whether the entry point opens a conversation or goes straight to the form. */
-const canDiscuss = computed(() => !!props.challengeEnabled && challengeable.value)
+const canDiscuss = computed(
+  () => !!props.challengeEnabled && challengeable.value,
+);
 
-const output = computed(() => (props.event?.output ?? {}) as Record<string, unknown>)
-const input = computed(() => (props.event?.input ?? {}) as Record<string, unknown>)
+const output = computed(
+  () => (props.event?.output ?? {}) as Record<string, unknown>,
+);
+const input = computed(
+  () => (props.event?.input ?? {}) as Record<string, unknown>,
+);
 
 const rawEventData = computed(() => {
-  const value = props.event?.input
-  if (value == null) return ''
-  if (typeof value === 'string') return value
-  return JSON.stringify(value, null, 2)
-})
+  const value = props.event?.input;
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value, null, 2);
+});
 
-const { nodeTone, confidenceTone } = useStatusTone()
+const { nodeTone, confidenceTone } = useStatusTone();
 
 const stepStatus = computed((): NodeTone => {
-  if (!props.event) return 'pending'
-  if (props.event.supersededBy) return 'superseded'
-  return props.event.status
-})
+  if (!props.event) return "pending";
+  if (props.event.supersededBy) return "superseded";
+  return props.event.status;
+});
 
 const stepStatusTone = computed(() =>
-  nodeTone(props.event?.status ?? 'pending', !!props.event?.supersededBy),
-)
+  nodeTone(props.event?.status ?? "pending", !!props.event?.supersededBy),
+);
 
-const vendorName = computed(() => props.record?.name ?? props.event?.vendorId ?? '')
-const documents = computed(() => props.record?.documents ?? [])
+const vendorName = computed(
+  () => props.record?.name ?? props.event?.vendorId ?? "",
+);
+const documents = computed(() => props.record?.documents ?? []);
 
 /** The decision, with the access it applies to — not a bare verb. */
 const decisionHeadline = computed(() => {
-  const recommendation = output.value.recommendation
-  if (typeof recommendation !== 'string') return null
-  return recommendationSentence(recommendation, props.record?.accessScope ?? [])
-})
+  const recommendation = output.value.recommendation;
+  if (typeof recommendation !== "string") return null;
+  return recommendationSentence(
+    recommendation,
+    props.record?.accessScope ?? [],
+  );
+});
 
 /**
  * The one-line answer this step produced — the decision on a decide step, the
@@ -93,11 +104,11 @@ const decisionHeadline = computed(() => {
  * header owns it.
  */
 const headline = computed(() => {
-  if (decisionHeadline.value) return decisionHeadline.value
-  const summary = output.value.summary
-  if (typeof summary === 'string') return summary
-  return props.event ? nodeTone(props.event.status).label : ''
-})
+  if (decisionHeadline.value) return decisionHeadline.value;
+  const summary = output.value.summary;
+  if (typeof summary === "string") return summary;
+  return props.event ? nodeTone(props.event.status).label : "";
+});
 
 /**
  * The documents this decision actually cited, resolved against the record the
@@ -105,15 +116,33 @@ const headline = computed(() => {
  * provenance link is already in the data — it just wasn't being followed.
  */
 const criteriaResults = computed(() => {
-  const results = output.value.criteriaResults
-  return Array.isArray(results) ? (results as CriterionResult[]) : []
-})
+  const results = output.value.criteriaResults;
+  return Array.isArray(results) ? (results as CriterionResult[]) : [];
+});
 
 const citations = computed(() => {
-  const refs = output.value.evidenceRefs
-  if (!Array.isArray(refs)) return []
-  return refs.filter((ref): ref is string => typeof ref === 'string')
-})
+  const refs = output.value.evidenceRefs;
+  if (!Array.isArray(refs)) return [];
+  return refs.filter((ref): ref is string => typeof ref === "string");
+});
+
+/**
+ * Where else in this run the operator's correction applies.
+ *
+ * Shown on the corrected decision rather than as a toast when it lands: it is
+ * a property of the correction, not a one-time notification, and a reviewer
+ * opening this step a week later should see the same thing the operator did.
+ */
+const generalization = computed(() => {
+  if (!props.event || props.event.actor !== "human" || !props.events)
+    return null;
+  const disputed = output.value.disputedCriterion;
+  return generalizeCorrection(
+    props.events,
+    props.event.vendorId,
+    typeof disputed === "string" ? disputed : undefined,
+  );
+});
 
 /**
  * The conversation this correction came out of, if there was one.
@@ -123,66 +152,49 @@ const citations = computed(() => {
  * someone may read a quarter later, that's the difference between a decision
  * and a defensible one.
  */
-/**
- * Where else in this run the operator's correction applies.
- *
- * Shown on the corrected decision rather than as a toast when it lands: it is
- * a property of the correction, not a one-time notification, and a reviewer
- * opening this step a week later should see the same thing the operator did.
- */
-const generalization = computed(() => {
-  if (!props.event || props.event.actor !== 'human' || !props.events) return null
-  const disputed = output.value.disputedCriterion
-  return generalizeCorrection(
-    props.events,
-    props.event.vendorId,
-    typeof disputed === 'string' ? disputed : undefined,
-  )
-})
-
 const challengeTranscript = computed(() => {
-  const transcript = output.value.challengeTranscript
-  if (!Array.isArray(transcript)) return []
+  const transcript = output.value.challengeTranscript;
+  if (!Array.isArray(transcript)) return [];
   return transcript.filter(
     (turn): turn is ChallengeMessage =>
       !!turn &&
-      typeof turn === 'object' &&
-      typeof (turn as ChallengeMessage).content === 'string',
-  )
-})
+      typeof turn === "object" &&
+      typeof (turn as ChallengeMessage).content === "string",
+  );
+});
 
 // Defaults open on every step — the evidence a reviewer needs, not an aside
 // to click open — but stays a <details> so it can still be collapsed by hand.
-const documentsOpen = ref(true)
-const highlightedDoc = ref<string | null>(null)
+const documentsOpen = ref(true);
+const highlightedDoc = ref<string | null>(null);
 
 watch(
   () => props.event?.id,
   () => {
-    documentsOpen.value = true
-    highlightedDoc.value = null
+    documentsOpen.value = true;
+    highlightedDoc.value = null;
   },
   { immediate: true },
-)
+);
 
 async function showCitation(type: string) {
-  documentsOpen.value = true
-  highlightedDoc.value = type
-  await nextTick()
-  document.getElementById(`doc-${type}`)?.scrollIntoView({ block: 'nearest' })
+  documentsOpen.value = true;
+  highlightedDoc.value = type;
+  await nextTick();
+  document.getElementById(`doc-${type}`)?.scrollIntoView({ block: "nearest" });
 }
 
 /** Nuxt UI's Select rejects an empty-string item value, so "no specific
  *  criterion" needs its own sentinel rather than ''. */
-const NO_CRITERION = '__other__'
+const NO_CRITERION = "__other__";
 
 const disputedCriterionOptions = computed(() => {
-  const criteria = (input.value.criteria as string[] | undefined) ?? []
+  const criteria = (input.value.criteria as string[] | undefined) ?? [];
   return [
-    { label: 'Other / general', value: NO_CRITERION },
+    { label: "Other / general", value: NO_CRITERION },
     ...criteria.map((c) => ({ label: c, value: c })),
-  ]
-})
+  ];
+});
 
 /**
  * "Step 2 of 4", or "Pass 2 · Step 3 of 4" once the loop has run twice.
@@ -192,52 +204,55 @@ const disputedCriterionOptions = computed(() => {
  * pass, and that rendered as "Step 7 of 4".
  */
 const stepLabel = computed(() => {
-  if (!props.event) return ''
-  const step = columnFor(props.event.phase) + 1
-  const live = props.events ? activePath(props.events, props.event.vendorId) : []
-  const pass = cycleIndex(live, props.event) + 1
-  const of = `Step ${step} of ${PHASE_SEQUENCE.length}`
-  return pass > 1 ? `Pass ${pass} · ${of}` : of
-})
+  if (!props.event) return "";
+  const step = columnFor(props.event.phase) + 1;
+  const live = props.events
+    ? activePath(props.events, props.event.vendorId)
+    : [];
+  const pass = cycleIndex(live, props.event) + 1;
+  const of = `Step ${step} of ${PHASE_SEQUENCE.length}`;
+  return pass > 1 ? `Pass ${pass} · ${of}` : of;
+});
 
 /** What an act did, in a phrase — for naming it before it gets reversed. */
 function actSummary(event: TraceEvent): string {
-  const action = (event.output as { action?: unknown } | null)?.action
-  if (action === 'access-revoked') return 'Access was revoked'
-  if (action === 'access-restored') return 'Access was restored'
-  return 'Access was left unchanged'
+  const action = (event.output as { action?: unknown } | null)?.action;
+  if (action === "access-revoked") return "Access was revoked";
+  if (action === "access-restored") return "Access was restored";
+  return "Access was left unchanged";
 }
 
 /** The act this one reverses, when the operator is looking at a compensation. */
 const reverses = computed(() => {
-  if (!props.event?.compensates || !props.events) return null
-  return props.events.find((e) => e.id === props.event!.compensates) ?? null
-})
+  if (!props.event?.compensates || !props.events) return null;
+  return props.events.find((e) => e.id === props.event!.compensates) ?? null;
+});
 
 /** True when correcting this decision would reverse something already done. */
 const priorAct = computed(() => {
-  if (!props.event || props.event.phase !== 'decide' || !props.events) return null
-  return correctionContext(props.events, props.event).priorAct
-})
+  if (!props.event || props.event.phase !== "decide" || !props.events)
+    return null;
+  return correctionContext(props.events, props.event).priorAct;
+});
 
 const confidenceValue = computed(() => {
-  const value = output.value.confidence
-  return typeof value === 'number' ? value : null
-})
+  const value = output.value.confidence;
+  return typeof value === "number" ? value : null;
+});
 
 const confidenceBadge = computed(() =>
   confidenceValue.value !== null ? confidenceTone(confidenceValue.value) : null,
-)
+);
 
 watch(
   () => props.replay.isEditing.value,
   async (editing) => {
     if (editing) {
-      await nextTick()
-      textarea.value?.textareaRef?.focus()
+      await nextTick();
+      textarea.value?.textareaRef?.focus();
     }
   },
-)
+);
 
 /**
  * The outcome this decision currently carries — where the form opens.
@@ -247,31 +262,37 @@ watch(
  * what shipped, is a form whose outcome is a constant the operator never chose.
  */
 const currentRecommendation = computed(() => {
-  const value = output.value.recommendation
-  return typeof value === 'string' ? value : 'retain'
-})
+  const value = output.value.recommendation;
+  return typeof value === "string" ? value : "retain";
+});
 
 /** Retain / revoke, in the operator's words, from the policy's own two. */
 const outcomeOptions = computed(() =>
-  RECOMMENDATIONS.map((value) => ({ label: recommendationLabel(value), value })),
-)
+  RECOMMENDATIONS.map((value) => ({
+    label: recommendationLabel(value),
+    value,
+  })),
+);
 
 /** What the correction would do to the action that already ran, if one did. */
 const outcomeEffect = computed(() => {
-  if (!priorAct.value) return 'none'
+  if (!priorAct.value) return "none";
   return actEffect(priorAct.value) === props.replay.context.value.recommendation
-    ? 'unchanged'
-    : 'reversed'
-})
+    ? "unchanged"
+    : "reversed";
+});
 
 /** The verb the submit button can honestly use. */
 const submitLabel = computed(() => {
-  if (!priorAct.value) return 'Correct and replay'
-  return outcomeEffect.value === 'unchanged' ? 'Correct the reasoning' : 'Correct and reverse'
-})
+  if (!priorAct.value) return "Correct and replay";
+  return outcomeEffect.value === "unchanged"
+    ? "Correct the reasoning"
+    : "Correct and reverse";
+});
 
 function startEditing() {
-  if (props.event) props.replay.edit(props.event.id, currentRecommendation.value)
+  if (props.event)
+    props.replay.edit(props.event.id, currentRecommendation.value);
 }
 
 /**
@@ -281,14 +302,15 @@ function startEditing() {
  * never promises a conversation that cannot happen.
  */
 function startCorrection() {
-  if (!props.event) return
-  if (canDiscuss.value) props.replay.discuss(props.event.id, currentRecommendation.value)
-  else props.replay.edit(props.event.id, currentRecommendation.value)
+  if (!props.event) return;
+  if (canDiscuss.value)
+    props.replay.discuss(props.event.id, currentRecommendation.value);
+  else props.replay.edit(props.event.id, currentRecommendation.value);
 }
 
 const correctionIdle = computed(
   () => !props.replay.isEditing.value && !props.replay.isDiscussing.value,
-)
+);
 
 /** The correction machine is session-scoped; only show its UI on the step it
  *  was opened for. Navigation resets the machine, but this guards the frame
@@ -297,12 +319,14 @@ const isCorrectionTarget = computed(
   () =>
     !props.replay.context.value.eventId ||
     props.replay.context.value.eventId === props.event?.id,
-)
+);
 
 function viewCurrentStep() {
-  if (!props.event?.supersededBy || !props.events) return
-  const replacement = props.events.find((e) => e.id === props.event!.supersededBy)
-  if (replacement) emit('select', replacement)
+  if (!props.event?.supersededBy || !props.events) return;
+  const replacement = props.events.find(
+    (e) => e.id === props.event!.supersededBy,
+  );
+  if (replacement) emit("select", replacement);
 }
 
 /**
@@ -315,24 +339,25 @@ function viewCurrentStep() {
  * decision renders the same clickable chips as an agent one.
  */
 function toggleEvidence(type: string) {
-  const current = props.replay.context.value.evidenceRefs
+  const current = props.replay.context.value.evidenceRefs;
   const next = current.includes(type)
     ? current.filter((ref) => ref !== type)
-    : [...current, type]
+    : [...current, type];
   props.replay.change(
     props.replay.context.value.reasoning,
     props.replay.context.value.disputedCriterion,
     next,
-  )
+  );
 }
 
-const { slideUp } = useMotionPresets()
+const { slideUp } = useMotionPresets();
 </script>
 
 <template>
   <div class="p-4 space-y-4 text-sm">
     <p v-if="!event" class="text-muted">
-      Click a step in the graph or pick a vendor to see its evidence and reasoning.
+      Click a step in the graph or pick a vendor to see its evidence and
+      reasoning.
     </p>
 
     <template v-else>
@@ -390,27 +415,32 @@ const { slideUp } = useMotionPresets()
               <span class="truncate">{{ vendorName }}</span>
               <span aria-hidden="true">·</span>
               <span>
-                {{ event.actor === 'human' ? 'Corrected by an operator' : AGENT_NAME }}
+                {{
+                  event.actor === "human"
+                    ? "Corrected by an operator"
+                    : AGENT_NAME
+                }}
               </span>
               <span aria-hidden="true">·</span>
               <span>{{ displayLocalTime(event.createdAt) }}</span>
             </p>
           </div>
 
-          <div
-            v-if="correctable && correctionIdle"
-            class="flex justify-end"
-          >
+          <div v-if="correctable && correctionIdle" class="flex justify-end">
             <UButton
-              :data-testid="needsReview ? 'start-correction' : 'start-challenge'"
-              :icon="canDiscuss ? 'i-lucide-messages-square' : 'i-lucide-pencil'"
+              :data-testid="
+                needsReview ? 'start-correction' : 'start-challenge'
+              "
+              :icon="
+                canDiscuss ? 'i-lucide-messages-square' : 'i-lucide-pencil'
+              "
               :variant="needsReview ? 'solid' : 'outline'"
               :color="needsReview ? 'primary' : 'neutral'"
               size="sm"
               class="shrink-0"
               @click="startCorrection"
             >
-              {{ canDiscuss ? 'Challenge agent' : 'Correct this decision' }}
+              {{ canDiscuss ? "Challenge agent" : "Correct this decision" }}
             </UButton>
           </div>
         </div>
@@ -430,8 +460,8 @@ const { slideUp } = useMotionPresets()
         >
           <template #description>
             <p class="max-w-[70ch]">
-              {{ actSummary(reverses) }} on {{ formatDay(reverses.createdAt) }}. That
-              action stays on the record — it happened.
+              {{ actSummary(reverses) }} on {{ formatDay(reverses.createdAt) }}.
+              That action stays on the record — it happened.
             </p>
             <UButton
               size="xs"
@@ -452,7 +482,9 @@ const { slideUp } = useMotionPresets()
           title="Superseded"
         >
           <template #description>
-            <p>A later correction replaced this step. It stays on the record.</p>
+            <p>
+              A later correction replaced this step. It stays on the record.
+            </p>
             <UButton
               size="xs"
               variant="link"
@@ -467,7 +499,9 @@ const { slideUp } = useMotionPresets()
         </UAlert>
 
         <section v-if="output.reasoning" class="space-y-2">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Rationale</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
+            Rationale
+          </h3>
 
           <!-- Capped measure: unconstrained, this ran the full ~1450px panel
                width, which is roughly three times a readable line. -->
@@ -479,7 +513,10 @@ const { slideUp } = useMotionPresets()
 
           <!-- The decision names the documents it relied on; make them the
                way into the record rather than something to go hunting for. -->
-          <div v-if="citations.length" class="flex flex-wrap items-center gap-1.5 text-xs">
+          <div
+            v-if="citations.length"
+            class="flex flex-wrap items-center gap-1.5 text-xs"
+          >
             <span class="text-muted">Based on</span>
             <button
               v-for="ref in citations"
@@ -489,26 +526,35 @@ const { slideUp } = useMotionPresets()
               class="inline-flex items-center gap-1 rounded-[--ui-radius] border border-default px-1.5 py-0.5 text-primary hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               @click="showCitation(ref)"
             >
-              <UIcon name="i-lucide-paperclip" class="size-3 shrink-0" aria-hidden="true" />
+              <UIcon
+                name="i-lucide-paperclip"
+                class="size-3 shrink-0"
+                aria-hidden="true"
+              />
               {{ documentLabel(ref) }}
             </button>
           </div>
         </section>
 
         <section v-if="input.policy" class="space-y-2">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">Policy check</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">
+            Policy check
+          </h3>
 
           <!-- The evaluated criteria read as one unit on their own surface;
                loose in the stream they were indistinguishable from the
                rationale above and the documents below. -->
-          <div class="rounded-panel border border-default bg-muted p-3 space-y-2">
+          <div
+            class="rounded-panel border border-default bg-muted p-3 space-y-2"
+          >
             <p class="text-xs text-muted">
               Checked against
               <span class="text-default font-medium">
                 {{ policyLabel(input.policy as string) }}
               </span>
               <template v-if="criteriaResults.length">
-                · <span class="text-default font-medium">
+                ·
+                <span class="text-default font-medium">
                   {{ criteriaSummary(criteriaResults) }}
                 </span>
               </template>
@@ -517,8 +563,16 @@ const { slideUp } = useMotionPresets()
             <!-- Which line of the policy actually failed, and on what evidence.
                  Three neutral bullets left the reader to work that out for
                  themselves from the prose above. -->
-            <ul v-if="criteriaResults.length" class="space-y-2" data-testid="criteria-results">
-              <li v-for="result in criteriaResults" :key="result.criterion" class="flex gap-2">
+            <ul
+              v-if="criteriaResults.length"
+              class="space-y-2"
+              data-testid="criteria-results"
+            >
+              <li
+                v-for="result in criteriaResults"
+                :key="result.criterion"
+                class="flex gap-2"
+              >
                 <UIcon
                   :name="criterionStatusIcon(result.status)"
                   class="size-3.5 shrink-0 mt-0.5"
@@ -530,7 +584,7 @@ const { slideUp } = useMotionPresets()
                        sentence, an uppercase MET/NOT MET collided with the
                        prose and was easy to attach to the wrong clause. -->
                   <p
-                    class="text-[10px] uppercase font-semibold tracking-wide"
+                    class="text-xs uppercase font-semibold tracking-wide"
                     :class="criterionStatusTone(result.status)"
                   >
                     {{ criterionStatusLabel(result.status) }}
@@ -557,7 +611,11 @@ const { slideUp } = useMotionPresets()
              and buried the documents that actually decide the outcome. Defaults
              open on every step (see `documentsOpen`) but stays a <details> —
              collapsing it is still one click, it just isn't the resting state. -->
-        <details v-if="documents.length" :open="documentsOpen" data-testid="documents">
+        <details
+          v-if="documents.length"
+          :open="documentsOpen"
+          data-testid="documents"
+        >
           <summary
             class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted rounded-[--ui-radius] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
@@ -584,9 +642,11 @@ const { slideUp } = useMotionPresets()
               "
             >
               <div class="flex items-baseline justify-between gap-2">
-                <span class="text-xs font-medium">{{ documentLabel(doc.type) }}</span>
+                <span class="text-xs font-medium">{{
+                  documentLabel(doc.type)
+                }}</span>
                 <span
-                  class="text-[10px] uppercase font-semibold tracking-wide shrink-0"
+                  class="text-xs uppercase font-semibold tracking-wide shrink-0"
                   :class="documentStatusTone(doc.status)"
                 >
                   {{ documentStatusLabel(doc.status) }}
@@ -616,7 +676,7 @@ const { slideUp } = useMotionPresets()
           </summary>
           <pre
             class="mt-2 rounded-panel border border-default bg-muted p-3 text-xs font-mono whitespace-pre-wrap overflow-x-auto"
-          >{{ rawEventData }}</pre>
+            >{{ rawEventData }}</pre>
         </details>
 
         <!--
@@ -638,7 +698,9 @@ const { slideUp } = useMotionPresets()
           <p class="max-w-[70ch]">{{ generalization.rule }}</p>
 
           <template v-if="generalization.matches.length">
-            <p class="max-w-[70ch] text-muted">{{ generalization.implication }}</p>
+            <p class="max-w-[70ch] text-muted">
+              {{ generalization.implication }}
+            </p>
             <ul class="space-y-1.5 pt-0.5">
               <li v-for="match in generalization.matches" :key="match.vendorId">
                 <button
@@ -655,9 +717,15 @@ const { slideUp } = useMotionPresets()
                       status="done"
                       label="Already executed"
                     />
-                    <UiStatusBadge v-else status="blocked" label="Still at the gate" />
+                    <UiStatusBadge
+                      v-else
+                      status="blocked"
+                      label="Still at the gate"
+                    />
                   </span>
-                  <span class="mt-0.5 block text-xs text-muted">{{ match.note }}</span>
+                  <span class="mt-0.5 block text-xs text-muted">{{
+                    match.note
+                  }}</span>
                 </button>
               </li>
             </ul>
@@ -686,7 +754,9 @@ const { slideUp } = useMotionPresets()
             />
             Corrected after a {{ challengeTranscript.length }}-turn challenge
           </summary>
-          <div class="mt-2 rounded-panel border border-default bg-muted p-3 space-y-3">
+          <div
+            class="mt-2 rounded-panel border border-default bg-muted p-3 space-y-3"
+          >
             <!-- Said rather than left to be inferred: a thread that ran past the
                  cap is stored from its tail, so the argument on the record may
                  not start where the argument did. -->
@@ -694,13 +764,19 @@ const { slideUp } = useMotionPresets()
               v-if="challengeTranscript.length >= MAX_CHALLENGE_TURNS"
               class="max-w-[70ch] text-xs text-muted"
             >
-              This challenge ran past the {{ MAX_CHALLENGE_TURNS }}-message limit. Only the
-              most recent {{ MAX_CHALLENGE_TURNS }} were kept — earlier turns are not on
-              the record.
+              This challenge ran past the {{ MAX_CHALLENGE_TURNS }}-message
+              limit. Only the most recent {{ MAX_CHALLENGE_TURNS }} were kept —
+              earlier turns are not on the record.
             </p>
-            <div v-for="(turn, index) in challengeTranscript" :key="index" class="space-y-1">
-              <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-                {{ turn.role === 'operator' ? 'Operator' : AGENT_NAME }}
+            <div
+              v-for="(turn, index) in challengeTranscript"
+              :key="index"
+              class="space-y-1"
+            >
+              <p
+                class="text-xs font-semibold uppercase tracking-wide text-muted"
+              >
+                {{ turn.role === "operator" ? "Operator" : AGENT_NAME }}
               </p>
               <p class="max-w-[70ch] whitespace-pre-wrap">{{ turn.content }}</p>
             </div>
@@ -708,7 +784,9 @@ const { slideUp } = useMotionPresets()
         </details>
 
         <div
-          v-if="challengeable && isCorrectionTarget && replay.isDiscussing.value"
+          v-if="
+            challengeable && isCorrectionTarget && replay.isDiscussing.value
+          "
           class="border-t border-default pt-4"
         >
           <DebuggerChallengeThread :replay="replay" :documents="documents" />
@@ -726,15 +804,19 @@ const { slideUp } = useMotionPresets()
               missing.
             -->
             <p v-if="!challengeEnabled" class="max-w-[70ch] text-xs text-muted">
-              Arguing with the agent needs a model API key
-              (<code class="font-mono">GROQ_API_KEY</code>). Correcting the decision
-              directly works without one.
+              Arguing with the agent needs a model API key (<code
+                class="font-mono"
+                >GROQ_API_KEY</code
+              >). Correcting the decision directly works without one.
             </p>
             <!-- The other reason there's no conversation here, and the one a key
                  can't fix: this decision is the operator's own. -->
-            <p v-else-if="!challengeable" class="max-w-[70ch] text-xs text-muted">
-              This decision is an operator correction, not the agent's — there is nothing
-              for it to defend. Correcting it again supersedes it.
+            <p
+              v-else-if="!challengeable"
+              class="max-w-[70ch] text-xs text-muted"
+            >
+              This decision is an operator correction, not the agent's — there
+              is nothing for it to defend. Correcting it again supersedes it.
             </p>
 
             <!--
@@ -757,15 +839,15 @@ const { slideUp } = useMotionPresets()
                      operator should not have to submit to find that out. -->
                 <p v-if="outcomeEffect === 'reversed'" class="max-w-[70ch]">
                   {{ actSummary(priorAct) }} on
-                  {{ formatDay(priorAct.createdAt) }}. Changing the outcome issues a
-                  compensating action to reverse it — the original stays on the
-                  record, and the time in between isn’t undone.
+                  {{ formatDay(priorAct.createdAt) }}. Changing the outcome
+                  issues a compensating action to reverse it — the original
+                  stays on the record, and the time in between isn’t undone.
                 </p>
                 <p v-else class="max-w-[70ch]">
                   {{ actSummary(priorAct) }} on
-                  {{ formatDay(priorAct.createdAt) }}, and this correction keeps that
-                  outcome — so nothing runs again. The reasoning on the record changes;
-                  the action already taken stands.
+                  {{ formatDay(priorAct.createdAt) }}, and this correction keeps
+                  that outcome — so nothing runs again. The reasoning on the
+                  record changes; the action already taken stands.
                 </p>
               </template>
             </UAlert>
@@ -781,11 +863,15 @@ const { slideUp } = useMotionPresets()
             />
 
             <label v-if="disputedCriterionOptions.length > 1" class="block">
-              <span class="text-xs font-medium">Which requirement did the agent get wrong?</span>
+              <span class="text-xs font-medium"
+                >Which requirement did the agent get wrong?</span
+              >
               <USelect
                 class="mt-1 w-full"
                 :items="disputedCriterionOptions"
-                :model-value="replay.context.value.disputedCriterion || NO_CRITERION"
+                :model-value="
+                  replay.context.value.disputedCriterion || NO_CRITERION
+                "
                 :disabled="replay.isSubmitting.value"
                 @update:model-value="
                   replay.change(
@@ -825,7 +911,9 @@ const { slideUp } = useMotionPresets()
                   :key="doc.type"
                   type="button"
                   :data-testid="`evidence-toggle-${doc.type}`"
-                  :aria-pressed="replay.context.value.evidenceRefs.includes(doc.type)"
+                  :aria-pressed="
+                    replay.context.value.evidenceRefs.includes(doc.type)
+                  "
                   :disabled="replay.isSubmitting.value"
                   class="inline-flex items-center gap-1 rounded-[--ui-radius] border px-1.5 py-0.5 text-xs transition-colors duration-200 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   :class="
@@ -865,11 +953,19 @@ const { slideUp } = useMotionPresets()
               <UButton
                 size="sm"
                 variant="ghost"
-                :icon="replay.thread.value.length ? 'i-lucide-arrow-left' : 'i-lucide-x'"
+                :icon="
+                  replay.thread.value.length
+                    ? 'i-lucide-arrow-left'
+                    : 'i-lucide-x'
+                "
                 :disabled="replay.isSubmitting.value"
                 @click="replay.cancel()"
               >
-                {{ replay.thread.value.length ? 'Back to the conversation' : 'Cancel' }}
+                {{
+                  replay.thread.value.length
+                    ? "Back to the conversation"
+                    : "Cancel"
+                }}
               </UButton>
             </div>
           </div>
@@ -894,7 +990,12 @@ const { slideUp } = useMotionPresets()
               >
                 Try again
               </UButton>
-              <UButton size="xs" variant="ghost" icon="i-lucide-x" @click="replay.dismiss()">
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-x"
+                @click="replay.dismiss()"
+              >
                 Dismiss
               </UButton>
             </div>

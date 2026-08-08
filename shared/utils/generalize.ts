@@ -1,5 +1,5 @@
-import type { TraceEvent } from '../types/events'
-import { activePath, perceivedRecord, type EvidenceDocument } from './events'
+import type { TraceEvent } from "../types/events";
+import { activePath, perceivedRecord, type EvidenceDocument } from "./events";
 
 /**
  * Does the defect the operator just named apply to anything else in this run?
@@ -22,43 +22,43 @@ import { activePath, perceivedRecord, type EvidenceDocument } from './events'
  */
 
 export interface GeneralizationMatch {
-  vendorId: string
-  vendorName: string
+  vendorId: string;
+  vendorName: string;
   /** Why this vendor matches, in the operator's terms. */
-  note: string
+  note: string;
   /** Whether this vendor's decision already ran — an executed one is worse. */
-  executed: boolean
-  confidence: number | null
-  recommendation: string | null
+  executed: boolean;
+  confidence: number | null;
+  recommendation: string | null;
 }
 
 export interface Generalization {
   /** The defect, stated as a rule rather than as this one vendor's story. */
-  rule: string
+  rule: string;
   /** What the operator should understand about the matches, in one line. */
-  implication: string
-  matches: GeneralizationMatch[]
+  implication: string;
+  matches: GeneralizationMatch[];
 }
 
 function documentOf(
   documents: EvidenceDocument[],
   type: string,
 ): EvidenceDocument | undefined {
-  return documents.find((doc) => doc.type === type)
+  return documents.find((doc) => doc.type === type);
 }
 
 interface VendorView {
-  vendorId: string
-  name: string
-  tier: string
-  accessScope: string[]
-  documents: EvidenceDocument[]
-  confidence: number | null
-  recommendation: string | null
+  vendorId: string;
+  name: string;
+  tier: string;
+  accessScope: string[];
+  documents: EvidenceDocument[];
+  confidence: number | null;
+  recommendation: string | null;
   /** True once an act has run for this vendor — the world already changed. */
-  executed: boolean
+  executed: boolean;
   /** True if a human has already corrected this vendor's decision. */
-  corrected: boolean
+  corrected: boolean;
 }
 
 /**
@@ -69,34 +69,37 @@ interface VendorView {
  * saw, not what the vendor's file says today.
  */
 function vendorViews(events: TraceEvent[]): VendorView[] {
-  const vendorIds = [...new Set(events.map((e) => e.vendorId))]
+  const vendorIds = [...new Set(events.map((e) => e.vendorId))];
 
   return vendorIds.flatMap((vendorId) => {
-    const record = perceivedRecord(events, vendorId)
-    if (!record) return []
+    const record = perceivedRecord(events, vendorId);
+    if (!record) return [];
 
-    const live = activePath(events, vendorId)
-    const decide = live.find((e) => e.phase === 'decide')
+    const live = activePath(events, vendorId);
+    const decide = live.find((e) => e.phase === "decide");
     const output = (decide?.output ?? {}) as {
-      confidence?: number
-      recommendation?: string
-    }
+      confidence?: number;
+      recommendation?: string;
+    };
 
     return [
       {
         vendorId,
         name: record.name ?? vendorId,
-        tier: record.tier ?? '',
+        tier: record.tier ?? "",
         accessScope: record.accessScope ?? [],
         documents: record.documents ?? [],
-        confidence: typeof output.confidence === 'number' ? output.confidence : null,
+        confidence:
+          typeof output.confidence === "number" ? output.confidence : null,
         recommendation:
-          typeof output.recommendation === 'string' ? output.recommendation : null,
-        executed: live.some((e) => e.phase === 'act'),
-        corrected: decide?.actor === 'human',
+          typeof output.recommendation === "string"
+            ? output.recommendation
+            : null,
+        executed: live.some((e) => e.phase === "act"),
+        corrected: decide?.actor === "human",
       },
-    ]
-  })
+    ];
+  });
 }
 
 interface Rule {
@@ -110,14 +113,14 @@ interface Rule {
    * Keying on what the operator *named* is the point: it is their judgement
    * generalising, not the system deciding on its own what the defect was.
    */
-  criterion?: RegExp
+  criterion?: RegExp;
   /** Does the corrected vendor exhibit this defect at all? */
-  applies: (vendor: VendorView) => boolean
+  applies: (vendor: VendorView) => boolean;
   /** Does another vendor share it? */
-  matches: (vendor: VendorView) => boolean
-  rule: string
-  implication: string
-  note: (vendor: VendorView) => string
+  matches: (vendor: VendorView) => boolean;
+  rule: string;
+  implication: string;
+  note: (vendor: VendorView) => string;
 }
 
 /**
@@ -129,76 +132,82 @@ interface Rule {
  */
 const RULES: Rule[] = [
   {
-    applies: (v) => v.tier !== 'processor' && v.accessScope.includes('customer-pii'),
-    matches: (v) => v.tier !== 'processor' && v.accessScope.includes('customer-pii'),
-    rule: 'Processor-tier criteria are selected by the tier field, and the tier field can contradict the access scope.',
+    applies: (v) =>
+      v.tier !== "processor" && v.accessScope.includes("customer-pii"),
+    matches: (v) =>
+      v.tier !== "processor" && v.accessScope.includes("customer-pii"),
+    rule: "Processor-tier criteria are selected by the tier field, and the tier field can contradict the access scope.",
     implication:
-      'Any vendor tiered below processor while holding customer PII has had those criteria ruled not applicable for the same reason.',
+      "Any vendor tiered below processor while holding customer PII has had those criteria ruled not applicable for the same reason.",
     note: (v) =>
       `Tiered ${v.tier} with customer PII in scope — the processor-tier criteria were ruled not applicable.`,
   },
   {
     criterion: /\bDPA\b/i,
-    applies: (v) => !documentOf(v.documents, 'dpa'),
-    matches: (v) => v.tier === 'processor' && !documentOf(v.documents, 'dpa'),
+    applies: (v) => !documentOf(v.documents, "dpa"),
+    matches: (v) => v.tier === "processor" && !documentOf(v.documents, "dpa"),
     rule: 'The agent reads an absent document as a failed check. It cannot tell "never signed" from "the registry did not return it".',
     implication:
-      'Every processor-tier vendor whose DPA is missing from this run was judged on the same unverified absence.',
+      "Every processor-tier vendor whose DPA is missing from this run was judged on the same unverified absence.",
     note: (v) =>
       `No DPA in this run's record either${
-        v.confidence !== null ? `, and the agent was ${Math.round(v.confidence * 100)}% confident` : ''
+        v.confidence !== null
+          ? `, and the agent was ${Math.round(v.confidence * 100)}% confident`
+          : ""
       }.`,
   },
   {
     criterion: /SOC\s*2/i,
     applies: (v) => {
-      const soc2 = documentOf(v.documents, 'soc2-type-ii')
-      return soc2?.status === 'current' && typeof soc2.note === 'string'
+      const soc2 = documentOf(v.documents, "soc2-type-ii");
+      return soc2?.status === "current" && typeof soc2.note === "string";
     },
     matches: (v) => {
-      const soc2 = documentOf(v.documents, 'soc2-type-ii')
+      const soc2 = documentOf(v.documents, "soc2-type-ii");
       return (
-        soc2?.status === 'current' &&
-        typeof soc2.note === 'string' &&
+        soc2?.status === "current" &&
+        typeof soc2.note === "string" &&
         /scope/i.test(soc2.note)
-      )
+      );
     },
-    rule: 'A criterion can be met on its face while the evidence behind it does not reach the access being reviewed.',
+    rule: "A criterion can be met on its face while the evidence behind it does not reach the access being reviewed.",
     implication:
-      'A current report is not the same as a report that covers this vendor’s access.',
-    note: () => 'Its SOC 2 is current, but the report’s own scope is qualified.',
+      "A current report is not the same as a report that covers this vendor’s access.",
+    note: () =>
+      "Its SOC 2 is current, but the report’s own scope is qualified.",
   },
   {
     criterion: /SOC\s*2/i,
     applies: (v) =>
-      documentOf(v.documents, 'soc2-type-ii')?.status === 'expired' &&
-      !!documentOf(v.documents, 'security-attestation'),
+      documentOf(v.documents, "soc2-type-ii")?.status === "expired" &&
+      !!documentOf(v.documents, "security-attestation"),
     matches: (v) =>
-      documentOf(v.documents, 'soc2-type-ii')?.status === 'expired' &&
-      !!documentOf(v.documents, 'security-attestation'),
-    rule: 'The agent weighs the lapsed document and not the one that mitigates it.',
+      documentOf(v.documents, "soc2-type-ii")?.status === "expired" &&
+      !!documentOf(v.documents, "security-attestation"),
+    rule: "The agent weighs the lapsed document and not the one that mitigates it.",
     implication:
-      'Any vendor holding interim cover for an expired report was judged on the expiry alone.',
-    note: () => 'Expired SOC 2 with an interim attestation the assessment did not weigh.',
+      "Any vendor holding interim cover for an expired report was judged on the expiry alone.",
+    note: () =>
+      "Expired SOC 2 with an interim attestation the assessment did not weigh.",
   },
-]
+];
 
 export function generalizeCorrection(
   events: TraceEvent[],
   correctedVendorId: string,
   disputedCriterion: string | undefined,
 ): Generalization | null {
-  const views = vendorViews(events)
-  const corrected = views.find((v) => v.vendorId === correctedVendorId)
-  if (!corrected) return null
+  const views = vendorViews(events);
+  const corrected = views.find((v) => v.vendorId === correctedVendorId);
+  if (!corrected) return null;
 
   const rule = RULES.find(
     (candidate) =>
       (candidate.criterion === undefined ||
         (!!disputedCriterion && candidate.criterion.test(disputedCriterion))) &&
       candidate.applies(corrected),
-  )
-  if (!rule) return null
+  );
+  if (!rule) return null;
 
   const matches = views
     .filter((v) => v.vendorId !== correctedVendorId)
@@ -215,10 +224,10 @@ export function generalizeCorrection(
       executed: v.executed,
       confidence: v.confidence,
       recommendation: v.recommendation,
-    }))
+    }));
 
   // Returned even when empty. "No other cases this quarter" is a real answer
   // to the question the operator is now asking, and hiding the panel would
   // leave them assuming it was never checked.
-  return { rule: rule.rule, implication: rule.implication, matches }
+  return { rule: rule.rule, implication: rule.implication, matches };
 }

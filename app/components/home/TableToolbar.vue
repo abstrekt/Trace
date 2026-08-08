@@ -47,7 +47,7 @@ function onScopesChange(value: string[]) {
       size="sm"
       class="min-w-64 w-72"
       :ui="{
-        base: 'h-[34px] rounded-[0.375rem] border border-default bg-default text-[13.5px] text-default ring-0 shadow-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-primary',
+        base: 'h-[34px] rounded-[0.375rem] border border-default bg-default text-control text-default ring-0 shadow-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-primary',
         leadingIcon: 'size-3.5 text-[var(--paper-menu-icon)]',
       }"
       aria-label="Search vendors by name"
@@ -75,7 +75,7 @@ function onScopesChange(value: string[]) {
         >
           <template #label="{ item }">
             <span
-              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+              class="flex w-full items-center justify-between gap-4 text-control"
             >
               <span class="truncate">{{ item.label }}</span>
               <span class="text-xs text-muted tabular-nums">{{
@@ -108,7 +108,7 @@ function onScopesChange(value: string[]) {
         >
           <template #label="{ item }">
             <span
-              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+              class="flex w-full items-center justify-between gap-4 text-control"
             >
               <span class="truncate">{{ item.label }}</span>
               <span class="text-xs text-muted tabular-nums">{{
@@ -141,7 +141,7 @@ function onScopesChange(value: string[]) {
         >
           <template #label="{ item }">
             <span
-              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+              class="flex w-full items-center justify-between gap-4 text-control"
             >
               <span class="truncate">{{ item.label }}</span>
               <span class="text-xs text-muted tabular-nums">{{

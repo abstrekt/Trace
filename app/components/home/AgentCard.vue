@@ -28,7 +28,11 @@ const { nodeTone } = useStatusTone();
   <section class="p-4 space-y-3">
     <p>
       <span class="paper-agent-chip">
-        <UIcon name="i-lucide-bot" class="size-3.5 shrink-0" aria-hidden="true" />
+        <UIcon
+          name="i-lucide-bot"
+          class="size-3.5 shrink-0"
+          aria-hidden="true"
+        />
         {{ AGENT_NAME }}
       </span>
     </p>

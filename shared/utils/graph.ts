@@ -1,5 +1,5 @@
-import type { EventPhase, TraceEvent } from '../types/events'
-import { activePath } from './events'
+import type { EventPhase, TraceEvent } from "../types/events";
+import { activePath } from "./events";
 
 /**
  * Turns an event log into graph nodes and edges.
@@ -8,7 +8,7 @@ import { activePath } from './events'
  * layout can be unit-tested without mounting a canvas.
  */
 
-export const COLUMN_WIDTH = 220
+export const COLUMN_WIDTH = 220;
 
 /**
  * Card heights, fixed rather than measured.
@@ -24,8 +24,8 @@ export const COLUMN_WIDTH = 220
  * confidence and the reasoning teaser that make the gate legible without a
  * click.
  */
-export const CARD_HEIGHT = 64
-export const GATED_CARD_HEIGHT = 96
+export const CARD_HEIGHT = 64;
+export const GATED_CARD_HEIGHT = 96;
 
 /**
  * Card width, pinned the same way the heights above are — `w-45` in both
@@ -36,14 +36,14 @@ export const GATED_CARD_HEIGHT = 96
  * sit on the same row axis, so its length is exactly the columns it spans less
  * one card. That is what lets the trail hold a constant speed.
  */
-export const CARD_WIDTH = 180
+export const CARD_WIDTH = 180;
 
 /** Clear space between a lane's cards and the rules either side of them. */
-export const LANE_PADDING = 24
+export const LANE_PADDING = 24;
 
 /** A lane's base height: the tallest card it can hold, plus padding on both
  *  sides, so every row divides the canvas at the same rhythm. */
-export const ROW_HEIGHT = GATED_CARD_HEIGHT + LANE_PADDING * 2
+export const ROW_HEIGHT = GATED_CARD_HEIGHT + LANE_PADDING * 2;
 
 /**
  * Vertical offset per superseded generation, stacked above the live row.
@@ -52,7 +52,7 @@ export const ROW_HEIGHT = GATED_CARD_HEIGHT + LANE_PADDING * 2
  * carries — that edge runs straight down between the two, so the space between
  * generations is something the label has to fit inside rather than slack.
  */
-export const GENERATION_OFFSET = CARD_HEIGHT + 28
+export const GENERATION_OFFSET = CARD_HEIGHT + 28;
 
 /**
  * Vertical offset per extra pass of the loop, stacked *below* the live row —
@@ -62,7 +62,7 @@ export const GENERATION_OFFSET = CARD_HEIGHT + 28
  * second time, so the lane has two rows of cards rather than one long smear.
  * Above the row is what was replaced; below it is what happened next.
  */
-export const CYCLE_OFFSET = CARD_HEIGHT + 28
+export const CYCLE_OFFSET = CARD_HEIGHT + 28;
 
 /**
  * Which column a card sits in.
@@ -78,7 +78,7 @@ export const CYCLE_OFFSET = CARD_HEIGHT + 28
  * this makes two halves of one module agree rather than introducing anything.
  */
 export function columnFor(phase: EventPhase): number {
-  return PHASE_SEQUENCE.indexOf(phase)
+  return PHASE_SEQUENCE.indexOf(phase);
 }
 
 /**
@@ -95,8 +95,8 @@ export function columnFor(phase: EventPhase): number {
  * perceive down to the decision that replaced the one it fed.
  */
 export function edgeSpan(from: EventPhase, to: EventPhase, rows = 0): number {
-  const across = (columnFor(to) - columnFor(from)) * COLUMN_WIDTH - CARD_WIDTH
-  return Math.max(1, Math.hypot(across, rows * CYCLE_OFFSET))
+  const across = (columnFor(to) - columnFor(from)) * COLUMN_WIDTH - CARD_WIDTH;
+  return Math.max(1, Math.hypot(across, rows * CYCLE_OFFSET));
 }
 
 /**
@@ -107,20 +107,20 @@ export function edgeSpan(from: EventPhase, to: EventPhase, rows = 0): number {
  * however the numbering falls.
  */
 export function cycleIndex(live: TraceEvent[], event: TraceEvent): number {
-  let cycle = 0
+  let cycle = 0;
   for (const candidate of live) {
-    if (candidate.id === event.id) return cycle
-    if (candidate.phase === 'observe') cycle += 1
+    if (candidate.id === event.id) return cycle;
+    if (candidate.phase === "observe") cycle += 1;
   }
-  return cycle
+  return cycle;
 }
 
 /** Total passes of the loop on a vendor's live path — at least one. */
 export function cycleCount(live: TraceEvent[]): number {
-  const observes = live.filter((e) => e.phase === 'observe').length
-  const last = live[live.length - 1]
+  const observes = live.filter((e) => e.phase === "observe").length;
+  const last = live[live.length - 1];
   // A trailing observe closes its own cycle rather than opening a new one.
-  return Math.max(1, last?.phase === 'observe' ? observes : observes + 1)
+  return Math.max(1, last?.phase === "observe" ? observes : observes + 1);
 }
 
 /**
@@ -133,28 +133,28 @@ export function cycleCount(live: TraceEvent[]): number {
  * than a ragged shelf.
  */
 export function cardCentreOffset(height: number): number {
-  return (GATED_CARD_HEIGHT - height) / 2
+  return (GATED_CARD_HEIGHT - height) / 2;
 }
 
 /** A blocked decision renders taller — see `GATED_CARD_HEIGHT`. */
 export function cardHeightFor(event: TraceEvent, superseded: boolean): number {
-  return !superseded && event.phase === 'decide' && event.status === 'blocked'
+  return !superseded && event.phase === "decide" && event.status === "blocked"
     ? GATED_CARD_HEIGHT
-    : CARD_HEIGHT
+    : CARD_HEIGHT;
 }
 
 export interface GraphNode {
-  id: string
-  type: 'phase'
-  position: { x: number; y: number }
+  id: string;
+  type: "phase";
+  position: { x: number; y: number };
   data: {
-    event: TraceEvent
-    superseded: boolean
+    event: TraceEvent;
+    superseded: boolean;
     /** 0 = live, 1 = one correction back, and so on. */
-    generation: number
+    generation: number;
     /** Which pass of the loop this card belongs to. 0 for a single run. */
-    cycle: number
-  }
+    cycle: number;
+  };
 }
 
 /**
@@ -165,15 +165,15 @@ export interface GraphNode {
  * The placeholder says "not yet run", which is the whole point of a gate.
  */
 export interface PendingNode {
-  id: string
-  type: 'pending'
-  position: { x: number; y: number }
+  id: string;
+  type: "pending";
+  position: { x: number; y: number };
   data: {
-    vendorId: string
-    phase: EventPhase
+    vendorId: string;
+    phase: EventPhase;
     /** True when the chain is parked at a review gate rather than mid-flight. */
-    gated: boolean
-  }
+    gated: boolean;
+  };
 }
 
 /**
@@ -182,26 +182,26 @@ export interface PendingNode {
  * `row * ROW_HEIGHT`.
  */
 export interface Lane {
-  vendorId: string
-  y: number
-  height: number
+  vendorId: string;
+  y: number;
+  height: number;
   /** Superseded generations above the live row; drives the extra height. */
-  generations: number
+  generations: number;
   /** Passes of the loop on the live path; extra ones stack below the row. */
-  cycles: number
+  cycles: number;
 }
 
 export interface GraphEdge {
-  id: string
-  source: string
-  target: string
+  id: string;
+  source: string;
+  target: string;
   /**
    * `flow` follows execution; `supersedes` links an old event to its
    * replacement; `compensates` links a reversing act back to the act whose
    * effect it undoes; `pending` leads into a phase that hasn't run.
    */
-  kind: 'flow' | 'supersedes' | 'compensates' | 'pending'
-  animated?: boolean
+  kind: "flow" | "supersedes" | "compensates" | "pending";
+  animated?: boolean;
 }
 
 export interface BuildGraphOptions {
@@ -210,27 +210,32 @@ export interface BuildGraphOptions {
    * is the one thing this canvas shows that a table cannot, and defaulting it
    * off meant the graph's whole justification sat behind a checkbox.
    */
-  showHistory?: boolean
+  showHistory?: boolean;
 }
 
 export interface Graph {
-  nodes: GraphNode[]
+  nodes: GraphNode[];
   /** Placeholders for phases the chain hasn't reached — never selectable. */
-  pendingNodes: PendingNode[]
-  edges: GraphEdge[]
-  vendorIds: string[]
-  lanes: Lane[]
+  pendingNodes: PendingNode[];
+  edges: GraphEdge[];
+  vendorIds: string[];
+  lanes: Lane[];
 }
 
 /** True when a lane still has something worth looking at before the rest. */
-export function vendorNeedsAttention(events: TraceEvent[], vendorId: string): boolean {
-  const live = activePath(events, vendorId)
-  const superseded = events.some((e) => e.vendorId === vendorId && e.supersededBy !== null)
+export function vendorNeedsAttention(
+  events: TraceEvent[],
+  vendorId: string,
+): boolean {
+  const live = activePath(events, vendorId);
+  const superseded = events.some(
+    (e) => e.vendorId === vendorId && e.supersededBy !== null,
+  );
   const clean =
     live.length === PHASE_SEQUENCE.length &&
-    live.every((e) => e.status === 'done') &&
-    !superseded
-  return !clean
+    live.every((e) => e.status === "done") &&
+    !superseded;
+  return !clean;
 }
 
 /**
@@ -243,20 +248,23 @@ export function laneOffsets(
   events: TraceEvent[],
   { showHistory = true }: BuildGraphOptions = {},
 ): Lane[] {
-  const vendorIds = [...new Set(events.map((e) => e.vendorId))]
+  const vendorIds = [...new Set(events.map((e) => e.vendorId))];
 
   const draft = vendorIds.map((vendorId) => {
-    const live = activePath(events, vendorId)
-    const superseded = events.some((e) => e.vendorId === vendorId && e.supersededBy !== null)
-    const generations = showHistory && superseded ? countGenerations(events, live) : 0
+    const live = activePath(events, vendorId);
+    const superseded = events.some(
+      (e) => e.vendorId === vendorId && e.supersededBy !== null,
+    );
+    const generations =
+      showHistory && superseded ? countGenerations(events, live) : 0;
 
     return {
       vendorId,
       generations,
       cycles: cycleCount(live),
       attention: vendorNeedsAttention(events, vendorId),
-    }
-  })
+    };
+  });
 
   // Deviation first: a lane needing a human, or carrying a correction, is why
   // anyone opened this screen. Within each group, registry order stands — the
@@ -264,14 +272,14 @@ export function laneOffsets(
   const ordered = [
     ...draft.filter((l) => l.attention),
     ...draft.filter((l) => !l.attention),
-  ]
+  ];
 
-  let y = 0
+  let y = 0;
   return ordered.map((lane) => {
     const height =
       ROW_HEIGHT +
       lane.generations * GENERATION_OFFSET +
-      (lane.cycles - 1) * CYCLE_OFFSET
+      (lane.cycles - 1) * CYCLE_OFFSET;
     const positioned: Lane = {
       vendorId: lane.vendorId,
       // Top of cycle 0's content box: past the lane's own top padding, and
@@ -282,10 +290,10 @@ export function laneOffsets(
       height,
       generations: lane.generations,
       cycles: lane.cycles,
-    }
-    y += height
-    return positioned
-  })
+    };
+    y += height;
+    return positioned;
+  });
 }
 
 /**
@@ -295,26 +303,27 @@ export function laneOffsets(
  * superseded one isn't, so it needs asking by sequence instead.
  */
 function cycleForSequence(live: TraceEvent[], sequence: number): number {
-  return live.filter((e) => e.phase === 'observe' && e.sequence < sequence).length
+  return live.filter((e) => e.phase === "observe" && e.sequence < sequence)
+    .length;
 }
 
 function slotKey(cycle: number, column: number): string {
-  return `${cycle}:${column}`
+  return `${cycle}:${column}`;
 }
 
 export interface SupersededPlacement {
-  event: TraceEvent
+  event: TraceEvent;
   /** How many corrections back this is. 1 is the step directly replaced. */
-  depth: number
+  depth: number;
   /** Which pass of the loop it ran in. */
-  cycle: number
+  cycle: number;
   /** Column, i.e. which phase. */
-  column: number
+  column: number;
   /**
    * 0 when it sits in its own row, in the column it always occupied. 1+ when
    * a live step holds that column and this has to stack above it.
    */
-  stack: number
+  stack: number;
 }
 
 /**
@@ -334,38 +343,38 @@ export function supersededPlacements(
   events: TraceEvent[],
   live: TraceEvent[],
 ): SupersededPlacement[] {
-  const byId = new Map(events.map((e) => [e.id, e]))
+  const byId = new Map(events.map((e) => [e.id, e]));
   const taken = new Set(
     live.map((e) => slotKey(cycleIndex(live, e), columnFor(e.phase))),
-  )
-  const placements: SupersededPlacement[] = []
+  );
+  const placements: SupersededPlacement[] = [];
 
   for (const anchor of live) {
-    let current = anchor
-    let depth = 0
-    let stack = 0
+    let current = anchor;
+    let depth = 0;
+    let stack = 0;
 
     while (current.forkedFrom) {
-      const previous = byId.get(current.forkedFrom)
-      if (!previous) break
+      const previous = byId.get(current.forkedFrom);
+      if (!previous) break;
 
-      depth += 1
-      const cycle = cycleForSequence(live, previous.sequence)
-      const column = columnFor(previous.phase)
-      const key = slotKey(cycle, column)
+      depth += 1;
+      const cycle = cycleForSequence(live, previous.sequence);
+      const column = columnFor(previous.phase);
+      const key = slotKey(cycle, column);
 
       if (taken.has(key)) {
-        stack += 1
+        stack += 1;
       } else {
-        taken.add(key)
+        taken.add(key);
       }
 
-      placements.push({ event: previous, depth, cycle, column, stack })
-      current = previous
+      placements.push({ event: previous, depth, cycle, column, stack });
+      current = previous;
     }
   }
 
-  return placements
+  return placements;
 }
 
 /** How many generations have to stack above the live row. */
@@ -373,27 +382,35 @@ function countGenerations(events: TraceEvent[], live: TraceEvent[]): number {
   return supersededPlacements(events, live).reduce(
     (deepest, placement) => Math.max(deepest, placement.stack),
     0,
-  )
+  );
 }
 
 /** Column order of the Perceive → Decide → Act → Observe cycle. */
-export const PHASE_SEQUENCE: EventPhase[] = ['perceive', 'decide', 'act', 'observe']
+export const PHASE_SEQUENCE: EventPhase[] = [
+  "perceive",
+  "decide",
+  "act",
+  "observe",
+];
 
-export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}): Graph {
-  const { showHistory = true } = options
-  const lanes = laneOffsets(events, { showHistory })
-  const nodes: GraphNode[] = []
-  const pendingNodes: PendingNode[] = []
-  const edges: GraphEdge[] = []
+export function buildGraph(
+  events: TraceEvent[],
+  options: BuildGraphOptions = {},
+): Graph {
+  const { showHistory = true } = options;
+  const lanes = laneOffsets(events, { showHistory });
+  const nodes: GraphNode[] = [];
+  const pendingNodes: PendingNode[] = [];
+  const edges: GraphEdge[] = [];
 
   lanes.forEach((lane) => {
-    const { vendorId, y } = lane
-    const live = activePath(events, vendorId)
+    const { vendorId, y } = lane;
+    const live = activePath(events, vendorId);
 
     for (const event of live) {
       nodes.push({
         id: event.id,
-        type: 'phase',
+        type: "phase",
         position: {
           x: columnFor(event.phase) * COLUMN_WIDTH,
           y:
@@ -401,8 +418,13 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
             cycleIndex(live, event) * CYCLE_OFFSET +
             cardCentreOffset(cardHeightFor(event, false)),
         },
-        data: { event, superseded: false, generation: 0, cycle: cycleIndex(live, event) },
-      })
+        data: {
+          event,
+          superseded: false,
+          generation: 0,
+          cycle: cycleIndex(live, event),
+        },
+      });
     }
 
     // Computed whether or not history is drawn. Placement is layout maths about
@@ -410,18 +432,18 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     // and only the second one is the toggle's business. Reading these under the
     // toggle meant turning history off changed what the *live* path claimed —
     // the fork vanished with it, and `perceive → act` came back.
-    const placements = supersededPlacements(events, live)
+    const placements = supersededPlacements(events, live);
 
     /** What fed a superseded step, for the fork to inherit when the edge into
      *  that step wasn't drawn because history is hidden. */
-    const feeds = new Map<string, string>()
+    const feeds = new Map<string, string>();
 
     // Superseded steps standing in their own row, by the slot they hold. These
     // are the ones the live path has to be routed *through* rather than past.
-    const inRow = new Map<string, SupersededPlacement>()
+    const inRow = new Map<string, SupersededPlacement>();
     for (const placement of placements) {
       if (placement.stack === 0) {
-        inRow.set(slotKey(placement.cycle, placement.column), placement)
+        inRow.set(slotKey(placement.cycle, placement.column), placement);
       }
     }
 
@@ -442,27 +464,28 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     // the revocation — the decision that did is right there in the row, and
     // routing through it restores the account of that pass.
     for (let i = 1; i < live.length; i++) {
-      const from = live[i - 1]!
-      const to = live[i]!
-      const fromColumn = columnFor(from.phase)
-      const toColumn = columnFor(to.phase)
-      if (toColumn <= fromColumn) continue
+      const from = live[i - 1]!;
+      const to = live[i]!;
+      const fromColumn = columnFor(from.phase);
+      const toColumn = columnFor(to.phase);
+      if (toColumn <= fromColumn) continue;
 
-      const cycle = cycleIndex(live, from)
+      const cycle = cycleIndex(live, from);
       const between = [...inRow.values()].find(
-        (p) => p.cycle === cycle && p.column > fromColumn && p.column < toColumn,
-      )
+        (p) =>
+          p.cycle === cycle && p.column > fromColumn && p.column < toColumn,
+      );
 
       // Recorded before anything is drawn, because the fork below needs it in
       // exactly the case where nothing is: what fed the superseded step still
       // feeds its replacement.
-      if (between) feeds.set(between.event.id, from.id)
+      if (between) feeds.set(between.event.id, from.id);
 
       // With history hidden there is nothing to route through and nothing true
       // to draw instead: the step that caused `to` is off-screen, so `from → to`
       // would re-assert the reading this rule exists to remove. The pair is left
       // unjoined, and the `Reverses` edge is what explains the act.
-      if (between && !showHistory) continue
+      if (between && !showHistory) continue;
 
       for (const [source, target] of between
         ? ([
@@ -470,7 +493,12 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
             [between.event.id, to.id],
           ] as const)
         : ([[from.id, to.id]] as const)) {
-        edges.push({ id: `flow-${source}-${target}`, source, target, kind: 'flow' })
+        edges.push({
+          id: `flow-${source}-${target}`,
+          source,
+          target,
+          kind: "flow",
+        });
       }
     }
 
@@ -494,26 +522,26 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     // Oldest first, because a vendor corrected twice in `compensate` mode leaves
     // a chain — d₂ replaced by d₅ replaced by d₈ — and each fork edge is what
     // the next one inherits. Newest-first stops the cascade after one hop.
-    const drawn = new Set(edges.map((e) => e.id))
-    const oldestFirst = [...inRow.values()].sort((a, b) => b.depth - a.depth)
+    const drawn = new Set(edges.map((e) => e.id));
+    const oldestFirst = [...inRow.values()].sort((a, b) => b.depth - a.depth);
 
     for (const placement of oldestFirst) {
-      const replacement = placement.event.supersededBy
-      if (!replacement) continue
+      const replacement = placement.event.supersededBy;
+      if (!replacement) continue;
 
       // `feeds` covers the hidden case, where the edge into the superseded step
       // was never drawn to be read back off.
       const sources = edges
-        .filter((e) => e.kind === 'flow' && e.target === placement.event.id)
-        .map((e) => e.source)
-      const fed = feeds.get(placement.event.id)
-      if (!sources.length && fed) sources.push(fed)
+        .filter((e) => e.kind === "flow" && e.target === placement.event.id)
+        .map((e) => e.source);
+      const fed = feeds.get(placement.event.id);
+      if (!sources.length && fed) sources.push(fed);
 
       for (const source of sources) {
-        const id = `flow-${source}-${replacement}`
-        if (drawn.has(id)) continue
-        drawn.add(id)
-        edges.push({ id, source, target: replacement, kind: 'flow' })
+        const id = `flow-${source}-${replacement}`;
+        if (drawn.has(id)) continue;
+        drawn.add(id);
+        edges.push({ id, source, target: replacement, kind: "flow" });
       }
     }
 
@@ -527,52 +555,52 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     // fate, so "why was access cut, and what happened to it?" is answerable
     // from the canvas without opening anything.
     for (const event of live) {
-      if (!event.compensates) continue
+      if (!event.compensates) continue;
       edges.push({
         id: `compensates-${event.id}-${event.compensates}`,
         source: event.id,
         target: event.compensates,
-        kind: 'compensates',
-      })
+        kind: "compensates",
+      });
     }
 
     // Phases the chain never reached, drawn dimmed so a gate reads as a
     // stopping point rather than a graph that failed to load.
-    const last = live[live.length - 1]
+    const last = live[live.length - 1];
     if (last) {
-      let previousId = last.id
+      let previousId = last.id;
 
-      const lastCycle = cycleIndex(live, last)
+      const lastCycle = cycleIndex(live, last);
 
       for (const phase of PHASE_SEQUENCE.slice(columnFor(last.phase) + 1)) {
-        const id = `pending-${vendorId}-${phase}`
+        const id = `pending-${vendorId}-${phase}`;
         pendingNodes.push({
           id,
-          type: 'pending',
+          type: "pending",
           position: {
             x: columnFor(phase) * COLUMN_WIDTH,
             y: y + lastCycle * CYCLE_OFFSET + cardCentreOffset(CARD_HEIGHT),
           },
-          data: { vendorId, phase, gated: last.status === 'blocked' },
-        })
+          data: { vendorId, phase, gated: last.status === "blocked" },
+        });
         edges.push({
           id: `pending-${previousId}-${id}`,
           source: previousId,
           target: id,
-          kind: 'pending',
-        })
-        previousId = id
+          kind: "pending",
+        });
+        previousId = id;
       }
     }
 
-    if (!showHistory) return
+    if (!showHistory) return;
 
     // Each superseded step, in its own row where that column is free and
     // stacked above the live row where it isn't — see `supersededPlacements`.
     for (const { event, depth, cycle, column, stack } of placements) {
       nodes.push({
         id: event.id,
-        type: 'phase',
+        type: "phase",
         position: {
           x: column * COLUMN_WIDTH,
           y:
@@ -581,18 +609,18 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
               : y - stack * GENERATION_OFFSET + cardCentreOffset(CARD_HEIGHT),
         },
         data: { event, superseded: true, generation: depth, cycle },
-      })
+      });
 
       if (event.supersededBy) {
         edges.push({
           id: `supersedes-${event.id}-${event.supersededBy}`,
           source: event.id,
           target: event.supersededBy,
-          kind: 'supersedes',
-        })
+          kind: "supersedes",
+        });
       }
     }
-  })
+  });
 
   return {
     nodes,
@@ -600,5 +628,5 @@ export function buildGraph(events: TraceEvent[], options: BuildGraphOptions = {}
     edges,
     vendorIds: lanes.map((l) => l.vendorId),
     lanes,
-  }
+  };
 }

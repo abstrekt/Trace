@@ -45,18 +45,27 @@ const props = withDefaults(
     fitView?: boolean;
     /** Session events — powers GraphControls focus-attention. */
     events?: TraceEvent[];
-    /** Full controls on session page; zoom-only on vendor page graph fallback. */
-    controlsVariant?: "full" | "zoom-only";
   }>(),
   {
     fitView: true,
     pendingNodes: () => [],
     lanes: () => [],
-    controlsVariant: "full",
   },
 );
 
-const emit = defineEmits<{ select: [event: TraceEvent] }>();
+const emit = defineEmits<{ select: [event: TraceEvent]; reset: [] }>();
+
+/**
+ * Nothing to draw.
+ *
+ * The worklist has always answered a filter that matches nothing with a
+ * sentence and a way out; the canvas answered it with a blank dot grid, which
+ * is indistinguishable from the render failure the pending placeholders exist
+ * to rule out. Same filter model drives both, so they should fail the same way.
+ */
+const isEmpty = computed(
+  () => props.nodes.length === 0 && props.pendingNodes.length === 0,
+);
 
 /**
  * Cards render at the size they were authored at.
@@ -511,7 +520,32 @@ onUnmounted(() => window.removeEventListener("keydown", onFullscreenKeydown));
         />
       </div>
 
-      <ClientOnly>
+      <!-- Same answer the worklist gives, in the same words. -->
+      <div
+        v-if="isEmpty"
+        class="absolute inset-0 z-10 flex items-center justify-center p-6"
+        data-testid="graph-empty"
+      >
+        <div class="max-w-64 space-y-2 text-center">
+          <UIcon
+            name="i-lucide-search-x"
+            class="size-5 text-muted"
+            aria-hidden="true"
+          />
+          <p class="text-sm text-muted">No vendors match these filters.</p>
+          <UButton
+            size="xs"
+            variant="subtle"
+            color="neutral"
+            data-testid="graph-empty-clear-filters"
+            @click="emit('reset')"
+          >
+            Clear filters
+          </UButton>
+        </div>
+      </div>
+
+      <ClientOnly v-else>
         <VueFlow
           :nodes="flowNodes"
           :edges="flowEdges"
@@ -566,7 +600,6 @@ onUnmounted(() => window.removeEventListener("keydown", onFullscreenKeydown));
             :pending-nodes="pendingNodes"
             :selected-id="selectedId"
             :attention-node-ids="attentionNodeIds"
-            :variant="controlsVariant"
             :fullscreen="fullscreen"
             @toggle-fullscreen="toggleFullscreen"
           />
@@ -575,18 +608,21 @@ onUnmounted(() => window.removeEventListener("keydown", onFullscreenKeydown));
         <template #fallback>
           <ul class="p-4 space-y-1 text-sm">
             <li v-for="n in orderedNodes" :key="n.id">
-              {{ n.data.event.vendorId }} · {{ n.data.event.phase }} —
+              {{ vendorName(n.data.event.vendorId) }} ·
+              {{ n.data.event.phase }} —
               {{ n.data.event.status }}
               <span v-if="n.data.superseded">(superseded)</span>
             </li>
             <li v-for="n in orderedPending" :key="n.id" class="text-muted">
-              {{ n.data.vendorId }} · {{ n.data.phase }} — not yet run
+              {{ vendorName(n.data.vendorId) }} · {{ n.data.phase }} — not yet
+              run
             </li>
           </ul>
         </template>
       </ClientOnly>
 
       <a
+        v-if="!isEmpty"
         href="#node-detail"
         class="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-primary focus:px-3 focus:py-1.5 focus:text-sm focus:text-inverted"
       >
@@ -594,19 +630,26 @@ onUnmounted(() => window.removeEventListener("keydown", onFullscreenKeydown));
         list, go to selected step detail
       </a>
 
+      <!--
+        The keyboard and screen-reader path through the canvas. It names
+        vendors the way every visual surface does — it used to read out
+        `ledgerline-analytics`, which is a storage key, so the non-visual path
+        was strictly the worse one.
+      -->
       <div class="sr-only">
         <h3>Execution graph, {{ vendorIds.length }} vendors</h3>
-        <ul>
+        <p v-if="isEmpty">No vendors match these filters.</p>
+        <ul v-else>
           <li v-for="n in orderedNodes" :key="n.id">
             <button type="button" @click="emit('select', n.data.event)">
-              {{ n.data.event.vendorId }}, {{ n.data.event.phase }},
+              {{ vendorName(n.data.event.vendorId) }}, {{ n.data.event.phase }},
               {{ n.data.event.status }}
               <template v-if="n.data.superseded">, superseded</template>
             </button>
           </li>
           <!-- No button: there's no event behind an un-run phase to open. -->
           <li v-for="n in orderedPending" :key="n.id">
-            {{ n.data.vendorId }}, {{ n.data.phase }}, not yet run
+            {{ vendorName(n.data.vendorId) }}, {{ n.data.phase }}, not yet run
           </li>
         </ul>
       </div>

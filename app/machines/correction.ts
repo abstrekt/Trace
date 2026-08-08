@@ -1,8 +1,8 @@
-import { assign, fromPromise, setup } from 'xstate'
+import { assign, fromPromise, setup } from "xstate";
 import type {
   ChallengeMessage,
   SuggestedCorrection,
-} from '~~/shared/utils/challenge'
+} from "~~/shared/utils/challenge";
 
 /**
  * The correction interaction.
@@ -22,12 +22,12 @@ import type {
  * Session status is *not* modelled here — it's derived from the events.
  */
 
-export type CorrectionFailure = 'rejected' | 'conflict' | 'notFound' | 'failed'
+export type CorrectionFailure = "rejected" | "conflict" | "notFound" | "failed";
 
 export interface CorrectionContext {
-  sessionId: string
-  eventId: string | null
-  reasoning: string
+  sessionId: string;
+  eventId: string | null;
+  reasoning: string;
   /**
    * The outcome being submitted.
    *
@@ -38,51 +38,51 @@ export interface CorrectionContext {
    * `retain`, and a `revoke` accepted on one vendor was still in context when
    * the next vendor's form opened.
    */
-  recommendation: string
+  recommendation: string;
   /** Which of the original decision's criteria the operator disputes. */
-  disputedCriterion: string
+  disputedCriterion: string;
   /** Documents from the perceived record the operator is citing. */
-  evidenceRefs: string[]
-  message: string
+  evidenceRefs: string[];
+  message: string;
   /** The challenge conversation, oldest first. Empty when the operator went
    *  straight to the form. */
-  thread: ChallengeMessage[]
+  thread: ChallengeMessage[];
   /** The agent's most recent proposal, or null when it is holding its ground. */
-  suggestion: SuggestedCorrection | null
+  suggestion: SuggestedCorrection | null;
   /** Why the last turn failed. Cleared when the next one is sent. */
-  threadError: string
+  threadError: string;
 }
 
 export type CorrectionEvent =
   /** Both carry the decision's *current* outcome — see the `recommendation`
    *  note on the context above. */
-  | { type: 'EDIT'; eventId: string; recommendation: string }
-  | { type: 'DISCUSS'; eventId: string; recommendation: string }
-  | { type: 'MESSAGE'; content: string }
-  | { type: 'ACCEPT_PROPOSAL' }
-  | { type: 'SKIP_TO_FORM' }
+  | { type: "EDIT"; eventId: string; recommendation: string }
+  | { type: "DISCUSS"; eventId: string; recommendation: string }
+  | { type: "MESSAGE"; content: string }
+  | { type: "ACCEPT_PROPOSAL" }
+  | { type: "SKIP_TO_FORM" }
   | {
-      type: 'CHANGE'
-      reasoning: string
-      disputedCriterion?: string
-      evidenceRefs?: string[]
+      type: "CHANGE";
+      reasoning: string;
+      disputedCriterion?: string;
+      evidenceRefs?: string[];
     }
   /** Its own event rather than a fourth argument on `CHANGE`, whose three call
    *  sites all merge partial field updates against context. */
-  | { type: 'SET_RECOMMENDATION'; recommendation: string }
-  | { type: 'SUBMIT' }
-  | { type: 'CANCEL' }
-  | { type: 'RETRY' }
-  | { type: 'DISMISS' }
-  | { type: 'RESET' }
+  | { type: "SET_RECOMMENDATION"; recommendation: string }
+  | { type: "SUBMIT" }
+  | { type: "CANCEL" }
+  | { type: "RETRY" }
+  | { type: "DISMISS" }
+  | { type: "RESET" };
 
 /** The HTTP status behind a failure, whichever field carried it. */
 export function statusOf(error: unknown): number | undefined {
-  const candidate = error as { statusCode?: unknown; status?: unknown }
+  const candidate = error as { statusCode?: unknown; status?: unknown };
   for (const value of [candidate?.statusCode, candidate?.status]) {
-    if (typeof value === 'number') return value
+    if (typeof value === "number") return value;
   }
-  return undefined
+  return undefined;
 }
 
 /**
@@ -103,67 +103,87 @@ export function statusOf(error: unknown): number | undefined {
  */
 export function apiMessage(error: unknown): string {
   const candidate = error as {
-    data?: { statusMessage?: unknown; message?: unknown }
-    statusMessage?: unknown
-  }
+    data?: { statusMessage?: unknown; message?: unknown };
+    statusMessage?: unknown;
+  };
   for (const value of [
     candidate?.data?.statusMessage,
     candidate?.data?.message,
     candidate?.statusMessage,
   ]) {
-    if (typeof value === 'string' && value.trim()) return value.trim()
+    if (typeof value === "string" && value.trim()) return value.trim();
   }
-  return ''
+  return "";
 }
 
 /** Maps a Nitro error onto the branch that explains it. */
-export function classify(error: unknown): { failure: CorrectionFailure; message: string } {
-  const status = statusOf(error)
-  const server = apiMessage(error)
+export function classify(error: unknown): {
+  failure: CorrectionFailure;
+  message: string;
+} {
+  const status = statusOf(error);
+  const server = apiMessage(error);
 
   if (status === 400) {
-    return { failure: 'rejected', message: server || 'That correction was not accepted.' }
+    return {
+      failure: "rejected",
+      message: server || "That correction was not accepted.",
+    };
   }
   if (status === 409) {
-    return { failure: 'conflict', message: server || 'This decision was already superseded.' }
+    return {
+      failure: "conflict",
+      message: server || "This decision was already superseded.",
+    };
   }
   if (status === 404) {
-    return { failure: 'notFound', message: server || 'This step is no longer part of the run.' }
+    return {
+      failure: "notFound",
+      message: server || "This step is no longer part of the run.",
+    };
   }
-  return { failure: 'failed', message: server || 'The correction could not be applied.' }
+  return {
+    failure: "failed",
+    message: server || "The correction could not be applied.",
+  };
 }
 
 /** A failed turn keeps the thread; only the wording differs by cause. */
 export function classifyTurn(error: unknown): string {
-  const status = statusOf(error)
-  const server = apiMessage(error)
-  if (server) return server
+  const status = statusOf(error);
+  const server = apiMessage(error);
+  if (server) return server;
 
   if (status === 503) {
-    return 'The challenge thread needs a model API key. Correcting the decision directly still works.'
+    return "The challenge thread needs a model API key. Correcting the decision directly still works.";
   }
-  if (status === 429) return 'Rate limited by the model provider. Try again shortly.'
-  if (status === 504) return 'The agent took too long to answer. Try again.'
-  if (status === 502) return 'The agent’s answer did not arrive intact. Try again.'
-  return 'The agent could not be reached. Try again.'
+  if (status === 429)
+    return "Rate limited by the model provider. Try again shortly.";
+  if (status === 504) return "The agent took too long to answer. Try again.";
+  if (status === 502)
+    return "The agent’s answer did not arrive intact. Try again.";
+  return "The agent could not be reached. Try again.";
 }
 
 export interface CorrectionServices {
   submit: (input: {
-    sessionId: string
-    eventId: string
-    reasoning: string
-    recommendation: string
-    disputedCriterion: string
-    evidenceRefs: string[]
-    challengeTranscript: ChallengeMessage[]
-  }) => Promise<unknown>
+    sessionId: string;
+    eventId: string;
+    reasoning: string;
+    recommendation: string;
+    disputedCriterion: string;
+    evidenceRefs: string[];
+    challengeTranscript: ChallengeMessage[];
+  }) => Promise<unknown>;
   ask: (input: {
-    sessionId: string
-    eventId: string
-    messages: ChallengeMessage[]
-  }) => Promise<{ reply: string; suggestedCorrection: SuggestedCorrection | null }>
-  refresh: () => Promise<unknown>
+    sessionId: string;
+    eventId: string;
+    messages: ChallengeMessage[];
+  }) => Promise<{
+    reply: string;
+    suggestedCorrection: SuggestedCorrection | null;
+  }>;
+  refresh: () => Promise<unknown>;
 }
 
 export function createCorrectionMachine(services: CorrectionServices) {
@@ -175,8 +195,8 @@ export function createCorrectionMachine(services: CorrectionServices) {
     },
     actors: {
       submit: fromPromise(
-        async ({ input }: { input: Omit<CorrectionContext, 'message'> }) => {
-          if (!input.eventId) throw new Error('No event selected')
+        async ({ input }: { input: Omit<CorrectionContext, "message"> }) => {
+          if (!input.eventId) throw new Error("No event selected");
           return await services.submit({
             sessionId: input.sessionId,
             eventId: input.eventId,
@@ -185,21 +205,25 @@ export function createCorrectionMachine(services: CorrectionServices) {
             disputedCriterion: input.disputedCriterion,
             evidenceRefs: input.evidenceRefs,
             challengeTranscript: input.thread,
-          })
+          });
         },
       ),
       ask: fromPromise(
         async ({
           input,
         }: {
-          input: { sessionId: string; eventId: string | null; thread: ChallengeMessage[] }
+          input: {
+            sessionId: string;
+            eventId: string | null;
+            thread: ChallengeMessage[];
+          };
         }) => {
-          if (!input.eventId) throw new Error('No event selected')
+          if (!input.eventId) throw new Error("No event selected");
           return await services.ask({
             sessionId: input.sessionId,
             eventId: input.eventId,
             messages: input.thread,
-          })
+          });
         },
       ),
       refresh: fromPromise(async () => await services.refresh()),
@@ -210,49 +234,49 @@ export function createCorrectionMachine(services: CorrectionServices) {
       hasSuggestion: ({ context }) => context.suggestion !== null,
     },
   }).createMachine({
-    id: 'correction',
-    initial: 'idle',
+    id: "correction",
+    initial: "idle",
     context: ({ input }) => ({
       sessionId: input.sessionId,
       eventId: null,
-      reasoning: '',
-      recommendation: 'retain',
-      disputedCriterion: '',
+      reasoning: "",
+      recommendation: "retain",
+      disputedCriterion: "",
       evidenceRefs: [],
-      message: '',
+      message: "",
       thread: [],
       suggestion: null,
-      threadError: '',
+      threadError: "",
     }),
     states: {
       idle: {
         on: {
           EDIT: {
-            target: 'editing',
+            target: "editing",
             actions: assign({
               eventId: ({ event }) => event.eventId,
               recommendation: ({ event }) => event.recommendation,
-              reasoning: '',
-              disputedCriterion: '',
+              reasoning: "",
+              disputedCriterion: "",
               evidenceRefs: [],
-              message: '',
+              message: "",
               thread: [],
               suggestion: null,
-              threadError: '',
+              threadError: "",
             }),
           },
           DISCUSS: {
-            target: 'discussing',
+            target: "discussing",
             actions: assign({
               eventId: ({ event }) => event.eventId,
               recommendation: ({ event }) => event.recommendation,
-              reasoning: '',
-              disputedCriterion: '',
+              reasoning: "",
+              disputedCriterion: "",
               evidenceRefs: [],
-              message: '',
+              message: "",
               thread: [],
               suggestion: null,
-              threadError: '',
+              threadError: "",
             }),
           },
         },
@@ -264,18 +288,18 @@ export function createCorrectionMachine(services: CorrectionServices) {
        * a thread that goes nowhere leaves no trace on the record.
        */
       discussing: {
-        initial: 'ready',
+        initial: "ready",
         states: {
           ready: {
             on: {
               MESSAGE: {
-                target: 'asking',
+                target: "asking",
                 actions: assign({
                   thread: ({ context, event }) => [
                     ...context.thread,
-                    { role: 'operator' as const, content: event.content },
+                    { role: "operator" as const, content: event.content },
                   ],
-                  threadError: '',
+                  threadError: "",
                   // Dropped the moment a new question is asked: a proposal made
                   // against an earlier turn shouldn't sit there looking current.
                   suggestion: null,
@@ -285,18 +309,18 @@ export function createCorrectionMachine(services: CorrectionServices) {
           },
           asking: {
             invoke: {
-              src: 'ask',
+              src: "ask",
               input: ({ context }) => ({
                 sessionId: context.sessionId,
                 eventId: context.eventId,
                 thread: context.thread,
               }),
               onDone: {
-                target: 'ready',
+                target: "ready",
                 actions: assign({
                   thread: ({ context, event }) => [
                     ...context.thread,
-                    { role: 'agent' as const, content: event.output.reply },
+                    { role: "agent" as const, content: event.output.reply },
                   ],
                   suggestion: ({ event }) => event.output.suggestedCorrection,
                 }),
@@ -304,7 +328,7 @@ export function createCorrectionMachine(services: CorrectionServices) {
               // Back to `ready`, not to a failure state: the thread is intact
               // and the operator can rephrase or retry. Only the banner changes.
               onError: {
-                target: 'ready',
+                target: "ready",
                 actions: assign({
                   threadError: ({ event }) => classifyTurn(event.error),
                 }),
@@ -316,25 +340,27 @@ export function createCorrectionMachine(services: CorrectionServices) {
           // Carries the agent's proposal into the form as a starting point.
           // Every field stays editable — the operator signs this, not the agent.
           ACCEPT_PROPOSAL: {
-            target: 'editing',
-            guard: 'hasSuggestion',
+            target: "editing",
+            guard: "hasSuggestion",
             actions: assign({
-              reasoning: ({ context }) => context.suggestion?.reasoning ?? '',
+              reasoning: ({ context }) => context.suggestion?.reasoning ?? "",
               recommendation: ({ context }) =>
-                context.suggestion?.recommendation ?? 'retain',
-              disputedCriterion: ({ context }) => context.suggestion?.disputedCriterion ?? '',
-              evidenceRefs: ({ context }) => context.suggestion?.evidenceRefs ?? [],
+                context.suggestion?.recommendation ?? "retain",
+              disputedCriterion: ({ context }) =>
+                context.suggestion?.disputedCriterion ?? "",
+              evidenceRefs: ({ context }) =>
+                context.suggestion?.evidenceRefs ?? [],
             }),
           },
           // Always available: the conversation is an aid, never a required step.
-          SKIP_TO_FORM: 'editing',
+          SKIP_TO_FORM: "editing",
           CANCEL: {
-            target: 'idle',
+            target: "idle",
             actions: assign({
               eventId: null,
               thread: [],
               suggestion: null,
-              threadError: '',
+              threadError: "",
             }),
           },
         },
@@ -352,20 +378,22 @@ export function createCorrectionMachine(services: CorrectionServices) {
             }),
           },
           SET_RECOMMENDATION: {
-            actions: assign({ recommendation: ({ event }) => event.recommendation }),
+            actions: assign({
+              recommendation: ({ event }) => event.recommendation,
+            }),
           },
-          SUBMIT: { target: 'submitting', guard: 'hasReasoning' },
+          SUBMIT: { target: "submitting", guard: "hasReasoning" },
           CANCEL: [
             // Backing out of the form after a conversation returns to the
             // conversation. Dropping a four-turn thread on a mis-click would
             // make the operator pay for changing their mind.
-            { target: 'discussing', guard: 'hasThread' },
+            { target: "discussing", guard: "hasThread" },
             {
-              target: 'idle',
+              target: "idle",
               actions: assign({
                 eventId: null,
-                reasoning: '',
-                disputedCriterion: '',
+                reasoning: "",
+                disputedCriterion: "",
                 evidenceRefs: [],
               }),
             },
@@ -375,28 +403,39 @@ export function createCorrectionMachine(services: CorrectionServices) {
 
       submitting: {
         invoke: {
-          src: 'submit',
+          src: "submit",
           input: ({ context }) => context,
-          onDone: 'applied',
+          onDone: "applied",
           onError: [
             {
-              target: 'rejected',
-              guard: ({ event }) => classify(event.error).failure === 'rejected',
-              actions: assign({ message: ({ event }) => classify(event.error).message }),
+              target: "rejected",
+              guard: ({ event }) =>
+                classify(event.error).failure === "rejected",
+              actions: assign({
+                message: ({ event }) => classify(event.error).message,
+              }),
             },
             {
-              target: 'conflict',
-              guard: ({ event }) => classify(event.error).failure === 'conflict',
-              actions: assign({ message: ({ event }) => classify(event.error).message }),
+              target: "conflict",
+              guard: ({ event }) =>
+                classify(event.error).failure === "conflict",
+              actions: assign({
+                message: ({ event }) => classify(event.error).message,
+              }),
             },
             {
-              target: 'notFound',
-              guard: ({ event }) => classify(event.error).failure === 'notFound',
-              actions: assign({ message: ({ event }) => classify(event.error).message }),
+              target: "notFound",
+              guard: ({ event }) =>
+                classify(event.error).failure === "notFound",
+              actions: assign({
+                message: ({ event }) => classify(event.error).message,
+              }),
             },
             {
-              target: 'failed',
-              actions: assign({ message: ({ event }) => classify(event.error).message }),
+              target: "failed",
+              actions: assign({
+                message: ({ event }) => classify(event.error).message,
+              }),
             },
           ],
         },
@@ -404,55 +443,64 @@ export function createCorrectionMachine(services: CorrectionServices) {
 
       // The correction landed; pull the new events before returning to idle so
       // the graph never shows a stale chain.
-      applied: { always: 'refreshing' },
+      applied: { always: "refreshing" },
 
       refreshing: {
         invoke: {
-          src: 'refresh',
+          src: "refresh",
           onDone: {
-            target: 'idle',
+            target: "idle",
             actions: assign({
               eventId: null,
-              reasoning: '',
-              disputedCriterion: '',
+              reasoning: "",
+              disputedCriterion: "",
               evidenceRefs: [],
-              message: '',
+              message: "",
               thread: [],
               suggestion: null,
-              threadError: '',
+              threadError: "",
             }),
           },
+          // `stale`, not `failed`. The correction is already committed by the
+          // time this runs, and `failed` offers RETRY back into the form —
+          // which would resubmit a correction that landed and come back 409
+          // "someone corrected this first", naming the operator's own change.
+          // Nothing here can be retried; only the view is behind.
           onError: {
-            target: 'failed',
-            actions: assign({ message: 'Correction saved, but reloading failed.' }),
+            target: "stale",
+            actions: assign({
+              message: "Correction saved, but the view could not be reloaded.",
+            }),
           },
         },
       },
 
       // Bad input — the reasoning can be fixed and resubmitted.
-      rejected: { on: { RETRY: 'editing', DISMISS: 'idle' } },
+      rejected: { on: { RETRY: "editing", DISMISS: "idle" } },
       // Someone else corrected this first; retrying the same event is futile,
       // so the only way out is back to idle for a fresh look.
-      conflict: { on: { DISMISS: 'idle' } },
-      notFound: { on: { DISMISS: 'idle' } },
-      failed: { on: { RETRY: 'editing', DISMISS: 'idle' } },
+      conflict: { on: { DISMISS: "idle" } },
+      notFound: { on: { DISMISS: "idle" } },
+      failed: { on: { RETRY: "editing", DISMISS: "idle" } },
+      // Written, then not re-read. Dismiss and reload — never retry.
+      stale: { on: { DISMISS: "idle" } },
     },
     on: {
       /** Selection moved to another step — abandon in-progress work without the
        *  two-step CANCEL that preserves a challenge thread on a mis-click. */
       RESET: {
-        target: '.idle',
+        target: ".idle",
         actions: assign({
           eventId: null,
-          reasoning: '',
-          disputedCriterion: '',
+          reasoning: "",
+          disputedCriterion: "",
           evidenceRefs: [],
-          message: '',
+          message: "",
           thread: [],
           suggestion: null,
-          threadError: '',
+          threadError: "",
         }),
       },
     },
-  })
+  });
 }

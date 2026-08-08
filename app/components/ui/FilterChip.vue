@@ -1,24 +1,24 @@
 <script setup lang="ts">
 withDefaults(
   defineProps<{
-    label: string
-    active?: boolean
-    open?: boolean
-    count?: number
-    icon?: string
+    label: string;
+    active?: boolean;
+    open?: boolean;
+    count?: number;
+    icon?: string;
   }>(),
   {
     active: false,
     open: false,
-    icon: 'i-lucide-list-filter',
+    icon: "i-lucide-list-filter",
   },
-)
+);
 </script>
 
 <template>
   <button
     type="button"
-    class="inline-flex h-[34px] items-center gap-1.5 rounded-[0.375rem] border bg-default px-2.5 text-[13.5px] leading-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    class="inline-flex h-[34px] items-center gap-1.5 rounded-[0.375rem] border bg-default px-2.5 text-control leading-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     :class="
       open
         ? 'border-default bg-[var(--paper-menu-item-hover-bg)] text-default'

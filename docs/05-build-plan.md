@@ -154,7 +154,7 @@ This is a walking skeleton, not layer-by-layer construction: a thin vertical sli
 
 **Goal:** A stranger can run it, and the deployed URL works.
 
-**Build:** `session-machine.test.ts`. Deploy to Vercel + Neon. README setup and demo URL filled in. `.env.example` verified against a clean clone.
+**Build:** Deploy to Vercel + Neon. README setup and demo URL filled in. `.env.example` verified against a clean clone. (The statechart test listed here originally shipped in Phase 4 instead — see the note at the end of this file.)
 
 **Exit criteria:**
 

@@ -1,4 +1,4 @@
-import type { EventStatus } from "~~/shared/types/events";
+import type { EventStatus, SessionStatus } from "~~/shared/types/events";
 import { confidenceBand, recommendationLabel } from "~~/shared/utils/labels";
 
 export type NodeTone = EventStatus | "superseded";
@@ -98,6 +98,22 @@ const NODE_CHROME: Record<
   },
 };
 
+/**
+ * The whole run's state, in the vocabulary `deriveSessionStatus` produces.
+ *
+ * Its own labels rather than the node ones: a *step* that is blocked "needs
+ * attention", but a *session* that is blocked is blocked — it is the state of
+ * the run, and reusing the step's wording would make the panel eyebrow read as
+ * a second copy of the header's gate count instead of a different fact. Same
+ * distinction `rowTone` draws for a vendor's whole chain, one level up.
+ */
+const SESSION_TONES: Record<SessionStatus, ToneEntry> = {
+  planning: { ...NODE_TONES.pending, label: "Planning" },
+  running: { ...NODE_TONES.running, label: "Running" },
+  blocked: { ...NODE_TONES.blocked, label: "Blocked" },
+  done: { ...NODE_TONES.done, label: "Complete" },
+};
+
 export function useStatusTone() {
   function nodeTone(status: EventStatus, superseded = false): ToneEntry {
     return NODE_TONES[superseded ? "superseded" : status];
@@ -120,6 +136,10 @@ export function useStatusTone() {
 
   function nodeChrome(status: EventStatus, superseded = false) {
     return NODE_CHROME[superseded ? "superseded" : status];
+  }
+
+  function sessionTone(status: SessionStatus): ToneEntry {
+    return SESSION_TONES[status];
   }
 
   /** Text-only — Paper SLA column style; no chip backgrounds. */
@@ -174,6 +194,7 @@ export function useStatusTone() {
     rowTone,
     toneFor,
     nodeChrome,
+    sessionTone,
     decisionTone,
     confidenceTone,
   };
