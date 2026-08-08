@@ -16,8 +16,11 @@
   // the dependency to silence it isn't worth it here.
   //
   // So this config is the fast inner loop and the CI gate — lineage planning,
-  // the event schema, fixtures, server utils, tests — not a replacement for a
-  // check that no longer fails.
+  // the event schema, fixtures, scripts, tests — not a replacement for a check
+  // that no longer fails. `server/**` is not in the include list below: most
+  // of it (schema, seed, challenge signing) is pulled in transitively via
+  // scripts/tests, but server/utils/challengeModel.ts, corrections.ts, and
+  // every server/api/*.ts route are only checked by a manual `pnpm typecheck`.
   "compilerOptions": {
     "strict": true,
     "noEmit": true,

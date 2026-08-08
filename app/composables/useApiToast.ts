@@ -1,4 +1,4 @@
-import { apiMessage, statusOf } from "~/machines/correction";
+import { apiMessage, statusOf } from "~~/shared/utils/correctionErrors";
 
 /**
  * One place that turns an API outcome into words on screen.

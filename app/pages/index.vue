@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { TraceEvent } from "~~/shared/types/events";
 import type { VendorFilters } from "~/composables/useAuditRows";
-import { activePath, perceivedRecord } from "~~/shared/utils/events";
-import { apiMessage } from "~/machines/correction";
+import type { View } from "~/composables/usePageUrlSync";
+import { activePath } from "~~/shared/utils/events";
+import { apiMessage } from "~~/shared/utils/correctionErrors";
 import {
   LAYOUT_LIMITS,
   vendorPaneHeightBounds,
@@ -64,46 +65,12 @@ const loadErrorMessage = computed(
  * View + selection, both carried in the URL
  * ---------------------------------------------------------------------- */
 
-/**
- * Two representations of one run, and nothing else.
- *
- * "Debug this run" used to open a third — a single-vendor stepper on
- * `?view=steps` — which meant two different URLs both meaning "look at this
- * vendor", differing only in whether the surrounding lanes were drawn. The
- * graph already answers that question and keeps the vendor in the context of
- * the run it belongs to, so debugging is now the graph, panned to the lane.
- */
-type View = "table" | "graph";
-const VIEWS = ["table", "graph"] as const;
-
 const VIEW_ITEMS = [
   { label: "Table", icon: "i-lucide-table", value: "table" },
   { label: "Graph", icon: "i-lucide-network", value: "graph" },
 ] as const;
 
 const route = useRoute();
-const router = useRouter();
-
-const view = ref<View>("table");
-const selectedVendorId = ref<string | null>(null);
-const selectedEvent = ref<TraceEvent | null>(null);
-
-/**
- * Both keys written together, always with `replace`: switching views and
- * clicking down a list of vendors is browsing one page, not visiting six, and
- * each step landing in history would make Back mean "the previous thing I
- * glanced at" instead of "the page before this one".
- *
- * `table` is omitted rather than spelled out — the default view shouldn't need
- * to be stated to be reached.
- */
-function syncUrl() {
-  const { vendor: _vendor, view: _view, ...rest } = route.query;
-  const query: Record<string, string> = { ...(rest as Record<string, string>) };
-  if (selectedVendorId.value) query.vendor = selectedVendorId.value;
-  if (view.value !== "table") query.view = view.value;
-  router.replace({ query });
-}
 
 /* -------------------------------------------------------------------------
  * Rows, filters, and the events they narrow
@@ -136,12 +103,6 @@ function applyFilters(next: VendorFilters) {
  */
 const visibleVendorIds = computed(
   () => new Set(filteredRows.value.map((r) => r.vendorId)),
-);
-
-const vendorEvents = computed(() =>
-  selectedVendorId.value
-    ? events.value.filter((e) => e.vendorId === selectedVendorId.value)
-    : [],
 );
 
 const graphEvents = computed(() =>
@@ -204,138 +165,53 @@ watch(
 );
 
 /* -------------------------------------------------------------------------
- * Actions
+ * View switching, vendor/step selection, and where the graph should look
  * ---------------------------------------------------------------------- */
 
-const graphFocusNodeId = ref<string | null>(null);
-const graphFocusVendorRequest = ref<{ vendorId: string; seq: number } | null>(
-  null,
-);
-let focusSeq = 0;
-
-function focusVendorLane(vendorId: string) {
-  focusSeq++;
-  graphFocusVendorRequest.value = { vendorId, seq: focusSeq };
-}
-
-function applyViewTransitions(next: View) {
-  if (next === "table" && graphFullscreen.value) {
-    graphFullscreen.value = false;
-  }
-  if (next === "graph" && taskOpen.value) {
-    taskOpen.value = false;
-  }
-}
-
-function setView(next: View) {
-  applyViewTransitions(next);
-  view.value = next;
-  syncUrl();
-  // Arriving at the canvas with a row already chosen should land on that
-  // vendor's lane, not wherever the viewport happened to be. Set synchronously
-  // — `GraphFocus` reads the request on mount, which is after this.
-  if (next === "graph" && selectedVendorId.value) {
-    focusVendorLane(selectedVendorId.value);
-  }
-}
-
-function ensureDetailOpen() {
-  if (!detailOpen.value) detailOpen.value = true;
-}
-
-/** A vendor row. Clears the step so the detail panel re-derives its default
- *  for whoever was just chosen. */
-function selectVendor(vendorId: string) {
-  selectedVendorId.value = vendorId;
-  selectedEvent.value = null;
-  ensureDetailOpen();
-  syncUrl();
-}
-
-/** A generalisation match → that vendor's lane, framed and selected. The
- *  operator decides what to do with it; nothing is applied on their behalf. */
-function openVendorLane(vendorId: string) {
-  selectVendor(vendorId);
-  focusVendorLane(vendorId);
-}
-
-function clearSelection() {
-  selectedVendorId.value = null;
-  selectedEvent.value = null;
-  syncUrl();
-}
-
-/** A graph node or an audit row. Moves the vendor selection with the step, so
- *  switching back to the table lands on the row you were reading. */
-function selectStep(event: TraceEvent) {
-  selectedEvent.value = event;
-  if (selectedVendorId.value !== event.vendorId) {
-    selectedVendorId.value = event.vendorId;
-    syncUrl();
-  }
-  ensureDetailOpen();
-}
-
-/** Activity row → graph with that step framed and selected. */
-function openActivityInGraph(event: TraceEvent) {
-  selectedEvent.value = event;
-  if (selectedVendorId.value !== event.vendorId) {
-    selectedVendorId.value = event.vendorId;
-  }
-  graphFocusNodeId.value = event.id;
-  ensureDetailOpen();
-  setView("graph");
-}
+const urlSync = usePageUrlSync({ graphFullscreen, taskOpen });
 
 /**
- * "Debug this run" — the same destination as the Graph toggle, with the row's
- * vendor selected and its lane framed. It is the graph rather than a view of
- * its own because a debugger's job is to show the step *in* the run: the lanes
- * either side are what make a superseded branch or a stalled neighbour legible
- * at all.
+ * The view switch used everywhere on the page — wraps `usePageUrlSync`'s pure
+ * transition with the one side effect that needs the vendor selection:
+ * arriving at the canvas with a row already chosen should land on that
+ * vendor's lane, not wherever the viewport happened to be. Set synchronously
+ * — `GraphFocus` reads the request on mount, which is after this.
  */
-function debugVendor(vendorId: string) {
-  selectedVendorId.value = vendorId;
-  selectedEvent.value = null;
-  ensureDetailOpen();
-  setView("graph");
+function setView(next: View) {
+  urlSync.setView(next, selection.selectedVendorId.value);
+  if (next === "graph" && selection.selectedVendorId.value) {
+    selection.focusVendorLane(selection.selectedVendorId.value);
+  }
 }
 
-/* -------------------------------------------------------------------------
- * Detail panel
- * ---------------------------------------------------------------------- */
+const selection = usePageSelection({
+  events,
+  blockedEvent,
+  detailOpen,
+  syncUrl: urlSync.syncUrl,
+  setView,
+});
+
+const {
+  selectedVendorId,
+  selectedEvent,
+  detailEvent,
+  detailRecord,
+  effectiveSelectedId,
+  selectVendor,
+  selectStep,
+  openVendorLane,
+  debugVendor,
+  openActivityInGraph,
+  graphFocusNodeId,
+  graphFocusVendorRequest,
+} = selection;
+
+const view = urlSync.view;
 
 const selectedVendor = computed(
   () => rows.value.find((r) => r.vendorId === selectedVendorId.value) ?? null,
 );
-
-/**
- * What the step panel shows when no step has been clicked.
- *
- * Once a vendor is chosen the detail follows *that vendor's* chain in every
- * view — blocked first, then the decision, then whatever ran — so the panel,
- * the URL and the lane the graph pans to never name three different vendors.
- * The head of the review queue is only the fallback for having nothing
- * selected at all.
- */
-const defaultEvent = computed(() => {
-  const chain = activePath(vendorEvents.value);
-  return (
-    chain.find((e) => e.status === "blocked") ??
-    chain.find((e) => e.phase === "decide") ??
-    chain[0] ??
-    blockedEvent.value ??
-    null
-  );
-});
-
-const detailEvent = computed(() => selectedEvent.value ?? defaultEvent.value);
-const detailRecord = computed(() =>
-  detailEvent.value
-    ? perceivedRecord(events.value, detailEvent.value.vendorId)
-    : null,
-);
-const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null);
 
 /** A challenge or correction draft belongs to one step. Moving the panel to
  *  another node without resetting would mount the thread on the wrong event. */
@@ -455,12 +331,6 @@ const correctionAnnouncement = computed(() =>
  * Reactions to loaded and refreshed data
  * ---------------------------------------------------------------------- */
 
-watch(events, (list) => {
-  if (!selectedEvent.value) return;
-  selectedEvent.value =
-    list.find((e) => e.id === selectedEvent.value!.id) ?? null;
-});
-
 /** Vendor to jump to after a correction refresh — cleared once handled. */
 const pendingCorrectionJump = ref<string | null>(null);
 
@@ -495,21 +365,7 @@ watch(
   },
 );
 
-/**
- * The table is server-rendered and has no client-only component to prove
- * hydration completed (the way `.vue-flow__node` does for the graph), so a
- * click on the SSR'd markup can land before Vue attaches its handlers. Kept as
- * a visible signal that hydration finished.
- */
-const hydrated = ref(false);
-
-onMounted(() => {
-  const asked = route.query.view;
-  if (typeof asked === "string" && VIEWS.includes(asked as View))
-    view.value = asked as View;
-  applyViewTransitions(view.value);
-  hydrated.value = true;
-});
+const hydrated = urlSync.hydrated;
 
 /**
  * Opening on the vendor that needs a human is the whole point of the page, but
@@ -517,6 +373,10 @@ onMounted(() => {
  * idea of the selection into markup the client then has to agree with. An
  * explicit `?vendor=` wins over that default — that's a shared or reloaded
  * link, and dropping it on a different row would lose the place it names.
+ *
+ * Reads from both composables — `hydrated`/`view` from `usePageUrlSync`,
+ * `selectedVendorId`/`focusVendorLane` from `usePageSelection` — so it stays
+ * here rather than in either one.
  */
 watch(
   [hydrated, rows],
@@ -537,7 +397,7 @@ watch(
     // one — on arrival the vendor isn't resolved until the session responds,
     // which is here.
     if (view.value === "graph" && selectedVendorId.value) {
-      focusVendorLane(selectedVendorId.value);
+      selection.focusVendorLane(selectedVendorId.value);
     }
   },
   { immediate: true },

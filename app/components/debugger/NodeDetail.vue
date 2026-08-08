@@ -1,13 +1,7 @@
 <script setup lang="ts">
-import type { CriterionResult, TraceEvent } from "~~/shared/types/events";
-import type {
-  ChallengeMessage,
-  Recommendation,
-} from "~~/shared/utils/challenge";
+import type { TraceEvent } from "~~/shared/types/events";
+import type { Recommendation } from "~~/shared/utils/challenge";
 import type { PerceivedRecord } from "~~/shared/utils/events";
-import { generalizeCorrection } from "~~/shared/utils/generalize";
-import { columnFor, PHASE_SEQUENCE } from "~~/shared/utils/graph";
-import type { NodeTone } from "~/composables/useStatusTone";
 
 const { displayLocalTime } = useLocalTimeDisplay();
 
@@ -32,159 +26,34 @@ const emit = defineEmits<{
 
 const textarea = ref<{ textareaRef: HTMLTextAreaElement | null } | null>(null);
 
-/**
- * Any decide not already replaced by a later correction can be corrected —
- * including one an operator wrote, since a correction can itself be wrong.
- */
-const correctable = computed(
-  () => props.event?.phase === "decide" && !props.event.supersededBy,
-);
-
-/**
- * ...but only the agent's own decisions can be *argued with*. Asking it to
- * defend an operator's correction would have it speak as the author of words
- * it never wrote, from a record that carries no confidence and no
- * per-criterion verdicts. The route refuses this too.
- */
-const challengeable = computed(
-  () => correctable.value && props.event?.actor === "agent",
-);
-
-const needsReview = computed(
-  () => correctable.value && props.event?.status === "blocked",
-);
-
-/** Whether the entry point opens a conversation or goes straight to the form. */
-const canDiscuss = computed(
-  () => !!props.challengeEnabled && challengeable.value,
-);
-
-const output = computed(
-  () => (props.event?.output ?? {}) as Record<string, unknown>,
-);
-const input = computed(
-  () => (props.event?.input ?? {}) as Record<string, unknown>,
-);
-
-const rawEventData = computed(() => {
-  const value = props.event?.input;
-  if (value == null) return "";
-  if (typeof value === "string") return value;
-  return JSON.stringify(value, null, 2);
-});
-
-const { nodeTone, confidenceTone } = useStatusTone();
-
-const stepStatus = computed((): NodeTone => {
-  if (!props.event) return "pending";
-  if (props.event.supersededBy) return "superseded";
-  return props.event.status;
-});
-
-const stepStatusTone = computed(() =>
-  nodeTone(props.event?.status ?? "pending", !!props.event?.supersededBy),
-);
-
-const vendorName = computed(
-  () => props.record?.name ?? props.event?.vendorId ?? "",
-);
-const documents = computed(() => props.record?.documents ?? []);
-
-/** The decision, with the access it applies to — not a bare verb. */
-const decisionHeadline = computed(() => {
-  const recommendation = output.value.recommendation;
-  if (typeof recommendation !== "string") return null;
-  return recommendationSentence(
-    recommendation,
-    props.record?.accessScope ?? [],
-  );
-});
-
-/**
- * The one-line answer this step produced — the decision on a decide step, the
- * summary on every other phase. It used to be stated up to three times (banner,
- * heading, then again above the rationale); it's stated once, here, and the
- * header owns it.
- */
-const headline = computed(() => {
-  if (decisionHeadline.value) return decisionHeadline.value;
-  const summary = output.value.summary;
-  if (typeof summary === "string") return summary;
-  return props.event ? nodeTone(props.event.status).label : "";
-});
-
-/**
- * The documents this decision actually cited, resolved against the record the
- * agent perceived. `evidenceRefs` and `documents[].type` share a key, so the
- * provenance link is already in the data — it just wasn't being followed.
- */
-const criteriaResults = computed(() => {
-  const results = output.value.criteriaResults;
-  return Array.isArray(results) ? (results as CriterionResult[]) : [];
-});
-
-const citations = computed(() => {
-  const refs = output.value.evidenceRefs;
-  if (!Array.isArray(refs)) return [];
-  return refs.filter((ref): ref is string => typeof ref === "string");
-});
-
-/**
- * Where else in this run the operator's correction applies.
- *
- * Shown on the corrected decision rather than as a toast when it lands: it is
- * a property of the correction, not a one-time notification, and a reviewer
- * opening this step a week later should see the same thing the operator did.
- */
-const generalization = computed(() => {
-  if (!props.event || props.event.actor !== "human" || !props.events)
-    return null;
-  const disputed = output.value.disputedCriterion;
-  return generalizeCorrection(
-    props.events,
-    props.event.vendorId,
-    typeof disputed === "string" ? disputed : undefined,
-  );
-});
-
-/**
- * The conversation this correction came out of, if there was one.
- *
- * Reasoning prose says *what* the operator concluded; this says how they got
- * there — including what the agent argued back before it conceded. On a record
- * someone may read a quarter later, that's the difference between a decision
- * and a defensible one.
- */
-const challengeTranscript = computed(() => {
-  const transcript = output.value.challengeTranscript;
-  if (!Array.isArray(transcript)) return [];
-  return transcript.filter(
-    (turn): turn is ChallengeMessage =>
-      !!turn &&
-      typeof turn === "object" &&
-      typeof (turn as ChallengeMessage).content === "string",
-  );
-});
-
-/** Empty-thread prompts — contextual to the open decide step. */
-const challengeStarters = computed(() => {
-  const items: string[] = [];
-  const failed = criteriaResults.value.find((r) => r.status === "unmet");
-  if (failed?.criterion) {
-    items.push(`Why did you mark "${failed.criterion}" as unmet?`);
-  } else {
-    const criteria = (input.value.criteria as string[] | undefined) ?? [];
-    if (criteria[0]) {
-      items.push(`How did you evaluate: ${criteria[0]}`);
-    }
-  }
-  if (citations.value[0]) {
-    items.push(
-      `Why wasn't ${documentLabel(citations.value[0])} weighed more heavily?`,
-    );
-  }
-  items.push("Why wasn't this evidence weighed?");
-  return [...new Set(items)].slice(0, 3);
+const {
+  correctable,
+  challengeable,
+  needsReview,
+  canDiscuss,
+  output,
+  input,
+  rawEventData,
+  stepStatus,
+  stepStatusTone,
+  vendorName,
+  documents,
+  headline,
+  criteriaResults,
+  citations,
+  generalization,
+  challengeTranscript,
+  challengeStarters,
+  stepLabel,
+  actSummary,
+  reverses,
+  priorAct,
+  confidenceBadge,
+} = useNodeDetailSummary({
+  event: computed(() => props.event),
+  record: computed(() => props.record),
+  events: computed(() => props.events),
+  challengeEnabled: computed(() => props.challengeEnabled),
 });
 
 // Defaults open on every step — the evidence a reviewer needs, not an aside
@@ -219,48 +88,6 @@ const disputedCriterionOptions = computed(() => {
     ...criteria.map((c) => ({ label: c, value: c })),
   ];
 });
-
-/**
- * "Step 2 of 4" — the phase's column position, not a count of how many times
- * the loop has run. Used to read `Step {{ event.sequence }} of 4`, which was
- * true only while a vendor ran the loop exactly once: a compensating
- * correction appends a second pass, and that rendered as "Step 7 of 4".
- */
-const stepLabel = computed(() => {
-  if (!props.event) return "";
-  const step = columnFor(props.event.phase) + 1;
-  return `Step ${step} of ${PHASE_SEQUENCE.length}`;
-});
-
-/** What an act did, in a phrase — for naming it before it gets reversed. */
-function actSummary(event: TraceEvent): string {
-  const action = (event.output as { action?: unknown } | null)?.action;
-  if (action === "access-revoked") return "Access was revoked";
-  if (action === "access-restored") return "Access was restored";
-  return "Access was left unchanged";
-}
-
-/** The act this one reverses, when the operator is looking at a compensation. */
-const reverses = computed(() => {
-  if (!props.event?.compensates || !props.events) return null;
-  return props.events.find((e) => e.id === props.event!.compensates) ?? null;
-});
-
-/** True when correcting this decision would reverse something already done. */
-const priorAct = computed(() => {
-  if (!props.event || props.event.phase !== "decide" || !props.events)
-    return null;
-  return correctionContext(props.events, props.event).priorAct;
-});
-
-const confidenceValue = computed(() => {
-  const value = output.value.confidence;
-  return typeof value === "number" ? value : null;
-});
-
-const confidenceBadge = computed(() =>
-  confidenceValue.value !== null ? confidenceTone(confidenceValue.value) : null,
-);
 
 watch(
   () => props.replay.isEditing.value,
@@ -642,68 +469,11 @@ const { slideUp } = useMotionPresets();
           </div>
         </section>
 
-        <!-- The compliance record the decision was made against. Was a raw
-             JSON dump of the event input, which duplicated the criteria above
-             and buried the documents that actually decide the outcome. Defaults
-             open on every step (see `documentsOpen`) but stays a <details> —
-             collapsing it is still one click, it just isn't the resting state. -->
-        <details
-          v-if="documents.length"
-          :open="documentsOpen"
-          class="details-animate"
-          data-testid="documents"
-        >
-          <summary
-            class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted rounded-[--ui-radius] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <!-- Rotation keyed off the element's own `open`, not `documentsOpen`:
-                 that ref only ever writes to `:open`, so a native click on the
-                 summary would leave a ref-driven chevron pointing the wrong way. -->
-            <UIcon
-              name="i-lucide-chevron-right"
-              class="size-3.5 shrink-0 transition-transform duration-200 [details[open]_&]:rotate-90"
-              aria-hidden="true"
-            />
-            Documents on file ({{ documents.length }})
-          </summary>
-          <!-- `divide-y` owns the line between entries — and in this Tailwind
-               build it draws that line as each item's own *bottom* edge (all
-               but the last child), not the next item's top edge. Each `<li>`
-               below claims only its side and top edges, never bottom, so its
-               own border-colour can't land on the same property as the
-               divider's and win the cascade — which is what a plain `border`
-               (every side, `border-b` included) did: it painted every edge
-               transparent at rest and silently erased the line under it. -->
-          <ul class="mt-2 divide-y divide-default">
-            <li
-              v-for="doc in documents"
-              :id="`doc-${doc.type}`"
-              :key="doc.type"
-              class="rounded-[--ui-radius] border-x border-t px-3 py-2 transition-colors duration-200"
-              :class="
-                highlightedDoc === doc.type
-                  ? 'bg-elevated border-x-border-accented border-t-border-accented'
-                  : 'border-x-transparent border-t-transparent'
-              "
-            >
-              <div class="flex items-baseline justify-between gap-2">
-                <span class="text-xs font-medium">{{
-                  documentLabel(doc.type)
-                }}</span>
-                <span
-                  class="text-xs uppercase font-semibold tracking-wide shrink-0"
-                  :class="documentStatusTone(doc.status)"
-                >
-                  {{ documentStatusLabel(doc.status) }}
-                </span>
-              </div>
-              <p v-if="documentDate(doc)" class="text-xs text-muted">
-                {{ documentDate(doc) }}
-              </p>
-              <p v-if="doc.note" class="text-xs text-muted">{{ doc.note }}</p>
-            </li>
-          </ul>
-        </details>
+        <DebuggerNodeDetailDocuments
+          v-model:open="documentsOpen"
+          :documents="documents"
+          :highlighted="highlightedDoc"
+        />
 
         <!-- Still a debugger: the exact payload stays one click away. -->
         <details v-if="event.input" class="details-animate">
@@ -724,64 +494,11 @@ const { slideUp } = useMotionPresets();
             >{{ rawEventData }}</pre>
         </details>
 
-        <!--
-          What the operator just taught the agent, applied to the rest of the
-          run. Never acts on it: each match is a vendor to open and decide
-          about, one at a time. Bulk-applying one human's judgement across a
-          dataset is the unsupervised action this product argues against.
-        -->
-        <div
+        <DebuggerNodeDetailGeneralization
           v-if="generalization"
-          v-motion
-          :initial="slideUp.initial"
-          :enter="slideUp.enter"
-          class="rounded-panel border border-default bg-muted p-4 space-y-2"
-        >
-          <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-            This correction generalises
-          </p>
-          <p class="max-w-[70ch]">{{ generalization.rule }}</p>
-
-          <template v-if="generalization.matches.length">
-            <p class="max-w-[70ch] text-muted">
-              {{ generalization.implication }}
-            </p>
-            <ul class="space-y-1.5 pt-0.5">
-              <li v-for="match in generalization.matches" :key="match.vendorId">
-                <button
-                  type="button"
-                  class="w-full rounded-[--ui-radius] border border-default px-2 py-1.5 text-left transition-colors duration-200 hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  @click="emit('selectVendor', match.vendorId)"
-                >
-                  <span class="flex flex-wrap items-center gap-1.5">
-                    <span class="font-medium">{{ match.vendorName }}</span>
-                    <!-- The distinction that matters: one of these already
-                         changed the world, the other is still waiting. -->
-                    <UiStatusBadge
-                      v-if="match.executed"
-                      status="done"
-                      label="Already executed"
-                    />
-                    <UiStatusBadge
-                      v-else
-                      status="blocked"
-                      label="Still at the gate"
-                    />
-                  </span>
-                  <span class="mt-0.5 block text-xs text-muted">{{
-                    match.note
-                  }}</span>
-                </button>
-              </li>
-            </ul>
-          </template>
-
-          <!-- A checked-and-empty result, said out loud. Hiding the panel here
-               would leave the operator assuming nobody looked. -->
-          <p v-else class="max-w-[70ch] text-muted">
-            No other vendor in this run matches. This one was the only case.
-          </p>
-        </div>
+          :generalization="generalization"
+          @select-vendor="(id) => emit('selectVendor', id)"
+        />
 
         <!--
           How the operator got here, not just what they concluded. Collapsed by

@@ -1,6 +1,7 @@
 import { useMachine } from "@xstate/vue";
 import { $fetch } from "ofetch";
-import { apiMessage, createCorrectionMachine } from "~/machines/correction";
+import { createCorrectionMachine } from "~/machines/correction";
+import { apiMessage } from "~~/shared/utils/correctionErrors";
 import type {
   ChallengeMessage,
   Recommendation,

@@ -1,10 +1,7 @@
 import { createActor } from "xstate";
 import { describe, expect, it, vi } from "vitest";
-import {
-  classify,
-  classifyTurn,
-  createCorrectionMachine,
-} from "../../app/machines/correction";
+import { createCorrectionMachine } from "../../app/machines/correction";
+import { classify, classifyTurn } from "../../shared/utils/correctionErrors";
 import type { SuggestedCorrection } from "../../shared/utils/challenge";
 
 function httpError(statusCode: number, statusMessage = "nope") {
