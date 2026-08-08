@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { TraceEvent } from '~~/shared/types/events'
-import type { VendorFilters } from '~/composables/useAuditRows'
-import { activePath, perceivedRecord } from '~~/shared/utils/events'
-import { apiMessage } from '~/machines/correction'
+import type { TraceEvent } from "~~/shared/types/events";
+import type { VendorFilters } from "~/composables/useAuditRows";
+import { activePath, perceivedRecord } from "~~/shared/utils/events";
+import { apiMessage } from "~/machines/correction";
 
 /**
  * Trace, whole.
@@ -18,13 +18,17 @@ import { apiMessage } from '~/machines/correction'
  * The session id never appears in a URL: there is exactly one run, and
  * `/api/demo-session` is what names it.
  */
-const { data: health } = await useFetch('/api/health')
+const { data: health } = await useFetch("/api/health");
 
 // Seeds the run on first visit if the database is empty, so a cold URL never
 // lands on an empty workspace (FR12).
-const { data: demo, pending: demoPending, error: demoError } = await useFetch('/api/demo-session')
+const {
+  data: demo,
+  pending: demoPending,
+  error: demoError,
+} = await useFetch("/api/demo-session");
 
-const sessionId = computed(() => demo.value?.id ?? '')
+const sessionId = computed(() => demo.value?.id ?? "");
 const {
   events,
   status,
@@ -33,10 +37,12 @@ const {
   refresh,
   pending: sessionPending,
   error: sessionError,
-} = useAgentSession(sessionId.value)
+} = useAgentSession(sessionId.value);
 
-const pending = computed(() => demoPending.value || (!!sessionId.value && sessionPending.value))
-const error = computed(() => demoError.value ?? sessionError.value)
+const pending = computed(
+  () => demoPending.value || (!!sessionId.value && sessionPending.value),
+);
+const error = computed(() => demoError.value ?? sessionError.value);
 
 /**
  * The server's reason for a failed load. Read out of the response body rather
@@ -45,8 +51,10 @@ const error = computed(() => demoError.value ?? sessionError.value)
  * place to render a blank explanation.
  */
 const loadErrorMessage = computed(
-  () => apiMessage(error.value) || 'The run could not be loaded. Reload to try again.',
-)
+  () =>
+    apiMessage(error.value) ||
+    "The run could not be loaded. Reload to try again.",
+);
 
 /* -------------------------------------------------------------------------
  * View + selection, both carried in the URL
@@ -61,20 +69,20 @@ const loadErrorMessage = computed(
  * graph already answers that question and keeps the vendor in the context of
  * the run it belongs to, so debugging is now the graph, panned to the lane.
  */
-type View = 'table' | 'graph'
-const VIEWS = ['table', 'graph'] as const
+type View = "table" | "graph";
+const VIEWS = ["table", "graph"] as const;
 
 const VIEW_ITEMS = [
-  { label: 'Table', icon: 'i-lucide-table', value: 'table' },
-  { label: 'Graph', icon: 'i-lucide-network', value: 'graph' },
-] as const
+  { label: "Table", icon: "i-lucide-table", value: "table" },
+  { label: "Graph", icon: "i-lucide-network", value: "graph" },
+] as const;
 
-const route = useRoute()
-const router = useRouter()
+const route = useRoute();
+const router = useRouter();
 
-const view = ref<View>('table')
-const selectedVendorId = ref<string | null>(null)
-const selectedEvent = ref<TraceEvent | null>(null)
+const view = ref<View>("table");
+const selectedVendorId = ref<string | null>(null);
+const selectedEvent = ref<TraceEvent | null>(null);
 
 /**
  * Both keys written together, always with `replace`: switching views and
@@ -86,11 +94,11 @@ const selectedEvent = ref<TraceEvent | null>(null)
  * to be stated to be reached.
  */
 function syncUrl() {
-  const { vendor: _vendor, view: _view, ...rest } = route.query
-  const query: Record<string, string> = { ...(rest as Record<string, string>) }
-  if (selectedVendorId.value) query.vendor = selectedVendorId.value
-  if (view.value !== 'table') query.view = view.value
-  router.replace({ query })
+  const { vendor: _vendor, view: _view, ...rest } = route.query;
+  const query: Record<string, string> = { ...(rest as Record<string, string>) };
+  if (selectedVendorId.value) query.vendor = selectedVendorId.value;
+  if (view.value !== "table") query.view = view.value;
+  router.replace({ query });
 }
 
 /* -------------------------------------------------------------------------
@@ -108,12 +116,12 @@ const {
   attentionCount,
   decidedCount,
   lastRunAt,
-} = useAuditRows(vendors)
+} = useAuditRows(vendors);
 
 // The filter panel never mutates what it's given — it hands back a whole new
 // object, and this is the only place filter state is written.
 function applyFilters(next: VendorFilters) {
-  filters.value = next
+  filters.value = next;
 }
 
 /**
@@ -123,40 +131,49 @@ function applyFilters(next: VendorFilters) {
  * facet under a second name — two controls that could disagree about what
  * "just the gated ones" means. Narrowing the table now narrows the lanes.
  */
-const visibleVendorIds = computed(() => new Set(filteredRows.value.map((r) => r.vendorId)))
+const visibleVendorIds = computed(
+  () => new Set(filteredRows.value.map((r) => r.vendorId)),
+);
 
 const vendorEvents = computed(() =>
   selectedVendorId.value
     ? events.value.filter((e) => e.vendorId === selectedVendorId.value)
     : [],
-)
+);
 
 const graphEvents = computed(() =>
   events.value.filter((e) => visibleVendorIds.value.has(e.vendorId)),
-)
+);
 
-const { nodes, pendingNodes, edges, vendorIds, lanes, showHistory, supersededCount } =
-  useExecutionGraph(graphEvents)
+const {
+  nodes,
+  pendingNodes,
+  edges,
+  vendorIds,
+  lanes,
+  showHistory,
+  supersededCount,
+} = useExecutionGraph(graphEvents);
 
-const replay = useReplay(sessionId.value, refresh)
+const replay = useReplay(sessionId.value, refresh);
 
 const blockedVendorCount = computed(
-  () => vendors.value.filter((v) => v.status === 'blocked').length,
-)
+  () => vendors.value.filter((v) => v.status === "blocked").length,
+);
 
 /** The graph's gate count and the Status facet are the same fact, so the
  *  count applies the filter rather than owning a second one. */
 function filterToAttention() {
-  filters.value = { query: '', statuses: ['blocked'], tiers: [], scopes: [] }
+  filters.value = { query: "", statuses: ["blocked"], tiers: [], scopes: [] };
 }
 
 /* -------------------------------------------------------------------------
  * Layout
  * ---------------------------------------------------------------------- */
 
-const centerRef = ref<HTMLElement | null>(null)
-const vendorSplitRef = ref<HTMLElement | null>(null)
-const graphFullscreen = ref(false)
+const centerRef = ref<HTMLElement | null>(null);
+const vendorSplitRef = ref<HTMLElement | null>(null);
+const graphFullscreen = ref(false);
 
 const {
   taskOpen,
@@ -170,92 +187,94 @@ const {
   resetTaskWidth,
   resetAuditWidth,
   resetVendorPaneHeight,
-} = useDebuggerLayout()
+} = useDebuggerLayout();
 
 function onResizeVendorPane(delta: number) {
-  resizeVendorPane(delta, vendorSplitRef.value?.clientHeight)
+  resizeVendorPane(delta, vendorSplitRef.value?.clientHeight);
 }
 
 /* -------------------------------------------------------------------------
  * Actions
  * ---------------------------------------------------------------------- */
 
-const graphFocusNodeId = ref<string | null>(null)
-const graphFocusVendorRequest = ref<{ vendorId: string; seq: number } | null>(null)
-let focusSeq = 0
+const graphFocusNodeId = ref<string | null>(null);
+const graphFocusVendorRequest = ref<{ vendorId: string; seq: number } | null>(
+  null,
+);
+let focusSeq = 0;
 
 function focusVendorLane(vendorId: string) {
-  focusSeq++
-  graphFocusVendorRequest.value = { vendorId, seq: focusSeq }
+  focusSeq++;
+  graphFocusVendorRequest.value = { vendorId, seq: focusSeq };
 }
 
 function applyViewTransitions(next: View) {
-  if (next === 'table' && graphFullscreen.value) {
-    graphFullscreen.value = false
+  if (next === "table" && graphFullscreen.value) {
+    graphFullscreen.value = false;
   }
-  if (next === 'graph' && taskOpen.value) {
-    taskOpen.value = false
+  if (next === "graph" && taskOpen.value) {
+    taskOpen.value = false;
   }
 }
 
 function setView(next: View) {
-  applyViewTransitions(next)
-  view.value = next
-  syncUrl()
+  applyViewTransitions(next);
+  view.value = next;
+  syncUrl();
   // Arriving at the canvas with a row already chosen should land on that
   // vendor's lane, not wherever the viewport happened to be. Set synchronously
   // — `GraphFocus` reads the request on mount, which is after this.
-  if (next === 'graph' && selectedVendorId.value) {
-    focusVendorLane(selectedVendorId.value)
+  if (next === "graph" && selectedVendorId.value) {
+    focusVendorLane(selectedVendorId.value);
   }
 }
 
 function ensureDetailOpen() {
-  if (!detailOpen.value) detailOpen.value = true
+  if (!detailOpen.value) detailOpen.value = true;
 }
 
 /** A vendor row. Clears the step so the detail panel re-derives its default
  *  for whoever was just chosen. */
 function selectVendor(vendorId: string) {
-  selectedVendorId.value = vendorId
-  selectedEvent.value = null
-  ensureDetailOpen()
-  syncUrl()
+  selectedVendorId.value = vendorId;
+  selectedEvent.value = null;
+  ensureDetailOpen();
+  syncUrl();
 }
 
 /** A generalisation match → that vendor's lane, framed and selected. The
  *  operator decides what to do with it; nothing is applied on their behalf. */
 function openVendorLane(vendorId: string) {
-  selectVendor(vendorId)
-  focusVendorLane(vendorId)
+  selectVendor(vendorId);
+  focusVendorLane(vendorId);
 }
 
 function clearSelection() {
-  selectedVendorId.value = null
-  selectedEvent.value = null
-  syncUrl()
+  selectedVendorId.value = null;
+  selectedEvent.value = null;
+  syncUrl();
 }
 
 /** A graph node or an audit row. Moves the vendor selection with the step, so
  *  switching back to the table lands on the row you were reading. */
 function selectStep(event: TraceEvent) {
-  selectedEvent.value = event
+  selectedEvent.value = event;
   if (selectedVendorId.value !== event.vendorId) {
-    selectedVendorId.value = event.vendorId
-    syncUrl()
+    selectedVendorId.value = event.vendorId;
+    syncUrl();
   }
-  ensureDetailOpen()
+  ensureDetailOpen();
 }
 
 /** Activity row → graph with that step framed and selected. */
 function openActivityInGraph(event: TraceEvent) {
-  selectedEvent.value = event
+  selectedEvent.value = event;
   if (selectedVendorId.value !== event.vendorId) {
-    selectedVendorId.value = event.vendorId
+    selectedVendorId.value = event.vendorId;
   }
-  graphFocusNodeId.value = event.id
-  ensureDetailOpen()
-  setView('graph')
+  graphFocusNodeId.value = event.id;
+  ensureDetailOpen();
+  setView("graph");
 }
 
 /**
@@ -266,10 +285,10 @@ function openActivityInGraph(event: TraceEvent) {
  * at all.
  */
 function debugVendor(vendorId: string) {
-  selectedVendorId.value = vendorId
-  selectedEvent.value = null
-  ensureDetailOpen()
-  setView('graph')
+  selectedVendorId.value = vendorId;
+  selectedEvent.value = null;
+  ensureDetailOpen();
+  setView("graph");
 }
 
 /* -------------------------------------------------------------------------
@@ -278,7 +297,7 @@ function debugVendor(vendorId: string) {
 
 const selectedVendor = computed(
   () => rows.value.find((r) => r.vendorId === selectedVendorId.value) ?? null,
-)
+);
 
 /**
  * What the step panel shows when no step has been clicked.
@@ -290,43 +309,45 @@ const selectedVendor = computed(
  * selected at all.
  */
 const defaultEvent = computed(() => {
-  const chain = activePath(vendorEvents.value)
+  const chain = activePath(vendorEvents.value);
   return (
-    chain.find((e) => e.status === 'blocked') ??
-    chain.find((e) => e.phase === 'decide') ??
+    chain.find((e) => e.status === "blocked") ??
+    chain.find((e) => e.phase === "decide") ??
     chain[0] ??
     blockedEvent.value ??
     null
-  )
-})
+  );
+});
 
-const detailEvent = computed(() => selectedEvent.value ?? defaultEvent.value)
+const detailEvent = computed(() => selectedEvent.value ?? defaultEvent.value);
 const detailRecord = computed(() =>
-  detailEvent.value ? perceivedRecord(events.value, detailEvent.value.vendorId) : null,
-)
-const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null)
+  detailEvent.value
+    ? perceivedRecord(events.value, detailEvent.value.vendorId)
+    : null,
+);
+const effectiveSelectedId = computed(() => detailEvent.value?.id ?? null);
 
 /** A challenge or correction draft belongs to one step. Moving the panel to
  *  another node without resetting would mount the thread on the wrong event. */
 const CORRECTION_UI_STATES = new Set([
-  'discussing',
-  'editing',
-  'submitting',
-  'rejected',
-  'conflict',
-  'notFound',
-  'failed',
-])
+  "discussing",
+  "editing",
+  "submitting",
+  "rejected",
+  "conflict",
+  "notFound",
+  "failed",
+]);
 
 watch(
   () => detailEvent.value?.id,
   (nextId) => {
-    const { eventId } = replay.context.value
-    if (!eventId || nextId === eventId) return
-    if (!CORRECTION_UI_STATES.has(replay.state.value)) return
-    replay.reset()
+    const { eventId } = replay.context.value;
+    if (!eventId || nextId === eventId) return;
+    if (!CORRECTION_UI_STATES.has(replay.state.value)) return;
+    replay.reset();
   },
-)
+);
 
 /* -------------------------------------------------------------------------
  * Headings and announcements
@@ -342,7 +363,9 @@ watch(
  * "your change is in the record" is the one claim this product has to keep
  * making.
  */
-const correctionCount = computed(() => events.value.filter((e) => e.actor === 'human').length)
+const correctionCount = computed(
+  () => events.value.filter((e) => e.actor === "human").length,
+);
 
 /**
  * The run in one line: what the agent finished on its own, what it stopped on,
@@ -355,70 +378,79 @@ const correctionCount = computed(() => events.value.filter((e) => e.actor === 'h
  * more use than a status word.
  */
 const runSummary = computed(() => {
-  const parts = [`${decidedCount.value} of ${rows.value.length} vendors decided`]
+  const parts = [
+    `${decidedCount.value} of ${rows.value.length} vendors decided`,
+  ];
   if (attentionCount.value > 0) {
-    parts.push(`${attentionCount.value} waiting at the review gate`)
+    parts.push(`${attentionCount.value} waiting at the review gate`);
   }
   if (correctionCount.value > 0) {
-    parts.push(`${correctionCount.value} corrected by you`)
+    parts.push(`${correctionCount.value} corrected by you`);
   }
-  return `${parts.join(', ')}.`
-})
+  return `${parts.join(", ")}.`;
+});
 
 const centerTitle = computed(() =>
-  view.value === 'graph' ? 'Execution graph' : 'Worklist',
-)
+  view.value === "graph" ? "Execution graph" : "Worklist",
+);
 
 const centerMeta = computed(() => {
-  if (view.value === 'graph') return `${vendorIds.value.length} vendors`
+  if (view.value === "graph") return `${vendorIds.value.length} vendors`;
   return filteredRows.value.length === rows.value.length
     ? `${rows.value.length} vendors`
-    : `${filteredRows.value.length} of ${rows.value.length} vendors`
-})
+    : `${filteredRows.value.length} of ${rows.value.length} vendors`;
+});
 
-const branchAnnouncement = ref('')
+const branchAnnouncement = ref("");
 const correctionAnnouncement = computed(() =>
-  replay.failure.value ? replay.failure.value.message : branchAnnouncement.value,
-)
+  replay.failure.value
+    ? replay.failure.value.message
+    : branchAnnouncement.value,
+);
 
 /* -------------------------------------------------------------------------
  * Reactions to loaded and refreshed data
  * ---------------------------------------------------------------------- */
 
 watch(events, (list) => {
-  if (!selectedEvent.value) return
-  selectedEvent.value = list.find((e) => e.id === selectedEvent.value!.id) ?? null
-})
+  if (!selectedEvent.value) return;
+  selectedEvent.value =
+    list.find((e) => e.id === selectedEvent.value!.id) ?? null;
+});
 
 /** Vendor to jump to after a correction refresh — cleared once handled. */
-const pendingCorrectionJump = ref<string | null>(null)
+const pendingCorrectionJump = ref<string | null>(null);
 
 watch(
   () => replay.state.value,
   (current, previous) => {
-    if (current === 'applied' && previous === 'submitting') {
-      const corrected = events.value.find((e) => e.id === replay.context.value.eventId)
-      if (corrected) pendingCorrectionJump.value = corrected.vendorId
+    if (current === "applied" && previous === "submitting") {
+      const corrected = events.value.find(
+        (e) => e.id === replay.context.value.eventId,
+      );
+      if (corrected) pendingCorrectionJump.value = corrected.vendorId;
       // The toast is raised at the API boundary in `useReplay`, which is the
       // only place that sees what the correction actually did. This carries
       // the same sentence to the live region so a screen reader hears the
       // outcome rather than a generic "applied".
-      branchAnnouncement.value = `Correction applied. ${replay.lastOutcome.value}`
+      branchAnnouncement.value = `Correction applied. ${replay.lastOutcome.value}`;
     }
-    if (current === 'idle' && previous === 'refreshing') {
+    if (current === "idle" && previous === "refreshing") {
       if (pendingCorrectionJump.value) {
-        const vendorId = pendingCorrectionJump.value
-        pendingCorrectionJump.value = null
-        const liveDecide = activePath(events.value, vendorId).find((e) => e.phase === 'decide')
+        const vendorId = pendingCorrectionJump.value;
+        pendingCorrectionJump.value = null;
+        const liveDecide = activePath(events.value, vendorId).find(
+          (e) => e.phase === "decide",
+        );
         if (liveDecide) {
-          selectedEvent.value = liveDecide
-          graphFocusNodeId.value = liveDecide.id
+          selectedEvent.value = liveDecide;
+          graphFocusNodeId.value = liveDecide.id;
         }
       }
-      branchAnnouncement.value = ''
+      branchAnnouncement.value = "";
     }
   },
-)
+);
 
 /**
  * The table is server-rendered and has no client-only component to prove
@@ -426,14 +458,15 @@ watch(
  * click on the SSR'd markup can land before Vue attaches its handlers. Kept as
  * a visible signal that hydration finished.
  */
-const hydrated = ref(false)
+const hydrated = ref(false);
 
 onMounted(() => {
-  const asked = route.query.view
-  if (typeof asked === 'string' && VIEWS.includes(asked as View)) view.value = asked as View
-  applyViewTransitions(view.value)
-  hydrated.value = true
-})
+  const asked = route.query.view;
+  if (typeof asked === "string" && VIEWS.includes(asked as View))
+    view.value = asked as View;
+  applyViewTransitions(view.value);
+  hydrated.value = true;
+});
 
 /**
  * Opening on the vendor that needs a human is the whole point of the page, but
@@ -445,27 +478,35 @@ onMounted(() => {
 watch(
   [hydrated, rows],
   () => {
-    if (!hydrated.value || selectedVendorId.value || rows.value.length === 0) return
+    if (!hydrated.value || selectedVendorId.value || rows.value.length === 0)
+      return;
 
-    const asked = typeof route.query.vendor === 'string' ? route.query.vendor : null
-    const requested = asked && rows.value.some((r) => r.vendorId === asked) ? asked : null
+    const asked =
+      typeof route.query.vendor === "string" ? route.query.vendor : null;
+    const requested =
+      asked && rows.value.some((r) => r.vendorId === asked) ? asked : null;
 
-    selectedVendorId.value = requested ?? attentionQueue.value[0]?.vendorId ?? null
+    selectedVendorId.value =
+      requested ?? attentionQueue.value[0]?.vendorId ?? null;
 
     // A pasted or reloaded "Debug this run" link has to land framed on its
     // lane, the same as clicking through to it does. `setView` can't do this
     // one — on arrival the vendor isn't resolved until the session responds,
     // which is here.
-    if (view.value === 'graph' && selectedVendorId.value) {
-      focusVendorLane(selectedVendorId.value)
+    if (view.value === "graph" && selectedVendorId.value) {
+      focusVendorLane(selectedVendorId.value);
     }
   },
   { immediate: true },
-)
+);
 </script>
 
 <template>
-  <div class="h-dvh flex flex-col overflow-hidden bg-muted" data-testid="home-shell" :data-hydrated="hydrated">
+  <div
+    class="h-dvh flex flex-col overflow-hidden bg-muted"
+    data-testid="home-shell"
+    :data-hydrated="hydrated"
+  >
     <header
       v-show="!graphFullscreen"
       class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4"
@@ -494,7 +535,9 @@ watch(
           class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted min-w-0"
           data-testid="run-summary"
         >
-          <span class="shrink-0">{{ decidedCount }} of {{ rows.length }} decided</span>
+          <span class="shrink-0"
+            >{{ decidedCount }} of {{ rows.length }} decided</span
+          >
 
           <template v-if="attentionCount">
             <span aria-hidden="true">·</span>
@@ -525,7 +568,7 @@ watch(
       </div>
     </header>
 
-    <p aria-live="polite" class="sr-only">{{ pending ? '' : runSummary }}</p>
+    <p aria-live="polite" class="sr-only">{{ pending ? "" : runSummary }}</p>
     <p aria-live="assertive" class="sr-only">{{ correctionAnnouncement }}</p>
 
     <UAlert
@@ -561,10 +604,10 @@ watch(
       >
         <DebuggerPanelShell
           v-model:open="taskOpen"
-          eyebrow="Agent"
+          eyebrow="Agent details"
           title="Vendor Access Audit"
           collapse-edge="left"
-          rail-label="Agent"
+          rail-label="Agent details"
         >
           <HomeAgentCard
             :vendor-count="rows.length"
@@ -610,10 +653,17 @@ watch(
                 data-testid="graph-attention-eyebrow"
                 @click="filterToAttention"
               >
-                {{ blockedVendorCount }} vendor{{ blockedVendorCount === 1 ? '' : 's' }} at review
-                gate
+                {{ blockedVendorCount }} vendor{{
+                  blockedVendorCount === 1 ? "" : "s"
+                }}
+                at review gate
               </button>
-              <p v-else class="text-xs font-semibold uppercase tracking-wide text-muted">Run</p>
+              <p
+                v-else
+                class="text-xs font-semibold uppercase tracking-wide text-muted"
+              >
+                Run
+              </p>
             </template>
 
             <template #toolbar>
@@ -633,7 +683,9 @@ watch(
                 :active-count="activeFilterCount"
                 :shown-count="filteredRows.length"
                 :total-count="rows.length"
-                :show-superseded-option="view === 'graph' && supersededCount > 0"
+                :show-superseded-option="
+                  view === 'graph' && supersededCount > 0
+                "
                 v-model:show-history="showHistory"
                 :superseded-count="supersededCount"
                 @update:filters="applyFilters"
@@ -688,9 +740,9 @@ watch(
       >
         <DebuggerPanelShell
           v-model:open="detailOpen"
-          :eyebrow="view === 'table' ? 'Vendor decision' : 'Step details'"
+          :eyebrow="view === 'table' ? 'Vendor summary' : 'Step details'"
           collapse-edge="right"
-          rail-label="Detail"
+          rail-label="Vendor summary"
           :scroll-body="view !== 'table'"
           class="h-full"
         >
@@ -708,7 +760,9 @@ watch(
                 />
               </div>
 
-              <div class="min-h-0 flex-1 overflow-hidden flex flex-col border-t border-default">
+              <div
+                class="min-h-0 flex-1 overflow-hidden flex flex-col border-t border-default"
+              >
                 <DebuggerPanelResizeHandle
                   direction="vertical"
                   inline
