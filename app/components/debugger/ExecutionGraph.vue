@@ -11,7 +11,6 @@ import type {
 } from "~~/shared/utils/graph";
 import {
   COLUMN_WIDTH,
-  columnFor,
   edgeSpan,
   GENERATION_OFFSET,
   LANE_PADDING,
@@ -156,7 +155,6 @@ interface LaneTrailMeta {
   trailStart: number;
   /** How much of the sweep this edge takes — its share of the chain's length. */
   trailSpan: number;
-  variant: "flow" | "pending";
 }
 
 /** How long an edge is on the canvas, from the two nodes it joins. */
@@ -174,11 +172,16 @@ function spanOf(edge: GraphEdge): number {
 /**
  * Each edge's slice of one sweep along **the flow that stands**.
  *
- * Walked backwards from the vendor's newest step through incoming `flow` edges,
- * then reversed, then extended forwards through any pending placeholders. On a
- * clean vendor that is the whole chain. On a corrected one it is only the branch
- * that survived: the marker runs `perceive → decide (Operator) → act → observe`
- * and leaves the superseded pass alone.
+ * Walked backwards from the vendor's newest step through incoming `flow`
+ * edges, then reversed. On a clean vendor that is the whole chain. On a
+ * corrected one it is only the branch that survived: the marker runs
+ * `perceive → decide (Operator) → act → observe` and leaves the superseded
+ * pass alone.
+ *
+ * Deliberately stops at the last step that actually ran — it doesn't extend
+ * into the dashed `pending` edges ahead of it. Those phases haven't happened
+ * yet, and a comet sweeping through them read as work already under way
+ * rather than as the placeholder it is.
  *
  * Walking the live path pairwise instead — what this did — swept every edge in
  * the lane, so a corrected vendor's marker traced the run it had *replaced* as
@@ -211,26 +214,6 @@ const laneTrailMeta = computed(() => {
     current = incoming.source;
   }
 
-  const vendorPending = props.pendingNodes
-    .filter((n) => n.data.vendorId === vendorId)
-    .sort((a, b) => columnFor(a.data.phase) - columnFor(b.data.phase));
-
-  let previous = live[live.length - 1];
-  if (previous) {
-    let previousPhase = previous.phase;
-    let previousId: string = previous.id;
-    for (const pending of vendorPending) {
-      const edge = props.edges.find(
-        (e) => e.id === `pending-${previousId}-${pending.id}`,
-      );
-      if (edge) {
-        chain.push({ edge, span: edgeSpan(previousPhase, pending.data.phase) });
-        previousPhase = pending.data.phase;
-        previousId = pending.id;
-      }
-    }
-  }
-
   const total = chain.reduce((sum, link) => sum + link.span, 0);
   if (total === 0) return map;
 
@@ -239,7 +222,6 @@ const laneTrailMeta = computed(() => {
     map.set(edge.id, {
       trailStart: travelled / total,
       trailSpan: span / total,
-      variant: edge.kind === "pending" ? "pending" : "flow",
     });
     travelled += span;
   }

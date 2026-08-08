@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { CriterionResult, TraceEvent } from "~~/shared/types/events";
 import type { ChallengeMessage } from "~~/shared/utils/challenge";
-import { activePath, type PerceivedRecord } from "~~/shared/utils/events";
+import type { PerceivedRecord } from "~~/shared/utils/events";
 import { generalizeCorrection } from "~~/shared/utils/generalize";
-import { columnFor, cycleIndex, PHASE_SEQUENCE } from "~~/shared/utils/graph";
+import { columnFor, PHASE_SEQUENCE } from "~~/shared/utils/graph";
 import type { NodeTone } from "~/composables/useStatusTone";
 
 const { displayLocalTime } = useLocalTimeDisplay();
@@ -218,21 +218,15 @@ const disputedCriterionOptions = computed(() => {
 });
 
 /**
- * "Step 2 of 4", or "Pass 2 · Step 3 of 4" once the loop has run twice.
- *
- * Used to read `Step {{ event.sequence }} of 4`, which was true only while a
- * vendor ran the loop exactly once. A compensating correction appends a second
- * pass, and that rendered as "Step 7 of 4".
+ * "Step 2 of 4" — the phase's column position, not a count of how many times
+ * the loop has run. Used to read `Step {{ event.sequence }} of 4`, which was
+ * true only while a vendor ran the loop exactly once: a compensating
+ * correction appends a second pass, and that rendered as "Step 7 of 4".
  */
 const stepLabel = computed(() => {
   if (!props.event) return "";
   const step = columnFor(props.event.phase) + 1;
-  const live = props.events
-    ? activePath(props.events, props.event.vendorId)
-    : [];
-  const pass = cycleIndex(live, props.event) + 1;
-  const of = `Step ${step} of ${PHASE_SEQUENCE.length}`;
-  return pass > 1 ? `Pass ${pass} · ${of}` : of;
+  return `Step ${step} of ${PHASE_SEQUENCE.length}`;
 });
 
 /** What an act did, in a phrase — for naming it before it gets reversed. */
@@ -436,22 +430,22 @@ const { slideUp } = useMotionPresets();
               />
               <span v-if="confidenceBadge" aria-hidden="true">·</span>
               <span class="truncate">{{ vendorName }}</span>
-              <span aria-hidden="true">·</span>
-              <span
-                :class="
-                  event.actor === 'human'
-                    ? 'font-medium text-cobalt-600 dark:text-cobalt-300'
-                    : ''
-                "
-              >
-                {{
-                  event.actor === "human"
-                    ? "Corrected by an operator"
-                    : AGENT_NAME
-                }}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{{ displayLocalTime(event.createdAt) }}</span>
+              <template v-if="event.actor === 'human'">
+                <span aria-hidden="true">·</span>
+                <span
+                  :class="
+                    event.actor === 'human'
+                      ? 'font-medium text-cobalt-600 dark:text-cobalt-300'
+                      : ''
+                  "
+                >
+                  {{
+                    event.actor === "human" ? "Corrected by an operator" : ""
+                  }}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{{ displayLocalTime(event.createdAt) }}</span>
+              </template>
             </p>
           </div>
 
@@ -659,16 +653,24 @@ const { slideUp } = useMotionPresets();
             />
             Documents on file ({{ documents.length }})
           </summary>
+          <!-- `divide-y` owns the line between entries — and in this Tailwind
+               build it draws that line as each item's own *bottom* edge (all
+               but the last child), not the next item's top edge. Each `<li>`
+               below claims only its side and top edges, never bottom, so its
+               own border-colour can't land on the same property as the
+               divider's and win the cascade — which is what a plain `border`
+               (every side, `border-b` included) did: it painted every edge
+               transparent at rest and silently erased the line under it. -->
           <ul class="mt-2 divide-y divide-default">
             <li
               v-for="doc in documents"
               :id="`doc-${doc.type}`"
               :key="doc.type"
-              class="rounded-[--ui-radius] border px-3 py-2 transition-colors duration-200"
+              class="rounded-[--ui-radius] border-x border-t px-3 py-2 transition-colors duration-200"
               :class="
                 highlightedDoc === doc.type
-                  ? 'bg-elevated border-border-accented'
-                  : 'border-transparent'
+                  ? 'bg-elevated border-x-border-accented border-t-border-accented'
+                  : 'border-x-transparent border-t-transparent'
               "
             >
               <div class="flex items-baseline justify-between gap-2">

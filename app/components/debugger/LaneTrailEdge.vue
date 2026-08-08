@@ -13,17 +13,13 @@ const EDGE_CORNER_RADIUS = 12;
 const LANE_TRAIL_DURATION = 2.5;
 
 /** Fixed comet length in screen pixels — independent of edge geometry. */
-const TRAIL_COMET_PX = 24;
+const TRAIL_COMET_PX = 14;
 
 /** Fallback until `getTotalLength()` measures the bezier. */
 const DEFAULT_GEO_LENGTH = 40;
 
 const edgePath = computed(() =>
   getSmoothStepPath({ ...props, borderRadius: EDGE_CORNER_RADIUS }),
-);
-
-const variant = computed(
-  () => (props.data?.variant as "flow" | "pending") ?? "flow",
 );
 
 /** Where this edge's slice of the sweep starts, as a fraction of the sweep. */
@@ -61,15 +57,17 @@ const dashFraction = computed(() =>
  * The comet is drawn from this many strokes, head to tail.
  *
  * Three read as three dashes — the steps band, because each is a dash long and
- * they only abut. Eight at half-overlap put a colour step every half dash,
- * which at these edge lengths is a couple of pixels: the eye reads a ramp
- * rather than a stack.
+ * they only abut. Eight at half-overlap still left a visible seam between
+ * strokes — a shorter comet has less room to hide the same eight steps in, so
+ * this doubled to sixteen at a tighter overlap: twice the layers over roughly
+ * the same total tail length halves the colour jump between neighbours.
  */
-const TRAIL_LAYERS = 8;
+const TRAIL_LAYERS = 16;
 
 /** Fraction of a dash each layer sits behind the one ahead of it. Below 1 the
- *  strokes overlap, and overlapping is what stops the ramp banding. */
-const TRAIL_OVERLAP = 0.5;
+ *  strokes overlap, and overlapping is what stops the ramp banding — tight
+ *  enough here that consecutive layers overlap by more than two thirds. */
+const TRAIL_OVERLAP = 0.3;
 
 /**
  * Falloff curve. `1` would be a straight ramp; above it the head keeps its
@@ -77,10 +75,13 @@ const TRAIL_OVERLAP = 0.5;
  */
 const TRAIL_FALLOFF = 1.4;
 
-/** The colour the trail falls off *from*. */
-const trailColour = computed(() =>
-  variant.value === "pending" ? "var(--ui-text-dimmed)" : "var(--ui-primary)",
-);
+/**
+ * The colour the trail falls off *from*. Always the live-flow blue — this
+ * edge only ever renders for a step that has actually run; the trail stops
+ * before the dashed `pending` edges ahead of it (see `laneTrailMeta` in
+ * `ExecutionGraph.vue`), so there's no "pending" variant left to draw.
+ */
+const trailColour = "var(--ui-primary)";
 
 /**
  * One stroke of the comet. `index` is 0 at the head.
@@ -119,14 +120,14 @@ function layerStyle(index: number) {
   const crossing = LANE_TRAIL_DURATION * span;
 
   // Behind the head by a fraction of a dash. `dash * crossing` is the time to
-  // travel the comet's own 24px, so with a constant speed this lag is the same
-  // number of pixels on every edge, however long it is.
+  // travel the comet's own `TRAIL_COMET_PX`, so with a constant speed this lag
+  // is the same number of pixels on every edge, however long it is.
   const lag = index * dash * TRAIL_OVERLAP * crossing;
   const strength = (1 - t) ** TRAIL_FALLOFF;
   const pattern = 1 / span;
 
   return {
-    stroke: `color-mix(in srgb, ${trailColour.value} ${(strength * 100).toFixed(1)}%, transparent)`,
+    stroke: `color-mix(in srgb, ${trailColour} ${(strength * 100).toFixed(1)}%, transparent)`,
     strokeWidth: 2 - 1.1 * t,
     strokeDasharray: `${dash} ${Math.max(dash, pattern - dash)}`,
     animationDuration: `${LANE_TRAIL_DURATION}s`,
@@ -135,19 +136,10 @@ function layerStyle(index: number) {
   };
 }
 
-const baseStyle = computed(() => {
-  if (variant.value === "pending") {
-    return {
-      stroke: "var(--graph-edge)",
-      strokeDasharray: "2 4",
-      strokeWidth: 1.5,
-    };
-  }
-  // The line the comet travels along, matched to every unselected edge around
-  // it. The comet itself stays `--ui-primary` — the cobalt this blue is drawn
-  // from — so it still reads as brighter than the path it's crossing.
-  return { stroke: "var(--graph-edge)", strokeWidth: 1.5 };
-});
+// The line the comet travels along, matched to every unselected edge around
+// it. The comet itself stays `--ui-primary` — the cobalt this blue is drawn
+// from — so it still reads as brighter than the path it's crossing.
+const baseStyle = { stroke: "var(--graph-edge)", strokeWidth: 1.5 };
 </script>
 
 <template>

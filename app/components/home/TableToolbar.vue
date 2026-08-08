@@ -153,18 +153,6 @@ function onScopesChange(value: string[]) {
       </template>
     </UPopover>
 
-    <UCheckbox
-      v-if="showSupersededOption"
-      v-model="showHistory"
-      size="sm"
-      label="Show superseded history"
-    >
-      <template v-if="supersededCount" #label>
-        Show superseded history
-        <span class="text-xs text-muted">({{ supersededCount }})</span>
-      </template>
-    </UCheckbox>
-
     <div class="ml-auto flex items-center gap-2">
       <p
         v-if="shownCount !== totalCount"
@@ -181,6 +169,22 @@ function onScopesChange(value: string[]) {
       >
         Clear {{ activeCount }}
       </UButton>
+      <div
+        v-if="activeCount && showSupersededOption"
+        class="h-4 w-px bg-border"
+        aria-hidden="true"
+      />
+      <UCheckbox
+        v-if="showSupersededOption"
+        v-model="showHistory"
+        size="sm"
+        label="Show superseded history"
+      >
+        <template v-if="supersededCount" #label>
+          Show superseded history
+          <span class="text-xs text-muted">({{ supersededCount }})</span>
+        </template>
+      </UCheckbox>
     </div>
   </div>
 </template>
