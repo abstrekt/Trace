@@ -156,7 +156,7 @@ export function useStatusTone() {
     return {
       badge: "",
       text: "text-muted",
-      icon: "i-lucide-circle-check",
+      icon: "i-lucide-shield-check",
       label,
     };
   }

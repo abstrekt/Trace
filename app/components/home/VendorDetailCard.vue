@@ -87,13 +87,24 @@ const { nodeTone, rowTone, decisionTone, confidenceTone } = useStatusTone();
       <p class="text-xs font-semibold uppercase tracking-wide text-muted">
         This run
       </p>
-      <UiStatusBadge
-        v-if="vendor.recommendation"
-        variant="plain"
-        :label="decisionTone(vendor.recommendation).label"
-        :tone="decisionTone(vendor.recommendation).text"
-        :icon="decisionTone(vendor.recommendation).icon"
-      />
+      <span class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <UiStatusBadge
+          v-if="vendor.recommendation"
+          variant="plain"
+          :label="decisionTone(vendor.recommendation).label"
+          :tone="decisionTone(vendor.recommendation).text"
+          :icon="decisionTone(vendor.recommendation).icon"
+        />
+        <template v-if="vendor.correctedByOperator">
+          <span aria-hidden="true" class="text-muted">·</span>
+          <UiStatusBadge
+            variant="plain"
+            :label="actorLabel('human')"
+            icon="i-lucide-user"
+            tone="text-primary"
+          />
+        </template>
+      </span>
       <p v-if="vendor.reasoning" class="text-sm text-muted">
         {{ vendor.reasoning }}
       </p>
@@ -116,8 +127,9 @@ const { nodeTone, rowTone, decisionTone, confidenceTone } = useStatusTone();
 
     <UButton
       size="xs"
-      variant="subtle"
-      icon="i-lucide-bug"
+      variant="outline"
+      color="neutral"
+      icon="i-lucide-hat-glasses"
       block
       :data-testid="`debug-detail-${vendor.vendorId}`"
       @click="$emit('debug', vendor.vendorId)"

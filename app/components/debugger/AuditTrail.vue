@@ -8,7 +8,7 @@ import {
 import { buildAuditExport } from "~~/shared/utils/auditExport";
 import type { TraceEvent } from "~~/shared/types/events";
 import { auditTrail } from "~~/shared/utils/events";
-import { actorLabel, toIsoTimestamp } from "~~/shared/utils/labels";
+import { actorIcon, actorLabel, toIsoTimestamp } from "~~/shared/utils/labels";
 import { vendorById } from "~~/fixtures/vendors";
 
 const props = defineProps<{
@@ -51,10 +51,6 @@ const activityFilters: { id: AuditActivityFilter; label: string }[] = [
   { id: "human", label: "Human actions" },
   { id: "superseded", label: "Superseded" },
 ];
-
-function actorIcon(actor: TraceEvent["actor"]) {
-  return actor === "human" ? "i-lucide-user" : "i-lucide-bot";
-}
 
 function vendorName(id: string) {
   return vendorById(id)?.name ?? id;

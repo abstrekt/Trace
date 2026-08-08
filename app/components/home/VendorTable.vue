@@ -231,14 +231,25 @@ const summaryTooltipUi = {
           </span>
         </td>
         <td class="px-4 py-3.5">
-          <UiStatusBadge
-            v-if="row.recommendation"
-            variant="plain"
-            :label="decisionTone(row.recommendation).label"
-            :tone="decisionTone(row.recommendation).text"
-            :icon="decisionTone(row.recommendation).icon"
-          />
-          <span v-else class="text-muted">—</span>
+          <div class="flex flex-col items-start gap-1">
+            <UiStatusBadge
+              v-if="row.recommendation"
+              variant="plain"
+              :label="decisionTone(row.recommendation).label"
+              :tone="decisionTone(row.recommendation).text"
+              :icon="decisionTone(row.recommendation).icon"
+            />
+            <span v-else class="text-muted">—</span>
+            <!-- Only the deviation is ever named — see the Agent-column note
+                 in useAuditRows.ts. Nothing renders on an agent-authored row. -->
+            <UiStatusBadge
+              v-if="row.correctedByOperator"
+              variant="plain"
+              :label="actorLabel('human')"
+              icon="i-lucide-user"
+              tone="text-muted"
+            />
+          </div>
         </td>
         <td class="px-4 py-3.5 whitespace-nowrap">
           <UiStatusBadge
@@ -283,8 +294,9 @@ const summaryTooltipUi = {
             <UTooltip text="Debug this run">
               <UButton
                 size="xs"
-                icon="i-lucide-bug"
-                variant="subtle"
+                icon="i-lucide-hat-glasses"
+                variant="outline"
+                color="neutral"
                 aria-label="Debug this run"
                 :data-testid="`debug-${row.vendorId}`"
                 @click.stop="$emit('debug', row.vendorId)"

@@ -54,6 +54,11 @@ export interface VendorRow {
   /** The `decide` event this row summarises — the handle anything that needs
    *  to address the decision itself (challenge, deep link) hangs off. */
   decisionEventId?: string;
+  /** Whether the live decision was written by an operator, not the agent —
+   *  see `isHumanAction`. Only the deviation is ever rendered from this: an
+   *  agent-authored row states nothing extra, the same reason the table
+   *  dropped its own Agent column. */
+  correctedByOperator: boolean;
 }
 
 /**
@@ -131,6 +136,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
         confidence: output?.confidence,
         decidedAt: v.decision?.createdAt,
         decisionEventId: v.decision?.id,
+        correctedByOperator: v.decision ? isHumanAction(v.decision) : false,
       };
     }),
   );
@@ -224,19 +230,6 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     () => rows.value.filter((r) => r.status === "done").length,
   );
 
-  /** The most recent decision in the run — not `rows[0]`'s, which is just
-   *  whichever vendor the fixture happens to list first. */
-  const lastRunAt = computed(() => {
-    let latest: Date | undefined;
-    for (const row of rows.value) {
-      if (!row.decidedAt) continue;
-      const at = new Date(row.decidedAt);
-      if (Number.isNaN(at.getTime())) continue;
-      if (!latest || at > latest) latest = at;
-    }
-    return latest;
-  });
-
   return {
     rows,
     filters,
@@ -247,6 +240,5 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
     attentionQueue,
     attentionCount,
     decidedCount,
-    lastRunAt,
   };
 }

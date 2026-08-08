@@ -72,6 +72,10 @@ export function actorLabel(actor: string): string {
   return ACTOR_LABELS[actor] ?? titleize(actor);
 }
 
+export function actorIcon(actor: string): string {
+  return actor === "human" ? "i-lucide-user" : "i-lucide-bot";
+}
+
 const RECOMMENDATION_LABELS: Record<string, string> = {
   retain: "Retain access",
   revoke: "Revoke access",

@@ -116,7 +116,6 @@ const {
   attentionQueue,
   attentionCount,
   decidedCount,
-  lastRunAt,
 } = useAuditRows(vendors);
 
 // The filter panel never mutates what it's given — it hands back a whole new
@@ -355,24 +354,43 @@ watch(
  * `human` event — the replacement decision — while its replayed continuation
  * stays `agent`, so this counts overrides rather than rows touched.
  *
- * Stated in the header because nowhere else in the chrome says it: the toast
- * fades and the graph marks only the edge you happen to be looking at, and
- * "your change is in the record" is the one claim this product has to keep
- * making.
+ * Stated in the Run overview panel because nowhere else in the chrome says
+ * it: the toast fades and the graph marks only the edge you happen to be
+ * looking at, and "your change is in the record" is the one claim this
+ * product has to keep making.
  */
 const correctionCount = computed(
   () => events.value.filter((e) => e.actor === "human").length,
 );
 
 /**
+ * When this run began — the earliest event's timestamp. Not `useAuditRows`'
+ * old `lastRunAt` (max of decidedAt — the *most recent* decision, a
+ * different fact). Seed data stamps every event `session start + index × 1s`
+ * purely to break insert-order ties (see `server/utils/seed.ts`), so the
+ * very first event's `createdAt` *is* the session's real creation instant —
+ * an honest value, not a derived one.
+ */
+const runStartedAt = computed(() => {
+  let earliest: Date | undefined;
+  for (const e of events.value) {
+    const at = new Date(e.createdAt);
+    if (Number.isNaN(at.getTime())) continue;
+    if (!earliest || at < earliest) earliest = at;
+  }
+  return earliest;
+});
+
+/**
  * The run in one line: what the agent finished on its own, what it stopped on,
  * and what you changed.
  *
- * Prose for the live region; the header renders the same facts as segments so
- * the gate count can be the filter it already is elsewhere. It leads with the
- * decided count rather than with "Paused" — twelve of fifteen decided is a run
- * that mostly worked and escalated the rest, which is both more accurate and
- * more use than a status word.
+ * Prose for the sr-only live region only — the same facts render as segments
+ * in the Run overview panel, where the gate count is the filter it
+ * already is elsewhere. Leads with the decided count rather than with
+ * "Paused" — twelve of fifteen decided is a run that mostly worked and
+ * escalated the rest, which is both more accurate and more use than a status
+ * word.
  */
 const runSummary = computed(() => {
   const parts = [
@@ -390,9 +408,6 @@ const runSummary = computed(() => {
 const centerTitle = computed(() =>
   view.value === "graph" ? "Execution graph" : "Worklist",
 );
-
-const { sessionTone } = useStatusTone();
-const sessionStatus = computed(() => sessionTone(status.value));
 
 /** Both views count the same narrowed set, and say so the same way — the graph
  *  used to report a bare lane count that read as a total. */
@@ -515,54 +530,26 @@ watch(
       class="border-b border-default bg-default px-4 py-3 flex items-center justify-between gap-4"
     >
       <div class="flex items-center gap-3 min-w-0">
-        <h1 class="text-base font-semibold shrink-0">Trace</h1>
-
-        <div
-          v-if="!pending && !error"
-          class="h-4 w-px shrink-0 bg-border"
-          aria-hidden="true"
-        />
-
-        <!--
-          The run's state, stated once.
-
-          This used to be a `NEEDS ATTENTION` badge beside a sentence reading
-          "3 vendors need your review" — the same fact twice, 8px apart, while
-          the count appeared three more times in the agent panel, the graph
-          eyebrow and every gated row. The badge went; what's left is the two
-          things nothing else on screen said: how much the agent finished, and
-          how much you changed.
-        -->
-        <p
-          v-if="!pending && !error"
-          class="flex flex-wrap items-center gap-x-1.5 text-sm text-muted min-w-0"
-          data-testid="run-summary"
-        >
-          <span class="shrink-0"
-            >{{ decidedCount }} of {{ rows.length }} decided</span
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Waypoints, not a generic mark — the product name and the
+               execution graph both are literally a traced path through
+               nodes. -->
+          <span
+            class="flex size-7 shrink-0 items-center justify-center rounded-[--ui-radius] bg-primary text-inverted"
+            aria-hidden="true"
           >
+            <UIcon name="i-lucide-waypoints" class="size-4" />
+          </span>
+          <h1 class="text-base font-semibold">Trace</h1>
+        </div>
 
-          <template v-if="attentionCount">
-            <span aria-hidden="true">·</span>
-            <!-- The same action as the graph panel's eyebrow: a gate count you
-                 can click narrows the run to the gated set. -->
-            <button
-              type="button"
-              class="shrink-0 rounded font-medium text-warning hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              :aria-label="`Show only the ${attentionCount} vendors at the review gate`"
-              data-testid="header-gate-count"
-              @click="filterToAttention"
-            >
-              {{ attentionCount }} at the review gate
-            </button>
-          </template>
+        <div class="h-6 w-px shrink-0 bg-border" aria-hidden="true" />
 
-          <template v-if="correctionCount">
-            <span aria-hidden="true">·</span>
-            <span class="shrink-0" data-testid="correction-count">
-              {{ correctionCount }} corrected
-            </span>
-          </template>
+        <!-- Product identity only — the run's own state (decided/gated/
+             corrected) moved into the Run overview panel, which now
+             carries what this used to state here. -->
+        <p class="text-sm text-muted truncate">
+          An execution debugger for AI agents
         </p>
       </div>
 
@@ -607,15 +594,15 @@ watch(
       >
         <DebuggerPanelShell
           v-model:open="taskOpen"
-          eyebrow="Audit details"
-          title="Vendor Access Audit"
+          eyebrow="Run overview"
           collapse-edge="left"
-          rail-label="Audit details"
         >
           <HomeAgentCard
             :vendor-count="rows.length"
+            :decided-count="decidedCount"
             :attention-count="attentionCount"
-            :last-run-at="lastRunAt"
+            :correction-count="correctionCount"
+            :started-at="runStartedAt"
             @open-queue="filterToAttention"
           />
         </DebuggerPanelShell>
@@ -650,32 +637,6 @@ watch(
             :scroll-body="false"
             class="h-full"
           >
-            <!--
-              The run's own state — the one thing `deriveSessionStatus`
-              produces and nowhere else on screen says.
-
-              This slot used to hold a second gate-count filter button, 60px
-              below the header's, saying the same sentence; and because it read
-              the *unfiltered* run, narrowing the table to nothing still
-              claimed four vendors were waiting. The header owns the count and
-              the action on it. What belongs here is the coarser fact: whether
-              the agent is planning, running, blocked or done.
-            -->
-            <template #eyebrow>
-              <p
-                class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide"
-                :class="sessionStatus.text"
-                data-testid="session-status"
-              >
-                <UIcon
-                  :name="sessionStatus.icon"
-                  class="size-3 shrink-0"
-                  aria-hidden="true"
-                />
-                <span>Run {{ sessionStatus.label }}</span>
-              </p>
-            </template>
-
             <template #toolbar>
               <UiSegmentedControl
                 label="Representation"
