@@ -144,6 +144,12 @@ html {
   --paper-agent-bg: #e7f2ec;
   --paper-agent-border: #b8dcc8;
   --paper-agent-text: #256f47;
+  /* Operator identity chip — same construction, cobalt instead of green.
+     Values are the app's own --color-cobalt-100/300/800 steps (written as
+     literals here, matching every other pair in this block). */
+  --paper-operator-bg: #e5ecfa;
+  --paper-operator-border: #9bbaf0;
+  --paper-operator-text: #0036a3;
 
   /* Dropdown / overflow menu — Paper ZPI-0 (11px panel, 7px item rows). */
   --paper-menu-radius: 11px;
@@ -280,6 +286,9 @@ html {
   --paper-agent-bg: #1a2e24;
   --paper-agent-border: #2e4a38;
   --paper-agent-text: #8fd4a8;
+  --paper-operator-bg: #041c4f;
+  --paper-operator-border: #0044cc;
+  --paper-operator-text: #9bbaf0;
 
   --paper-menu-border: var(--ui-border);
   --paper-menu-shadow: 0 12px 28px #00000040, 0 2px 6px #00000026;
@@ -381,23 +390,77 @@ input[type="radio"]:not(:disabled) {
   }
 }
 
+/* Selected graph node beacon — outer ring expands and fades. color-mix only
+   (no opacity) so AA-tuned tokens hold; border chrome stays on NODE_CHROME. */
+@keyframes graph-node-beacon {
+  0% {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 1px
+        color-mix(in srgb, var(--graph-node-selected-ring) 45%, transparent);
+  }
+  100% {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 5px
+        color-mix(in srgb, var(--graph-node-selected-ring) 0%, transparent);
+  }
+}
+
+@keyframes graph-node-beacon-warning {
+  0% {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 1px color-mix(in srgb, var(--ui-warning) 45%, transparent);
+  }
+  100% {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 5px color-mix(in srgb, var(--ui-warning) 0%, transparent);
+  }
+}
+
 .animate-blocked-pulse {
   animation: blocked-pulse 1.8s ease-out 2;
 }
 
-/* Selected graph node — transform only, no opacity (AA constraint). */
-@keyframes node-select-pulse {
+/* Challenge thread — pending agent turn. Transform only (AA constraint). */
+@keyframes challenge-dot-pulse {
   0%,
   100% {
     transform: scale(1);
   }
   50% {
-    transform: scale(1.02);
+    transform: scale(0.55);
   }
 }
 
-.animate-node-select {
-  animation: node-select-pulse 200ms ease-out;
+.challenge-pending-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.challenge-pending-dots span {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 9999px;
+  background-color: var(--paper-agent-text);
+  animation: challenge-dot-pulse 1s ease-in-out infinite;
+}
+
+.challenge-pending-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.challenge-pending-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .challenge-pending-dots span {
+    animation: none !important;
+  }
 }
 
 .bg-canvas {
@@ -572,6 +635,27 @@ input[type="radio"]:not(:disabled) {
   color: var(--paper-agent-text);
 }
 
+/* Pending agent turn in the challenge thread — not yet the committed reply.
+   Dashed, same idiom as the graph's superseded-node border, not an opacity
+   dim (opacity is reserved for the transform-only motion rule's failure
+   mode, so it isn't repurposed for a steady-state look either). */
+.paper-agent-chip--pending {
+  border-style: dashed;
+}
+
+.paper-operator-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--paper-operator-border);
+  background-color: var(--paper-operator-bg);
+  color: var(--paper-operator-text);
+}
+
 /* Paper checkbox — flat squircle, cobalt checked fill, thick rounded check. */
 [role="checkbox"][data-slot="base"] {
   border-radius: var(--paper-checkbox-radius);
@@ -674,6 +758,36 @@ input[type="radio"]:not(:disabled) {
 
 .graph-node:hover {
   box-shadow: var(--graph-node-shadow-hover);
+}
+
+/* Selected node — always-on beacon so the active step reads at lane scale. */
+.graph-node-selected {
+  z-index: 1;
+  animation: graph-node-beacon 2s ease-out infinite;
+}
+
+/* Blocked cards keep amber fill — warning beacon matches NODE_CHROME. */
+.graph-node-selected-warning {
+  animation: graph-node-beacon-warning 2s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-node-selected,
+  .graph-node-selected.graph-node-selected-warning {
+    animation: none !important;
+  }
+
+  .graph-node-selected {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 3px var(--graph-node-selected-ring);
+  }
+
+  .graph-node-selected-warning {
+    box-shadow:
+      var(--graph-node-shadow-hover),
+      0 0 0 3px var(--ui-warning);
+  }
 }
 
 /* Icon rail down the leading edge. Its radius is the card's less the 1px

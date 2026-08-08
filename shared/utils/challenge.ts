@@ -25,6 +25,8 @@ export type ChallengeRole = "operator" | "agent";
 export interface ChallengeMessage {
   role: ChallengeRole;
   content: string;
+  /** ISO instant — set when the turn lands; omitted on older stored transcripts. */
+  createdAt?: string;
 }
 
 /** What the agent proposes the operator submit. Never applied automatically. */
@@ -117,6 +119,11 @@ export const MAX_CHALLENGE_TURNS = 12;
 export function isChallengeMessage(value: unknown): value is ChallengeMessage {
   if (!value || typeof value !== "object") return false;
   const candidate = value as Record<string, unknown>;
+  if (
+    candidate.createdAt !== undefined &&
+    typeof candidate.createdAt !== "string"
+  )
+    return false;
   return (
     (candidate.role === "operator" || candidate.role === "agent") &&
     typeof candidate.content === "string" &&
@@ -124,11 +131,26 @@ export function isChallengeMessage(value: unknown): value is ChallengeMessage {
   );
 }
 
+function normalizeMessage(m: ChallengeMessage): ChallengeMessage {
+  const message: ChallengeMessage = {
+    role: m.role,
+    content: m.content.trim(),
+  };
+  if (
+    m.createdAt &&
+    typeof m.createdAt === "string" &&
+    !Number.isNaN(Date.parse(m.createdAt))
+  ) {
+    message.createdAt = m.createdAt;
+  }
+  return message;
+}
+
 /** Keeps the most recent turns, so a long thread truncates from the front. */
 export function boundedThread(messages: unknown): ChallengeMessage[] {
   if (!Array.isArray(messages)) return [];
   return messages
     .filter(isChallengeMessage)
-    .map((m) => ({ role: m.role, content: m.content.trim() }))
+    .map(normalizeMessage)
     .slice(-MAX_CHALLENGE_TURNS);
 }

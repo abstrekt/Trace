@@ -143,39 +143,16 @@ const hasStatusFill = computed(
 
 const selectedClasses = computed(() => {
   if (!props.selected) return "";
-  // Blocked cards already carry amber border + fill — cobalt selection ring reads as a
-  // second, conflicting signal. Warning ring matches NODE_CHROME instead.
-  const ringColor = hasStatusFill.value
-    ? "ring-[var(--ui-warning)]"
-    : "ring-[var(--graph-node-selected-ring)]";
-  // Ring only. This used to append `shadow-[0_0_0_1px_…]` for a second outline,
-  // which — `box-shadow` being one property — replaced the node's resting
-  // shadow, so selecting a card was also the one thing that flattened it onto
-  // the canvas.
-  const ring = `ring-2 ring-inset ${ringColor}`;
-  if (hasStatusFill.value) return ring;
-  return `${ring} bg-elevated`;
+  // Blocked cards already carry amber border + fill — cobalt outline would read
+  // as a second, conflicting signal. Warning outline matches NODE_CHROME instead.
+  if (hasStatusFill.value)
+    return "graph-node-selected graph-node-selected-warning";
+  return "graph-node-selected bg-elevated";
 });
 
 /** Blocked is the moment this node needs a human — draw the eye once, not forever. */
-const pulseBlocked = computed(() => chrome.value.pulse === true);
-
-const selectAnimating = ref(false);
-/** Cleared on unmount and re-entry: a lane re-renders while the pulse is
- *  running whenever a correction lands, and the old timer would otherwise fire
- *  into a card that no longer exists. */
-let selectTimer: ReturnType<typeof setTimeout> | undefined;
-
-watch(
-  () => props.selected,
-  (isSelected) => {
-    if (!isSelected) return;
-    clearTimeout(selectTimer);
-    selectAnimating.value = true;
-    selectTimer = setTimeout(() => {
-      selectAnimating.value = false;
-    }, 200);
-  },
+const pulseBlocked = computed(
+  () => chrome.value.pulse === true && !props.selected,
 );
 
 /**
@@ -231,7 +208,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  clearTimeout(selectTimer);
   window.removeEventListener("resize", updatePopoverPosition);
   window.removeEventListener("scroll", updatePopoverPosition, true);
 });
@@ -256,7 +232,6 @@ onUnmounted(() => {
       // its cards share a bottom edge as well as a top one.
       isGatedDecide ? 'h-24' : 'h-16',
       selectedClasses,
-      selectAnimating ? 'animate-node-select' : '',
       pulseBlocked ? 'animate-blocked-pulse' : '',
     ]"
   >

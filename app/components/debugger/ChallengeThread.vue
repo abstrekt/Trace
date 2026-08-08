@@ -17,6 +17,8 @@ const props = defineProps<{
   replay: ReturnType<typeof useReplay>;
   /** Documents the run perceived — chips resolve against these. */
   documents?: { type: string; [key: string]: unknown }[];
+  /** Empty-thread prompts — clicking one pre-fills the composer. */
+  starters?: string[];
 }>();
 
 const draft = ref("");
@@ -29,6 +31,9 @@ const asking = computed(() => props.replay.isAsking.value);
 const error = computed(() => props.replay.threadError.value);
 
 const canSend = computed(() => draft.value.trim().length > 0 && !asking.value);
+const showEmptyState = computed(
+  () => thread.value.length === 0 && !asking.value,
+);
 
 /**
  * The thread is capped server-side at `MAX_CHALLENGE_TURNS` messages, kept
@@ -43,6 +48,11 @@ function send() {
   if (!canSend.value) return;
   props.replay.message(draft.value.trim());
   draft.value = "";
+}
+
+function applyStarter(text: string) {
+  draft.value = text;
+  nextTick(() => composer.value?.textareaRef?.focus());
 }
 
 /**
@@ -88,47 +98,73 @@ const { slideUp } = useMotionPresets();
 </script>
 
 <template>
-  <div class="space-y-3">
-    <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-      Challenge this decision
-    </p>
+  <div
+    class="rounded-panel border border-default bg-muted flex flex-col overflow-hidden"
+  >
+    <div class="p-3 space-y-2 border-b border-default">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted">
+        Challenge this decision
+      </p>
+      <p v-if="showEmptyState" class="max-w-[70ch] text-sm text-muted">
+        Ask the agent why it decided this. It answers from the evidence it
+        actually had — and will say so if it cannot see what you are describing.
+      </p>
+      <div
+        v-if="showEmptyState && starters?.length"
+        class="flex flex-wrap gap-1.5"
+      >
+        <button
+          v-for="(starter, index) in starters"
+          :key="index"
+          type="button"
+          class="rounded-[--ui-radius] border border-default bg-default px-2 py-1 text-xs text-muted text-left hover:text-default hover:border-accented transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          @click="applyStarter(starter)"
+        >
+          {{ starter }}
+        </button>
+      </div>
+    </div>
 
     <div
-      v-if="thread.length"
+      v-if="thread.length || asking"
       ref="log"
       role="log"
       aria-live="polite"
       aria-label="Challenge conversation"
-      class="max-h-72 overflow-y-auto rounded-panel border border-default bg-muted p-3 space-y-3"
+      class="max-h-72 overflow-y-auto scroll-shadow-y p-3 space-y-3"
     >
-      <div v-for="(entry, index) in thread" :key="index" class="space-y-1">
-        <p class="text-xs font-semibold uppercase tracking-wide text-muted">
-          {{ entry.role === "operator" ? "You" : AGENT_NAME }}
-        </p>
-        <p class="max-w-[70ch] whitespace-pre-wrap">{{ entry.content }}</p>
-      </div>
+      <!-- Index-keying is safe here only because the thread is append-only
+           for the life of a session — see app/machines/correction.ts:
+           MESSAGE and ask's onDone both append via [...context.thread, x],
+           onError never mutates it. If the client ever starts truncating
+           thread client-side, this key needs revisiting. -->
+      <DebuggerChallengeMessage
+        v-for="(entry, index) in thread"
+        :key="index"
+        v-motion
+        :initial="slideUp.initial"
+        :enter="slideUp.enter"
+        :role="entry.role"
+        :content="entry.content"
+        :created-at="entry.createdAt"
+      />
 
-      <p v-if="asking" class="flex items-center gap-1.5 text-xs text-muted">
-        <UIcon
-          name="i-lucide-loader-circle"
-          class="size-3.5 animate-spin"
-          aria-hidden="true"
-        />
-        {{ AGENT_NAME }} is reviewing its reasoning…
+      <DebuggerChallengeMessage
+        v-if="asking"
+        v-motion
+        :initial="slideUp.initial"
+        :enter="slideUp.enter"
+        role="agent"
+        pending
+      />
+
+      <p v-if="atTurnLimit" class="max-w-[70ch] text-xs text-muted pt-1">
+        This thread is at its {{ MAX_CHALLENGE_TURNS }}-message limit. From here
+        the agent stops seeing the earliest turns, and only the most recent
+        {{ MAX_CHALLENGE_TURNS }} are kept with the correction. Submit what you
+        have, or make your point again in one message.
       </p>
     </div>
-
-    <p v-if="atTurnLimit" class="max-w-[70ch] text-xs text-muted">
-      This thread is at its {{ MAX_CHALLENGE_TURNS }}-message limit. From here
-      the agent stops seeing the earliest turns, and only the most recent
-      {{ MAX_CHALLENGE_TURNS }} are kept with the correction. Submit what you
-      have, or make your point again in one message.
-    </p>
-
-    <p v-else class="max-w-[70ch] text-muted">
-      Ask the agent why it decided this. It answers from the evidence it
-      actually had — and will say so if it cannot see what you are describing.
-    </p>
 
     <!--
       A failed turn, not a failed correction: the thread above is intact and the
@@ -140,6 +176,7 @@ const { slideUp } = useMotionPresets();
       v-motion
       :initial="slideUp.initial"
       :enter="slideUp.enter"
+      class="mx-3 mt-3"
       color="warning"
       variant="subtle"
       icon="i-lucide-triangle-alert"
@@ -161,7 +198,7 @@ const { slideUp } = useMotionPresets();
       v-motion
       :initial="slideUp.initial"
       :enter="slideUp.enter"
-      class="rounded-panel border border-default bg-muted p-4 space-y-2"
+      class="mx-3 mt-3 rounded-panel border border-primary bg-elevated p-4 space-y-2"
     >
       <p class="text-xs font-semibold uppercase tracking-wide text-muted">
         The agent proposes
@@ -194,7 +231,7 @@ const { slideUp } = useMotionPresets();
       <!-- Sits inside the proposal it applies, not down in the shared button
            row where it read as unrelated to the thing above it. -->
       <UButton
-        class="mt-1"
+        class="mt-1 w-full sm:w-auto"
         size="sm"
         color="primary"
         variant="soft"
@@ -205,48 +242,54 @@ const { slideUp } = useMotionPresets();
       </UButton>
     </div>
 
-    <label class="block">
-      <span class="sr-only">Your message to the agent</span>
-      <UTextarea
-        ref="composer"
-        :rows="2"
-        class="w-full"
-        placeholder="e.g. You ignored the interim attestation signed 4 June — it covers exactly this gap."
-        :model-value="draft"
-        :disabled="asking"
-        @update:model-value="draft = $event"
-        @keydown="onKeydown"
-      />
-    </label>
+    <div class="border-t border-default bg-default p-3 space-y-2 mt-auto">
+      <div class="flex gap-2 items-end">
+        <label class="block min-w-0 flex-1">
+          <span class="sr-only">Your message to the agent</span>
+          <UTextarea
+            ref="composer"
+            :rows="4"
+            class="w-full"
+            placeholder="e.g. You ignored the interim attestation signed 4 June — it covers exactly this gap."
+            :model-value="draft"
+            :disabled="asking"
+            @update:model-value="draft = $event"
+            @keydown="onKeydown"
+          />
+        </label>
+        <UButton
+          class="shrink-0"
+          size="sm"
+          icon="i-lucide-send"
+          aria-label="Send message"
+          :disabled="!canSend"
+          :loading="asking"
+          @click="send()"
+        />
+      </div>
 
-    <div class="flex flex-wrap gap-2">
-      <UButton
-        size="sm"
-        icon="i-lucide-send"
-        :disabled="!canSend"
-        :loading="asking"
-        @click="send()"
-      >
-        Send
-      </UButton>
-      <UButton
-        size="sm"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-square-pen"
-        @click="replay.skipToForm()"
-      >
-        Write it myself
-      </UButton>
-      <UButton
-        size="sm"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-x"
-        @click="replay.cancel()"
-      >
-        Cancel
-      </UButton>
+      <p class="text-xs text-muted">Enter to send · Shift+Enter for new line</p>
+
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          size="sm"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-square-pen"
+          @click="replay.skipToForm()"
+        >
+          Write it myself
+        </UButton>
+        <UButton
+          size="sm"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-x"
+          @click="replay.cancel()"
+        >
+          Cancel
+        </UButton>
+      </div>
     </div>
   </div>
 </template>

@@ -124,6 +124,19 @@ describe("boundedThread", () => {
     ).toEqual([{ role: "operator", content: "real" }]);
   });
 
+  it("preserves createdAt when present", () => {
+    const at = "2026-08-08T10:15:00.000Z";
+    expect(
+      boundedThread([
+        { role: "operator", content: "Why?", createdAt: at },
+        { role: "agent", content: "Because.", createdAt: at },
+      ]),
+    ).toEqual([
+      { role: "operator", content: "Why?", createdAt: at },
+      { role: "agent", content: "Because.", createdAt: at },
+    ]);
+  });
+
   it("keeps the most recent turns when a thread runs long", () => {
     const long = Array.from({ length: MAX_CHALLENGE_TURNS + 6 }, (_, i) => ({
       role: "operator" as const,

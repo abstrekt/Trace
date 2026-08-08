@@ -429,7 +429,11 @@ describe("correction machine — challenge thread", () => {
     actor.send({ type: "MESSAGE", content: "Why revoke?" });
     expect(actor.getSnapshot().matches({ discussing: "asking" })).toBe(true);
     expect(actor.getSnapshot().context.thread).toEqual([
-      { role: "operator", content: "Why revoke?" },
+      expect.objectContaining({
+        role: "operator",
+        content: "Why revoke?",
+        createdAt: expect.any(String),
+      }),
     ]);
 
     await vi.waitFor(() =>

@@ -163,6 +163,27 @@ const challengeTranscript = computed(() => {
   );
 });
 
+/** Empty-thread prompts — contextual to the open decide step. */
+const challengeStarters = computed(() => {
+  const items: string[] = [];
+  const failed = criteriaResults.value.find((r) => r.status === "unmet");
+  if (failed?.criterion) {
+    items.push(`Why did you mark "${failed.criterion}" as unmet?`);
+  } else {
+    const criteria = (input.value.criteria as string[] | undefined) ?? [];
+    if (criteria[0]) {
+      items.push(`How did you evaluate: ${criteria[0]}`);
+    }
+  }
+  if (citations.value[0]) {
+    items.push(
+      `Why wasn't ${documentLabel(citations.value[0])} weighed more heavily?`,
+    );
+  }
+  items.push("Why wasn't this evidence weighed?");
+  return [...new Set(items)].slice(0, 3);
+});
+
 // Defaults open on every step — the evidence a reviewer needs, not an aside
 // to click open — but stays a <details> so it can still be collapsed by hand.
 const documentsOpen = ref(true);
@@ -768,18 +789,13 @@ const { slideUp } = useMotionPresets();
               limit. Only the most recent {{ MAX_CHALLENGE_TURNS }} were kept —
               earlier turns are not on the record.
             </p>
-            <div
+            <DebuggerChallengeMessage
               v-for="(turn, index) in challengeTranscript"
               :key="index"
-              class="space-y-1"
-            >
-              <p
-                class="text-xs font-semibold uppercase tracking-wide text-muted"
-              >
-                {{ turn.role === "operator" ? "Operator" : AGENT_NAME }}
-              </p>
-              <p class="max-w-[70ch] whitespace-pre-wrap">{{ turn.content }}</p>
-            </div>
+              :role="turn.role"
+              :content="turn.content"
+              :created-at="turn.createdAt"
+            />
           </div>
         </details>
 
@@ -789,7 +805,11 @@ const { slideUp } = useMotionPresets();
           "
           class="border-t border-default pt-4"
         >
-          <DebuggerChallengeThread :replay="replay" :documents="documents" />
+          <DebuggerChallengeThread
+            :replay="replay"
+            :documents="documents"
+            :starters="challengeStarters"
+          />
         </div>
 
         <div

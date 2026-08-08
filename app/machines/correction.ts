@@ -297,7 +297,11 @@ export function createCorrectionMachine(services: CorrectionServices) {
                 actions: assign({
                   thread: ({ context, event }) => [
                     ...context.thread,
-                    { role: "operator" as const, content: event.content },
+                    {
+                      role: "operator" as const,
+                      content: event.content,
+                      createdAt: new Date().toISOString(),
+                    },
                   ],
                   threadError: "",
                   // Dropped the moment a new question is asked: a proposal made
@@ -320,7 +324,11 @@ export function createCorrectionMachine(services: CorrectionServices) {
                 actions: assign({
                   thread: ({ context, event }) => [
                     ...context.thread,
-                    { role: "agent" as const, content: event.output.reply },
+                    {
+                      role: "agent" as const,
+                      content: event.output.reply,
+                      createdAt: new Date().toISOString(),
+                    },
                   ],
                   suggestion: ({ event }) => event.output.suggestedCorrection,
                 }),

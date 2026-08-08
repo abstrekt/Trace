@@ -129,6 +129,8 @@ const flowNodes = computed(() => [
     position: n.position,
     data: n.data,
     selectable: true,
+    // Lift the selected card so its outer outline isn't clipped by neighbors.
+    zIndex: n.id === props.selectedId ? 10 : 0,
   })),
   ...props.pendingNodes.map((n) => ({
     id: n.id,
