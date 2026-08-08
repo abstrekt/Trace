@@ -151,15 +151,15 @@ const challengeTranscript = computed(() => {
   )
 })
 
-const documentsOpen = ref(false)
+// Defaults open on every step — the evidence a reviewer needs, not an aside
+// to click open — but stays a <details> so it can still be collapsed by hand.
+const documentsOpen = ref(true)
 const highlightedDoc = ref<string | null>(null)
 
-// Open the record automatically on the decision that needs a human — that's
-// the one moment the reviewer is being asked to check the evidence.
 watch(
   () => props.event?.id,
   () => {
-    documentsOpen.value = needsReview.value
+    documentsOpen.value = true
     highlightedDoc.value = null
   },
   { immediate: true },
@@ -368,7 +368,7 @@ const { slideUp } = useMotionPresets()
               <span class="uppercase">{{ event.phase }}</span>
               <span aria-hidden="true" class="text-muted">·</span>
               <UiStatusBadge
-                variant="plain"
+                variant="pill"
                 :status="stepStatus"
                 :label="stepStatusTone.label"
               />
@@ -554,7 +554,9 @@ const { slideUp } = useMotionPresets()
 
         <!-- The compliance record the decision was made against. Was a raw
              JSON dump of the event input, which duplicated the criteria above
-             and buried the documents that actually decide the outcome. -->
+             and buried the documents that actually decide the outcome. Defaults
+             open on every step (see `documentsOpen`) but stays a <details> —
+             collapsing it is still one click, it just isn't the resting state. -->
         <details v-if="documents.length" :open="documentsOpen" data-testid="documents">
           <summary
             class="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted rounded-[--ui-radius] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"

@@ -14,7 +14,7 @@ const props = defineProps<{
 
 defineEmits<{ select: [vendorId: string]; debug: [vendorId: string] }>();
 
-const { nodeTone, decisionTone, confidenceTone } = useStatusTone();
+const { nodeTone, rowTone, decisionTone, confidenceTone } = useStatusTone();
 </script>
 
 <template>
@@ -64,7 +64,7 @@ const { nodeTone, decisionTone, confidenceTone } = useStatusTone();
         <h2 class="text-lg font-semibold leading-tight">{{ vendor.name }}</h2>
         <div class="flex flex-wrap items-center gap-1">
           <UiStatusBadge
-            :label="nodeTone(vendor.status).label"
+            :label="rowTone(vendor.status).label"
             :status="vendor.status"
           />
           <UiStatusBadge

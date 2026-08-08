@@ -2,7 +2,7 @@
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
   useVueFlow,
   type EdgeProps,
 } from '@vue-flow/core'
@@ -21,7 +21,8 @@ const props = defineProps<EdgeProps>()
 
 const { viewport } = useVueFlow()
 
-const edgePath = computed(() => getBezierPath(props))
+/** Matches the corner radius `ExecutionGraph` gives every other edge. */
+const edgePath = computed(() => getSmoothStepPath({ ...props, borderRadius: 12 }))
 const showLabel = computed(() => viewport.value.zoom >= 0.6)
 </script>
 
@@ -30,7 +31,7 @@ export default { inheritAttrs: false }
 </script>
 
 <template>
-  <BaseEdge :path="edgePath[0]" :style="style" />
+  <BaseEdge :path="edgePath[0]" :style="style" :marker-end="markerEnd" />
   <EdgeLabelRenderer v-if="showLabel">
     <div
       :style="{

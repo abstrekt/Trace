@@ -16,7 +16,7 @@ const props = defineProps<{
 
 defineEmits<{ select: [vendorId: string]; debug: [vendorId: string]; reset: [] }>()
 
-const { nodeTone, decisionTone, confidenceTone } = useStatusTone()
+const { rowTone, decisionTone, confidenceTone } = useStatusTone()
 
 /**
  * Column sorting is presentational only — deliberately not part of
@@ -214,7 +214,7 @@ const summaryTooltipUi = {
         </td>
         <td class="px-4 py-3.5">
           <UiStatusBadge
-            :label="nodeTone(row.status).label"
+            :label="rowTone(row.status).label"
             :status="row.status"
           />
         </td>

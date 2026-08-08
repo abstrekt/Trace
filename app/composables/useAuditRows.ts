@@ -109,7 +109,7 @@ function tally(values: string[]): Map<string, number> {
 }
 
 export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
-  const { nodeTone } = useStatusTone()
+  const { rowTone } = useStatusTone()
 
   const rows = computed<VendorRow[]>(() =>
     toValue(vendors).map((v) => {
@@ -163,7 +163,7 @@ export function useAuditRows(vendors: MaybeRefOrGetter<VendorProgress[]>) {
       scopes: [...scopes].map(([value, count]) => ({ value, label: scopeLabel(value), count })),
       statuses: [...statuses].map(([value, count]) => ({
         value: value as VendorRow['status'],
-        label: nodeTone(value as VendorRow['status']).label,
+        label: rowTone(value as VendorRow['status']).label,
         count,
       })),
     }

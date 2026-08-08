@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { BaseEdge, getBezierPath, type EdgeProps } from '@vue-flow/core'
+import { BaseEdge, getSmoothStepPath, type EdgeProps } from '@vue-flow/core'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<EdgeProps>()
+
+/** Matches the `pathOptions.borderRadius` the unselected edges are built with
+ *  in `ExecutionGraph` — selecting a lane must not re-route it. */
+const EDGE_CORNER_RADIUS = 12
 
 /** One sweep of the whole chain, Perceive → Observe. */
 const LANE_TRAIL_DURATION = 2.5
@@ -14,7 +18,9 @@ const TRAIL_COMET_PX = 24
 /** Fallback until `getTotalLength()` measures the bezier. */
 const DEFAULT_GEO_LENGTH = 40
 
-const edgePath = computed(() => getBezierPath(props))
+const edgePath = computed(() =>
+  getSmoothStepPath({ ...props, borderRadius: EDGE_CORNER_RADIUS }),
+)
 
 const variant = computed(() => (props.data?.variant as 'flow' | 'pending') ?? 'flow')
 
@@ -41,7 +47,9 @@ watch(
 
 /**
  * Dash as a fraction of `pathLength=1` so the comet is always `TRAIL_COMET_PX`
- * pixels long on any edge — short horizontal gaps and long cycle diagonals alike.
+ * pixels long on any edge — short horizontal hops and the long stepped routes
+ * between rows alike. Measured off the rendered path, so the switch from bezier
+ * to smooth-step routing needed nothing here.
  */
 const dashFraction = computed(() =>
   Math.min(0.95, TRAIL_COMET_PX / geoLength.value),
@@ -130,18 +138,21 @@ function layerStyle(index: number) {
 const baseStyle = computed(() => {
   if (variant.value === 'pending') {
     return {
-      stroke: 'var(--ui-border-accented)',
+      stroke: 'var(--graph-edge)',
       strokeDasharray: '2 4',
       strokeWidth: 1.5,
     }
   }
-  return { stroke: 'var(--ui-border-accented)', strokeWidth: 1.5 }
+  // The line the comet travels along, matched to every unselected edge around
+  // it. The comet itself stays `--ui-primary` — the cobalt this blue is drawn
+  // from — so it still reads as brighter than the path it's crossing.
+  return { stroke: 'var(--graph-edge)', strokeWidth: 1.5 }
 })
 
 </script>
 
 <template>
-  <BaseEdge :path="edgePath[0]" :style="baseStyle" />
+  <BaseEdge :path="edgePath[0]" :style="baseStyle" :marker-end="markerEnd" />
   <!-- Hidden path for geometry measurement — same `d` as the animated strokes. -->
   <path
     ref="measurePath"

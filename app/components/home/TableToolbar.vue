@@ -1,37 +1,37 @@
 <script setup lang="ts">
-import type { FilterFacets, VendorFilters } from '~/composables/useAuditRows'
+import type { FilterFacets, VendorFilters } from "~/composables/useAuditRows";
 
 const props = defineProps<{
-  filters: VendorFilters
-  facets: FilterFacets
-  activeCount: number
-  shownCount: number
-  totalCount: number
-  showSupersededOption?: boolean
-  supersededCount?: number
-}>()
+  filters: VendorFilters;
+  facets: FilterFacets;
+  activeCount: number;
+  shownCount: number;
+  totalCount: number;
+  showSupersededOption?: boolean;
+  supersededCount?: number;
+}>();
 
-const showHistory = defineModel<boolean>('showHistory', { default: true })
+const showHistory = defineModel<boolean>("showHistory", { default: true });
 
 const emit = defineEmits<{
-  'update:filters': [VendorFilters]
-  reset: []
-}>()
+  "update:filters": [VendorFilters];
+  reset: [];
+}>();
 
 function onQueryChange(value: string | number) {
-  emit('update:filters', { ...props.filters, query: String(value) })
+  emit("update:filters", { ...props.filters, query: String(value) });
 }
 
-function onStatusesChange(value: VendorFilters['statuses']) {
-  emit('update:filters', { ...props.filters, statuses: value })
+function onStatusesChange(value: VendorFilters["statuses"]) {
+  emit("update:filters", { ...props.filters, statuses: value });
 }
 
 function onTiersChange(value: string[]) {
-  emit('update:filters', { ...props.filters, tiers: value })
+  emit("update:filters", { ...props.filters, tiers: value });
 }
 
 function onScopesChange(value: string[]) {
-  emit('update:filters', { ...props.filters, scopes: value })
+  emit("update:filters", { ...props.filters, scopes: value });
 }
 </script>
 
@@ -43,8 +43,13 @@ function onScopesChange(value: string[]) {
       :model-value="filters.query"
       placeholder="Search vendors"
       icon="i-lucide-search"
+      variant="none"
       size="sm"
       class="min-w-64 w-72"
+      :ui="{
+        base: 'h-[34px] rounded-[0.375rem] border border-default bg-default text-[13.5px] text-default ring-0 shadow-none placeholder:text-muted focus-visible:ring-2 focus-visible:ring-primary',
+        leadingIcon: 'size-3.5 text-[var(--paper-menu-icon)]',
+      }"
       aria-label="Search vendors by name"
       @update:model-value="onQueryChange"
     />
@@ -69,9 +74,13 @@ function onScopesChange(value: string[]) {
           @update:model-value="onStatusesChange"
         >
           <template #label="{ item }">
-            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+            <span
+              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+            >
               <span class="truncate">{{ item.label }}</span>
-              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+              <span class="text-xs text-muted tabular-nums">{{
+                item.count
+              }}</span>
             </span>
           </template>
         </UCheckboxGroup>
@@ -98,9 +107,13 @@ function onScopesChange(value: string[]) {
           @update:model-value="onTiersChange"
         >
           <template #label="{ item }">
-            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+            <span
+              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+            >
               <span class="truncate">{{ item.label }}</span>
-              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+              <span class="text-xs text-muted tabular-nums">{{
+                item.count
+              }}</span>
             </span>
           </template>
         </UCheckboxGroup>
@@ -127,9 +140,13 @@ function onScopesChange(value: string[]) {
           @update:model-value="onScopesChange"
         >
           <template #label="{ item }">
-            <span class="flex w-full items-center justify-between gap-4 text-[13.5px]">
+            <span
+              class="flex w-full items-center justify-between gap-4 text-[13.5px]"
+            >
               <span class="truncate">{{ item.label }}</span>
-              <span class="text-xs text-muted tabular-nums">{{ item.count }}</span>
+              <span class="text-xs text-muted tabular-nums">{{
+                item.count
+              }}</span>
             </span>
           </template>
         </UCheckboxGroup>
@@ -149,10 +166,19 @@ function onScopesChange(value: string[]) {
     </UCheckbox>
 
     <div class="ml-auto flex items-center gap-2">
-      <p v-if="shownCount !== totalCount" class="text-xs text-muted tabular-nums">
+      <p
+        v-if="shownCount !== totalCount"
+        class="text-xs text-muted tabular-nums"
+      >
         {{ shownCount }} of {{ totalCount }}
       </p>
-      <UButton v-if="activeCount" size="xs" variant="ghost" color="neutral" @click="$emit('reset')">
+      <UButton
+        v-if="activeCount"
+        size="xs"
+        variant="ghost"
+        color="neutral"
+        @click="$emit('reset')"
+      >
         Clear {{ activeCount }}
       </UButton>
     </div>
