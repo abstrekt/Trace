@@ -1,4 +1,4 @@
-# Trace
+# <img width="36" height="36" alt="image" src="https://github.com/user-attachments/assets/3ce9e03c-3c4c-48f4-9741-4d4a400e7594" /> Trace
 
 **An execution debugger for AI agents** — inspect what an agent decided, argue with it before it acts, and replay from the exact checkpoint instead of starting the run over.
 
