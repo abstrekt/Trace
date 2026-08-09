@@ -156,8 +156,6 @@ Open the [live demo](https://trace-one-mauve.vercel.app). It lands on a seeded q
 5. **Watch what the correction did.** The graph forks a new branch from that checkpoint; **Show superseded history** brings the original back into view, marked, never deleted. Then read **This correction generalises** on the corrected decision, which names where else in the run the same defect applies and never applies itself.
 6. **Then correct a run that already finished.** Steps 1–5 all happen *before* an irreversible action. **Driftwood Integrations** never stopped at the gate — the agent was 93% confident — and its access is already cut. Correcting it cannot supersede an act that really happened, so it appends a compensating action instead, and the Observe refuses to call the revocation undone.
 
-Step 6 is the depth claim. Everything before it is a review gate; that one is the harder half of the same problem.
-
 ## Local setup
 
 **Prerequisites:** Node 20.19+ (`engines` in `package.json`; production builds on 22), pnpm, Docker.
