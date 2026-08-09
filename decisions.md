@@ -7,7 +7,13 @@ Running log of real calls made while building. Not a changelog.
 Grouped by theme. The entries themselves stay in the order they were made, and a
 later one sometimes supersedes an earlier one — where it does, it says so.
 
-For a first read, the calls the product rests on: [Product direction — Trace, an agent execution debugger](#product-direction--trace-an-agent-execution-debugger--2026-08-04), [Review gate — before Act, not after](#review-gate--before-act-not-after--2026-08-04), [Gate engagement — pause on low confidence, not on action type](#gate-engagement--pause-on-low-confidence-not-on-action-type--2026-08-05), [Event lineage — supersession determines the active path, not branch id](#event-lineage--supersession-determines-the-active-path-not-branch-id--2026-08-05), [Reversal is a second action, not an edit](#reversal-is-a-second-action-not-an-edit--2026-08-07--08-08), and [The operator argues with the agent](#the-operator-argues-with-the-agent--one-live-model-call-at-the-gate--2026-08-07).
+For a first read, the calls the product rests on: 
+- [Product direction — Trace, an agent execution debugger](#product-direction--trace-an-agent-execution-debugger--2026-08-04), 
+- [Review gate — before Act, not after](#review-gate--before-act-not-after--2026-08-04), 
+- [Gate engagement — pause on low confidence, not on action type](#gate-engagement--pause-on-low-confidence-not-on-action-type--2026-08-05), [Event lineage — supersession determines the active path, not branch id](#event-lineage--supersession-determines-the-active-path-not-branch-id--2026-08-05), 
+- [Reversal is a second action, not an edit](#reversal-is-a-second-action-not-an-edit--2026-08-07--08-08), 
+- [The operator argues with the agent](#the-operator-argues-with-the-agent--one-live-model-call-at-the-gate--2026-08-07), and 
+- [Session isolation — URL-based session IDs for multi-reviewer demo](#session-isolation--url-based-session-ids-for-multi-reviewer-demo--2026-08-09).
 
 ### Product framing and scope
 
@@ -465,3 +471,17 @@ Worth recording that this entry had already drawn both of these lines and the RE
 **Reasoning:** The original claim was written from the stack trace, which does read like a fatal error, and the run exited non-zero at the time — for the ordinary reason that it had found a type error. Believing the check was dead is what let the error sit there: a broken tool gets ignored, a failing one gets read. `typecheck:logic` still earns its place as the fast, SFC-free gate the deploy workflow runs, but it is now the inner loop rather than a stand-in for a check that no longer works.
 
 **Deliberately cut:** Adding `pnpm typecheck` to the deploy workflow. It needs a full Nuxt prepare and takes an order of magnitude longer than `typecheck:logic`; the SFC surface is verified by hand, per the standing testing decision.
+
+---
+
+## Session isolation — URL-based session IDs for multi-reviewer demo — 2026-08-09
+
+**Decision:** Each reviewer visiting the live URL gets an isolated session by default. The entry point (`/`) checks for `?session=<id>`; without one, it creates a fresh session via `POST /api/sessions` and redirects to include the ID in the URL. The session ID in the query param becomes the single source of truth; existing API endpoints (`/api/demo-session`, `/api/sessions`) support both the new flow and backwards-compatible usage.
+
+**Alternatives considered:** Option 1 — fresh session per visit without URL persistence. Every tab/refresh gets a new session; simple but loses shareability and bookmarks. Option 3 — per-request in-memory with no database. Drops Postgres entirely; breaks the "deployed URL works" and "cold URL lands on blocked session" requirements. Option 4 — lite auth gate with passphrase. Real auth but scope creep for a demo that doesn't need it.
+
+**Reasoning:** The collision risk was real and measured: two reviewers hitting the same deployed URL share one session, so corrections collide (409s) and one reviewer sees another's work. The shared database + shared account model was a risk for a multi-reviewer demo. Session ID in URL isolates reviewers by default while preserving shareability — a reviewer can share a link to a specific correction, and bookmark the URL to return later. The implementation is minimal (~50 lines changed in `index.vue`) and uses existing API endpoints.
+
+The key implementation detail: the page now conditionally fetches `/api/demo-session` only when no `?session` param exists; when creating a new session, it uses the existing `POST /api/sessions` endpoint (already present for ad-hoc session creation), then watches for the new session ID and updates the URL via `router.replace()`. The `sessionId` computed property now follows priority: URL param > newly created session > demo session fallback.
+
+**Deliberately cut:** Auto-redirecting to strip the session ID from URL on first visit — would lose shareability. Requiring the session ID for all requests — the `/api/demo-session` fallback remains for backwards compatibility. Any server-side session management or auth — the isolation is URL-based, not authenticated. Collapsing `/api/demo-session` and `/api/sessions` into one endpoint — the semantics differ (demo-session returns latest or seeds; sessions creates new), and the extra endpoint is acceptable complexity.

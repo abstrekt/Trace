@@ -4,6 +4,7 @@ import type { VendorFilters } from "~/composables/useAuditRows";
 import type { View } from "~/composables/usePageUrlSync";
 import { activePath } from "~~/shared/utils/events";
 import { apiMessage } from "~~/shared/utils/correctionErrors";
+import { ref } from "vue";
 import {
   LAYOUT_LIMITS,
   vendorPaneHeightBounds,
@@ -25,15 +26,52 @@ import {
  */
 const { data: health } = await useFetch("/api/health");
 
-// Seeds the run on first visit if the database is empty, so a cold URL never
-// lands on an empty workspace (FR12).
+// Session management: check URL for session param, create new if missing
+const route = useRoute();
+const router = useRouter();
+
+const sessionIdFromUrl = computed(() => {
+  const sessionParam = route.query.session;
+  return typeof sessionParam === "string" ? sessionParam : null;
+});
+
+// If session exists in URL, use it; otherwise create a new session
 const {
   data: demo,
   pending: demoPending,
   error: demoError,
-} = await useFetch("/api/demo-session");
+} = !sessionIdFromUrl.value
+  ? await useFetch("/api/demo-session")
+  : { data: ref(null), pending: ref(false), error: ref(null) };
 
-const sessionId = computed(() => demo.value?.id ?? "");
+// Create new session when none in URL
+const { data: newSession, pending: creatingSession } =
+  !sessionIdFromUrl.value
+    ? await useFetch("/api/sessions", { method: "POST" })
+    : { data: ref(null), pending: ref(false) };
+
+// Redirect to include session ID in URL when new session is created
+watch(
+  () => (newSession.value as { id?: string } | null)?.id,
+  (newId) => {
+    if (newId && !route.query.session) {
+      router.replace({
+        query: { ...route.query, session: newId },
+      });
+    }
+  },
+  { immediate: true },
+);
+
+const sessionId = computed(() => {
+  // Priority: URL param > newly created session > demo session (fallback)
+  return (
+    sessionIdFromUrl.value ??
+    (newSession.value as { id?: string } | null)?.id ??
+    demo.value?.id ??
+    ""
+  );
+});
 const {
   events,
   status,
@@ -69,8 +107,6 @@ const VIEW_ITEMS = [
   { label: "Table", icon: "i-lucide-table", value: "table" },
   { label: "Graph", icon: "i-lucide-network", value: "graph" },
 ] as const;
-
-const route = useRoute();
 
 /* -------------------------------------------------------------------------
  * Rows, filters, and the events they narrow
