@@ -45,10 +45,9 @@ const {
   : { data: ref(null), pending: ref(false), error: ref(null) };
 
 // Create new session when none in URL
-const { data: newSession, pending: creatingSession } =
-  !sessionIdFromUrl.value
-    ? await useFetch("/api/sessions", { method: "POST" })
-    : { data: ref(null), pending: ref(false) };
+const { data: newSession, pending: creatingSession } = !sessionIdFromUrl.value
+  ? await useFetch("/api/sessions", { method: "POST" })
+  : { data: ref(null), pending: ref(false) };
 
 // Redirect to include session ID in URL when new session is created
 watch(
