@@ -38,9 +38,6 @@ Those three properties are the build order. **Contained**: the review gate stops
 
 **Who it is for.** IT and governance operators running compliance-sensitive workflows. The scenario built here is a quarterly vendor access audit: the agent decides, vendor by vendor, whether compliance documentation is sufficient to keep access. Four of fifteen stop at the review gate, each for a structurally different reason. One that did *not* stop is also wrong, and its action has already executed — which is the harder half of the problem.
 
-### Sample video
-
-<video src="https://github.com/abstrekt/Trace/blob/main/docs/trace%20demo%20compressed.mp4](https://github.com/user-attachments/assets/486585ee-c72e-4707-a13a-044d667fd166" width="100%" controls></video>
 
 ## How it works
 
