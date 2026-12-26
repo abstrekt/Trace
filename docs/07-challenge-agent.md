@@ -2,7 +2,7 @@
 
 The one surface in Trace where a live model runs: an operator arguing with a `decide` event, at the review gate or after the fact. Everything else — the graph, the seed, the lineage planner, replay — stays fixture-deterministic. This doc is the current-state reference for how that one surface works; the judgment calls behind it (why a live model at all, why this model, why the rules read the way they do) live in `decisions.md` and are linked below rather than repeated.
 
-Related: [`03-architecture.md`](./03-architecture.md#api-contract) for the API contract table and [its correction machine section](./03-architecture.md#correction-machine) for the full state diagram; root [`README.md`](../README.md#demo-flows) for the seven hand-verified argument scripts; `decisions.md` for the narrative.
+Related: [`03-architecture.md`](./03-architecture.md#api-contract) for the API contract table and [its correction machine section](./03-architecture.md#correction-machine) for the full state diagram; root [`README.md`](./08-guide.md#demo-flows) for the seven hand-verified argument scripts; `decisions.md` for the narrative.
 
 ## Request flow (one turn)
 

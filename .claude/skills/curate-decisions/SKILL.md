@@ -1,11 +1,11 @@
 ---
 name: curate-decisions
-description: Curates root decisions.md for Zamp reviewers — detects decision-worthy moments including user overrides of agent suggestions, writes high-quality entries, syncs with docs/06-open-decisions. Use when choices are made, alternatives rejected, scope cut, user directs a different path than agent proposed, or before submitting.
+description: Curates root decisions.md for outside reviewers — detects decision-worthy moments including user overrides of agent suggestions, writes high-quality entries, syncs with docs/06-open-decisions. Use when choices are made, alternatives rejected, scope cut, user directs a different path than agent proposed, or before submitting.
 ---
 
 # Curate decisions.md
 
-`decisions.md` is **reviewer-facing** — Zamp reads it to judge engineering judgment. Not a changelog.
+`decisions.md` is **reviewer-facing** — readers use it to judge engineering judgment. Not a changelog.
 
 Full format reference: `docs/04-decisions-guide.md`
 Examples: [examples.md](examples.md)

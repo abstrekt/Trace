@@ -16,10 +16,11 @@ rest are consulted as needed.
 | [05-build-plan.md](./05-build-plan.md) | Stack, repo layout, schedule |
 | [06-open-decisions.md](./06-open-decisions.md) | Open choices |
 | [07-challenge-agent.md](./07-challenge-agent.md) | The live-model challenge surface: request flow, system prompt rules, validators, known risks |
+| [08-guide.md](./08-guide.md) | The long README: how it works, tour, demo flows, testing, deployment, configuration |
 
 Agent workflow: [`AGENTS.md`](../AGENTS.md) — single source of truth for both Cursor (reads it natively) and Claude Code (via root `CLAUDE.md`'s `@AGENTS.md` import). Skills: canonical at `.claude/skills/`, symlinked at `.cursor/skills/` for Cursor.
 
 ## Repo root
 
 - `decisions.md` — engineering judgment log, chronological, with a grouped index at the top
-- `README.md` — what Trace is, how it works, setup, demo flows, deployment
+- `README.md` — what Trace is, a picture, setup and links; the long version is `docs/08-guide.md`

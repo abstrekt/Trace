@@ -1,6 +1,6 @@
 # Architecture
 
-Implementation-level detail behind the high-level description in root [`README.md`](../README.md#how-it-works). Stack rationale and repo layout live in [`05-build-plan.md`](./05-build-plan.md); this doc covers the event schema, API contract, and replay mechanics that the build follows.
+Implementation-level detail behind the high-level description in [`08-guide.md`](./08-guide.md#how-it-works). Stack rationale and repo layout live in [`05-build-plan.md`](./05-build-plan.md); this doc covers the event schema, API contract, and replay mechanics that the build follows.
 
 ## Data model
 

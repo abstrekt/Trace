@@ -54,7 +54,7 @@ Examples: framework, styling, state management, DB, LLM provider, deploy target,
 | --- | --- | --- |
 | 1 | `decisions.md` | Via **curate-decisions** skill, if it's a real tradeoff |
 | 2 | `docs/03-architecture.md` | Event schema, API contract, or replay mechanics sections |
-| 3 | `README.md` | "How it works" section, only if the change is user-visible |
+| 3 | `docs/08-guide.md` | "How it works" section, only if the change is user-visible |
 
 ### New agent convention
 
@@ -91,7 +91,7 @@ After any sync:
 
 | File | Audience | Updates when |
 | --- | --- | --- |
-| `decisions.md` | Zamp reviewers | Any meaningful engineering decision |
+| `decisions.md` | Outside reviewers | Any meaningful engineering decision |
 | `docs/01-overview.md` | Agent + builder | Product framing changes (rare) |
 | `docs/02-requirements.md` | Agent + builder | Scope, functional/non-functional requirement changes |
 | `docs/03-architecture.md` | Agent + builder | Schema, API, or replay-mechanism changes |
